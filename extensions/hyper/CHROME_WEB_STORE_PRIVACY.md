@@ -1,57 +1,119 @@
-## bookmarks
+bookmarks
 
-Hyper is a sidebar for managing bookmarks, and uses bookmarks as its durable store for spaces, bookmark folders, favourites, tab backing records, and preferences. It needs this permission to read bookmark trees, create and organize Hyper's folders, move/rename/update/delete bookmarks in response to user actions, detect external bookmark changes, and restore the user's tab workspace after browser restarts. Hyper does not upload or share your bookmark data - it is held within your browser only.
+Hyper stores workspace data directly in your browser's bookmark tree, including spaces, bookmark collections, favourites, and settings.
 
-## clipboardRead
+This permission allows Hyper to keep your workspace organized, stay synchronized with bookmark changes, sync via your bookmark tree across devices, and restore your saved workspace between browser sessions.
 
-Hyper needs to read the clipboard only when the user invokes Paste from a Hyper menu or keyboard shortcut. This lets the user paste copied tabs/bookmark folders into the sidebar and open or save pasted URLs. Hyper's structured clipboard format is ignored unless it is valid; no clipboard data is read in the background and no clipboard data is transmitted off the device.
+All data used by this permission remains within your browser's bookmark tree, and is never transmitted by Hyper.
 
-## clipboardWrite
+clipboardRead
 
-Hyper needs to write to the clipboard only when the user chooses a Copy/Cut command or copies a page link from Search. It writes the selected tab/bookmark URLs and titles in standard text, HTML, and Hyper-specific formats so they can be pasted back into Hyper or into another application. Hyper does not modify the clipboard without a user action and does not transmit its contents.
+Hyper accesses the clipboard only when you explicitly choose a Paste command or use a Hyper paste shortcut.
 
-## favicon
+This allows you to quickly paste links, tabs, bookmarks, and other supported content as tabs and bookmarks directly into Hyper.
 
-Hyper displays favicons to identify open tabs, bookmarks, history results, recently closed tabs, and favourites in its sidebar and Search. This permission allows Chrome's cached favicon resource to be loaded when a tab or bookmark does not already provide a usable favicon URL. Favicon data is displayed locally and is not collected or transmitted.
+Hyper does not monitor the clipboard in the background.
 
-## history
+All data used by this permission remains on your device and is never transmitted by Hyper.
 
-Hyper's Search includes the user's Chrome history entries alongside open tabs and bookmarks. It reads recent history to build a local, in-memory search index and listens for history changes to keep that index current. When the user explicitly chooses the Search command to remove a history result, Hyper deletes that URL from history. Hyper does not upload or share history data; the index is discarded when the extension worker stops and is rebuilt locally.
+clipboardWrite
 
-## Host permission use (`http://*/*`, `https://*/*`)
+Hyper writes to the clipboard only when you choose a Copy or Cut command on a tab or bookmark.
 
-Hyper injects a content script on HTTP(S) pages in order to allow a global in-page Search shortcut, the optional in-page sidebar, media playback controls, and page-text Search when that setting is enabled. The script does not alter page content, read data, or share page data off the device. Page URLs, titles, headings, and body text are processed locally only for Hyper's own local features. Incognito pages are excluded from Hyper's captured search content.
+This allows tabs, bookmarks, and links to be copied for use in Hyper or other applications - for example you can bulk-select tabs in Hyper, copy them, and then paste them anywhere you like (an email, a document, a site).
 
-The same host patterns are declared as optional host access because Chrome also offers users a per-site opt-in when scripting access is needed for the selected site. The extension requests only the origin shown in that opt-in prompt, and only after the user activates “Fix play/pause?” for an inaccessible media page.
+Hyper never modifies the clipboard without a user action.
 
-## scripting
+All data used by this permission remains on your device and is never transmitted by Hyper.
 
-The `scripting` permission is optional and is requested only after an explicit user action for a specific site. Hyper uses it to inspect or control audio/video elements on a page when its already-loaded content script is unavailable (for example, for a page that was open before the extension was reloaded), and to apply a user-requested tab title. A user may decline the request; the rest of Hyper continues to work. Script results are used locally to control or identify media and are not transmitted.
+favicon
 
-## search
+Hyper displays website icons next to tabs, bookmarks, and search results to make these easier for you to visually scan through and identify.
 
-Hyper's command bar allows the user to submit a query to Chrome's configured default search provider from a Search command. The `search` permission is used only for that explicit user action. Hyper does not perform background searches and does not receive or collect searches made elsewhere in Chrome.
+This permission allows Hyper to access Chrome's cached favicon resources when needed.
 
-## sessions
+All data used by this permission remains on your device and is never transmitted by Hyper.
 
-Hyper displays recently closed tabs and lets the user restore a selected recently closed tab or run the Restore Closed Tab command. It uses the sessions API locally to read the recent-session list and restore the specific user-selected session. It does not read, export, or transmit session data.
+history
 
-## sidePanel
+Hyper can include browsing history in Search so you can quickly find previously visited pages alongside your tabs and bookmarks. Hyper's history search and ranking is much more powerful than the default one in your browser, allowing similarity and recency to adjust rank alongside direct matches.
 
-Hyper's primary interface is Chrome's side panel. The permission is required to register the panel, configure its action-click behavior, and open the sidebar in the current window from the toolbar or command UI.
+This permission allows Hyper to maintain this fast local search experience and, if requested by you, remove history entries directly from Search.
 
-## storage
+All data used by this permission remains on your device and is never transmitted by Hyper.
 
-Hyper uses extension storage for machine-local runtime state that cannot live in bookmarks: an installation identifier, session-to-tab/window association caches, search-selection history, operation recovery journals, and temporary media-access prompt state. Durable user workspace data and preferences are stored in the bookmark tree, while session storage is used for browser-session caches. Hyper does not transmit stored values.
+Host permission use (http://*/*, https://*/*)
 
-## tabGroups
+Hyper adds browser-enhancing features such as in-page search and commands, sidebar media controls, keyboard shortcuts, and the optional in-page sidebar.
 
-Hyper represents spaces with native Chrome tab groups and preserves the user's tab-group order, colour, and collapsed state. It reads tab-group state to build the sidebar, responds to group changes, and creates/updates/expands groups when the user switches or reorganizes spaces, opens saved workspace tabs, or moves tabs. Group data remains local to Chrome.
+To provide these features, Hyper adds a lightweight script on supported web pages. The script adds Hyper's functionality to your browsing session without modifying page content.
 
-## tabs
+Information used by these features is only processed locally within your browser for use within your session. Incognito pages are excluded from search indexing. All data used by this permission remains on your device and is never transmitted by Hyper.
 
-Hyper is a tab and workspace manager. It needs the tabs permission to read tab identity, URL, title, favicon, loading/audio/pinned/discarded state and window membership; display tabs in the sidebar; switch, open, duplicate, move, pin, reload, close, restore, and rename tabs; communicate with Hyper's content script; and keep bookmarks synchronized with live tab changes. Sensitive tab data is not sent to a server; incognito tabs are not persisted as workspace data.
+scripting
 
-## webNavigation
+The scripting permission is optional and requested only when needed for a feature you choose to use.
 
-Hyper uses top-level navigation events to reliably track when tabs start, commit, complete, or fail navigation, including single-page-app history and fragment updates. This keeps tab backing records, loading indicators, duplicate detection, routing, and tab/page synchronization accurate during races. `getAllFrames` is also used to reach Hyper's media controller in each frame. Navigation data is processed locally and is not collected or transmitted.
+Hyper uses it to support functionality such as media controls or quick commands you can use.
+
+These enhancements are optional, and if you wish, you can decline this permission and continue using the rest of Hyper normally.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
+
+search
+
+Hyper lets you search directly from its command bar using the search provider that you have configured as default for your browser. This permission allows Hyper to direct searches to the correct provider.
+
+The search permission is used only when you explicitly perform a search through Hyper, and only for the purpose you have requested.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
+
+sessions
+
+Hyper lists your most recent tabs as tiles at the top of its sidebar, as well as recover recent browsing activity by displaying recently closed tabs and allowing them to be restored.
+
+This permission allows Hyper to access recent session information needed for those features.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
+
+sidePanel
+
+Hyper's primary interface is your browser's side panel.
+
+This permission allows Hyper to display and manage its sidebar experience within Chrome.
+
+No information is shared outside your browser as part of this functionality.
+
+storage
+
+Hyper uses extension storage for local application data that supports reliable operation across browser sessions.
+
+This includes temporary information, caches, and recovery data used to improve stability and performance.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
+
+tabGroups
+
+Hyper uses Chrome tab groups to organize and manage workspaces.
+
+This permission allows Hyper to display, create, update, and synchronize tab groups as part of your workspace experience.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
+
+tabs
+
+Hyper is a tab and workspace manager.
+
+This permission allows Hyper to display your tabs, organize them into workspaces, switch between them, and perform actions that you request, such as opening, moving, restoring, or closing tabs.
+
+Incognito tabs are never stored as part of saved workspaces.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
+
+webNavigation
+
+Hyper uses browser navigation events to keep its workspace view synchronized with the current state of your tabs.
+
+This helps ensure that loading indicators, tab information, media controls, and workspace state remain accurate while you browse.
+
+All data used by this permission remains on your device and is never transmitted by Hyper.
