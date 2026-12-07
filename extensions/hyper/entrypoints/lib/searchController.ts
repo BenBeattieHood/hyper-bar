@@ -254,6 +254,13 @@ export function createSearchController(
               label: `Switch to ${space.title}`,
             })),
             ...windowMediaCommands(snapshot, client.windowId),
+            ...(snapshot.runtime.commandCapabilities.openSidebar ? [{
+              detail: 'Hyper',
+              icon: 'space' as const,
+              id: 'open-hyper',
+              keywords: ['show sidebar'],
+              label: 'Open Hyper sidebar',
+            }] : []),
           ].map((command) => [command.id, command])
         : []);
       const commands = [...request.commands, ...contributedCommands.values()];

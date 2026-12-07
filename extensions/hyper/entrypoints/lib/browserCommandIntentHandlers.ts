@@ -4,6 +4,7 @@ import {
   parseCreateWindowPayload,
   parseDetachTabPayload,
   parseNavigateTabHistoryPayload,
+  parseOpenSidebarPayload,
   parseReloadTabItems,
   parseRestoreClosedTabPayload,
   parseSetTabPinnedPayload,
@@ -16,6 +17,7 @@ type BrowserCommandIntentKind = Extract<HyperActionKind,
   | 'createWindow'
   | 'detachTab'
   | 'navigateTabHistory'
+  | 'openSidebar'
   | 'reloadTab'
   | 'restoreClosedTab'
   | 'setTabPinned'
@@ -35,6 +37,7 @@ interface RuntimeSessions {
 }
 
 export interface BrowserCommandIntentHandlerDependencies {
+  openSidebar(windowId: number): Promise<void>;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
 }
 
@@ -75,6 +78,12 @@ export function createBrowserCommandIntentHandlers(
         await tabs.goForward(tabId);
       }),
       targets: ({ tabId }) => [tabTarget(tabId)],
+    }),
+    openSidebar: intentHandler({
+      admit: (_payload, client) => dependencies.openSidebar(client.windowId),
+      parse: parseOpenSidebarPayload,
+      run: async (_payload, _client, _effects, opening) => { await opening; },
+      targets: (_payload, client) => [windowTarget(client.windowId)],
     }),
     reloadTab: intentHandler({
       parse: parseReloadTabItems,

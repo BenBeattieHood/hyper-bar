@@ -42,6 +42,7 @@ Targets feed the ledger; they do not mean all browser calls are individually fen
 | `navigateTab` | `{kind:'search',query,tabId?,newTab?}` uses default engine, settling `unsupported` when the browser has none; `{kind:'url',url,tabId?,newTab?}` navigates/opens. In place it runs at once, not behind the mutation queue. | new w; existing t,w | T | S,N,PS |
 | `navigateTabHistory` | `{direction:'back' or 'forward',tabId}` calls native history navigation. | t | C | SC |
 | `openBookmark` | `{url,active?,destinationSpaceId?,forceNew?,reuse?:'browser' or 'window'}` reuses or routes; defaults active true, forceNew false, reuse window. | (s),w | W | S |
+| `openSidebar` | `{}` opens the native Hyper sidebar in the client window, preserving the initiating user gesture. | w | C | N,PS |
 | `openFavourite` | `{url,activeSpaceId?,forceNew?}` finds/reuses or opens favourite. | (s),w | BK | S |
 | `forgetSearchSelection` | `{resultId}` drops a pick from recents and ranking. | - | T | S,N,PS |
 | `recordSearchSelection` | `{query,resultId}` persists bounded ranking choice. | - | T | S,N,PS |

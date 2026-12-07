@@ -36,6 +36,7 @@ export const hyperActionKinds = [
   'navigateTabHistory',
   'openBookmark',
   'openFavourite',
+  'openSidebar',
   'recordSearchSelection',
   'reloadSpaceTabs',
   'reloadTab',

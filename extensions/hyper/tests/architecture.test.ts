@@ -131,6 +131,14 @@ describe('view browser access', () => {
     );
   });
 
+  // §4: native sidebar opening is a browser-domain effect too. It needs a
+  // user-gesture-preserving intent admission in the background, not a view call.
+  it('keeps native sidebar calls out of views', () => {
+    expect(countAcrossViews(
+      /\b(?:browser|runtimeBrowser)\.(?:sidePanel|sidebarAction)\??\.open\b/g,
+    )).toEqual(new Map());
+  });
+
   // §4: "No view listens to browser events or invokes browser APIs for domain
   // state." Each listener here is a race against the background's own read.
   it('holds the line on browser event listeners', () => {
@@ -220,7 +228,7 @@ describe('intent inventory', () => {
   // inert declarations waiting to rot into parallel authority.
   it('reports handler and caller coverage', () => {
     expect({ callers: called.size, handlers: handled.length, kinds: hyperActionKinds.length })
-      .toEqual({ callers: 48, handlers: 48, kinds: 48 });
+      .toEqual({ callers: 49, handlers: 49, kinds: 49 });
   });
 });
 

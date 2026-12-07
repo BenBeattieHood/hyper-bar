@@ -11,6 +11,7 @@ const capabilities: BrowserCommandCapabilities = {
   duplicateTab: true,
   navigateBack: true,
   navigateForward: true,
+  openSidebar: true,
   restoreClosedTab: true,
   splitViewTabs: 2,
   tabZoom: true,

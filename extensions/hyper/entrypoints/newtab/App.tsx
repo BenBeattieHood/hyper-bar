@@ -295,10 +295,6 @@ export default function App() {
     'Those tabs could not be closed.',
   ).catch(reportFailure('Those tabs could not be closed.'));
 
-  const runtimeBrowser = browser as unknown as {
-    sidePanel?: { open?: (options: { windowId: number }) => Promise<void> };
-    sidebarAction?: { open?: () => Promise<void> };
-  };
   const switchSpace = async (spaceId: string) => {
     await submitIntent('selectSpace', { spaceId }).catch(reportFailure('That space could not be opened.'));
   };
@@ -317,9 +313,13 @@ export default function App() {
   const resolveCommand = (command: SearchCommand): CommandAction | undefined =>
     command.id.startsWith('space:')
       ? { ...command, run: () => switchSpace(command.id.slice('space:'.length)) }
-      : mediaCommandAction(command, mediaHandlers);
+      : command.id === 'open-hyper'
+        ? { ...command, run: () => submitIntent('openSidebar', {})
+            .then(closeSearchOverlay)
+            .catch(reportFailure('The sidebar could not be opened.')) }
+        : mediaCommandAction(command, mediaHandlers);
   const commands: CommandAction[] = [
-    ...(runtimeBrowser.sidePanel?.open || runtimeBrowser.sidebarAction?.open ? [{
+    ...(!searchOverlaySource && data.commandCapabilities.openSidebar ? [{
       id: 'open-hyper',
       label: 'Open Hyper sidebar',
       detail: 'Hyper',
@@ -328,11 +328,7 @@ export default function App() {
       shortcut: shortcutLabel('openHyper'),
       run: async () => {
         try {
-          if (runtimeBrowser.sidePanel?.open && data.currentTab?.windowId !== undefined) {
-            await runtimeBrowser.sidePanel.open({ windowId: data.currentTab.windowId });
-          } else if (runtimeBrowser.sidebarAction?.open) {
-            await runtimeBrowser.sidebarAction.open();
-          }
+          await submitIntent('openSidebar', {});
           closeSearchOverlay();
         } catch (error) {
           reportFailure('The sidebar could not be opened.')(error);

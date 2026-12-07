@@ -680,6 +680,7 @@ export const parseSetTabZoomPayload = fields({
 });
 
 export const parseToggleWindowFullscreenPayload = emptyPayload('fullscreen');
+export const parseOpenSidebarPayload = emptyPayload('open sidebar');
 
 export const parseMoveBookmarkItems = eachItem(parseMoveBookmarkPayload);
 export const parseMoveSessionTabItems = eachItem(parseMoveSessionTabPayload);

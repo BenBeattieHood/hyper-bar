@@ -136,6 +136,7 @@ export function createSidebarOpener() {
     },
     lastFocusedNormalWindowId: () => lastFocusedNormalWindowId,
     openHyper,
+    openHyperInWindow,
     openPageSearchOverlay,
     registerActionClick,
   };

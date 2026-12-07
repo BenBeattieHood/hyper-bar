@@ -359,6 +359,7 @@ const pageSearchIntentKinds: readonly HyperActionKind[] = [
   'deleteHistory',
   'forgetSearchSelection',
   'navigateTab',
+  'openSidebar',
   'recordSearchSelection',
   'selectSpace',
   'setTabMediaPlayback',

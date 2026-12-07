@@ -137,6 +137,7 @@ export default defineBackground(() => {
     store: hyperModelStore,
     targetLedger,
   });
+  const sidebarOpener = createSidebarOpener();
   const scheduleHyperModelReconciliation = () => {
     if (!hyperModelReady) return;
     void hyperModelReconciler.scheduleReconciliation().catch((error) => {
@@ -182,7 +183,7 @@ export default defineBackground(() => {
         tabSpaceSwitch,
       }),
       ...createBrowserCommandIntentHandlers({
-        queueMutation: queueGroupMutation,
+        openSidebar: (windowId) => sidebarOpener.openHyperInWindow(windowId), queueMutation: queueGroupMutation,
       }),
       ...createSpaceIntentHandlers({
         closeTabs,
@@ -333,7 +334,6 @@ export default defineBackground(() => {
     removedTabs,
     tabBackingLocations,
   });
-  const sidebarOpener = createSidebarOpener();
   sidebarOpener.registerActionClick();
   const spaceActivation = createSpaceActivation({
     activationTokens: spaceActivationTokens,
