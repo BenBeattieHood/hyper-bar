@@ -1,4 +1,11 @@
-import { createHyperModelStore, hyperModelAtom, type HyperModelStore } from './model';
+import {
+  createHyperModelStore,
+  hyperModelAtom,
+  hyperRevisionAtom,
+  inPageSidebarPreferencesAtom,
+  tabBookmarkLinksAtom,
+  type HyperModelStore,
+} from './model';
 import { createHyperModelReconciler, type HyperModelReconciler } from './modelReconciler';
 import { createBrowserModelSourcesReader } from './modelSources';
 import { createMediaController, type MediaController } from './mediaController';
@@ -90,8 +97,8 @@ export function createBackgroundModelRuntime(
     reconcileAfterPersistence,
   );
   const modelRead = new Promise<void>((resolve) => {
-    const unsubscribe = store.sub(hyperModelAtom, () => {
-      if (store.get(hyperModelAtom).revision === 0) return;
+    const unsubscribe = store.sub(hyperRevisionAtom, () => {
+      if (store.get(hyperRevisionAtom) === 0) return;
       unsubscribe();
       resolve();
     });
@@ -102,13 +109,12 @@ export function createBackgroundModelRuntime(
     saveWidth: (inPageSidebarWidth) => saveHyperPreferences({ inPageSidebarWidth }),
     width: () => store.get(hyperModelAtom).runtime.preferences.inPageSidebarWidth,
   });
-  store.sub(hyperModelAtom, () => inPageSidebar.refresh());
+  store.sub(inPageSidebarPreferencesAtom, () => inPageSidebar.refresh());
   const tabTitles = createTabTitlePresenter({ setDocumentTitle: renameTabDocumentTitle });
-  store.sub(hyperModelAtom, () => {
-    const snapshot = store.get(hyperModelAtom);
-    tabBookmarkLinks.recordInferredLinks(snapshot);
-    tabTitles.present(snapshot);
+  store.sub(tabBookmarkLinksAtom, () => {
+    tabBookmarkLinks.recordInferredLinks(store.get(hyperModelAtom));
   });
+  store.sub(hyperModelAtom, () => tabTitles.present(store.get(hyperModelAtom)));
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     const inPageSidebarState = inPageSidebar.handleMessage(message, sender);
     if (inPageSidebarState) return inPageSidebarState;

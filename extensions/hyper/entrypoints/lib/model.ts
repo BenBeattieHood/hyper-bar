@@ -384,6 +384,46 @@ export const setCommandStatusesAtom = atom(
   },
 );
 
+export const inPageSidebarPreferencesAtom = atom((get) => {
+  const { inPageSidebar, inPageSidebarWidth } = get(runtimeMetadataRootAtom).preferences;
+  return { enabled: inPageSidebar, width: inPageSidebarWidth };
+});
+export const mediaControllerInputAtom = atom((get) => get(browserTabsAtom));
+export const tabContentInputAtom = atom((get) => ({
+  pageTextSearch: get(runtimeMetadataRootAtom).preferences.pageTextSearch,
+  tabContentVersions: get(runtimeMetadataRootAtom).tabContentVersions,
+  tabs: get(browserTabsAtom),
+}));
+export const spaceWindowMaintenanceInputAtom = atom((get) => ({
+  activeSpaceIds: get(runtimeMetadataRootAtom).activeSpaceIds,
+  commands: get(commandStatusesAtom),
+  groupOwnership: get(runtimeGroupOwnershipAtom),
+  spaces: get(spacesAtom),
+  tabGroups: get(browserTabGroupsAtom),
+  windows: get(browserWindowsAtom),
+}));
+export const splitViewInputAtom = atom((get) => ({
+  bookmarkTree: get(bookmarkTreeAtom),
+  commandCapabilities: get(runtimeMetadataRootAtom).commandCapabilities,
+  commands: get(commandStatusesAtom),
+  tabOwnerships: get(runtimeTabOwnershipsAtom),
+  tabs: get(browserTabsAtom),
+}));
+export const tabStripOrderInputAtom = atom((get) => ({
+  autofolders: get(runtimeMetadataRootAtom).preferences.autofolders,
+  browserTabs: get(browserTabsAtom),
+  spaces: get(spacesAtom),
+  tabDispositions: get(tabDispositionsAtom),
+  tabOwnerships: get(runtimeTabOwnershipsAtom),
+  syncTabStripOrder: get(runtimeMetadataRootAtom).preferences.syncTabStripOrder,
+}));
+export const mediaAccessInputAtom = atom((get) => ({
+  mediaStates: get(runtimeMetadataRootAtom).mediaStates,
+  mediaUnreachableTabIds: get(runtimeMetadataRootAtom).mediaUnreachableTabIds,
+  tabs: get(browserTabsAtom),
+  timedMessages: get(runtimeMetadataRootAtom).timedMessages,
+}));
+
 export type HyperModelStore = ReturnType<typeof createStore>;
 
 export function createHyperModelStore(

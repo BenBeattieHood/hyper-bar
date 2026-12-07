@@ -96,6 +96,17 @@ describe('layering', () => {
     const offenders = viewFiles.filter((file) => /from 'jotai/.test(readSource(file)));
     expect(offenders).toEqual([]);
   });
+
+  it('keeps background reactions off the full model atom', () => {
+    const offenders = sourceFilesUnder('entrypoints/lib').filter((file) =>
+      file !== 'modelPort.ts' && file !== 'model.test.ts' &&
+      /\.sub\(hyperModelAtom/.test(readSource(file)),
+    );
+    expect(offenders).toEqual([
+      'entrypoints/lib/backgroundModelRuntime.ts',
+      'entrypoints/lib/modelPort.ts',
+    ]);
+  });
 });
 
 describe('target fence ingress', () => {

@@ -9,7 +9,7 @@ import {
   type MediaPlaybackState,
   type TabMediaInspection,
 } from './mediaControl';
-import { hyperModelAtom, type HyperModelStore } from './model';
+import { hyperModelAtom, mediaControllerInputAtom, type HyperModelStore } from './model';
 import {
   mediaControlAvailableAtom,
   mediaNavigationVersionsAtom,
@@ -387,9 +387,10 @@ export function createMediaController(
     await dependencies.reconcile();
   });
 
-  dependencies.store.sub(hyperModelAtom, () => {
+  dependencies.store.sub(mediaControllerInputAtom, () => {
     void refreshAndPublish().catch((error) => {
-      console.error('Unable to refresh media controls.', error);
+      // eslint-disable-next-line no-console
+      console.error('Media controller input subscription error:', error);
     });
   });
 

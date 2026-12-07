@@ -1,7 +1,7 @@
 import { createCoalescedAsyncRunner } from './async';
 import { bookmarkableTabUrl, shownSpaces, type BrowserTab, type Space } from './bookmarks';
 import { groupOwnerships } from './groupOwnership';
-import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { hyperModelAtom, spaceWindowMaintenanceInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
 import { SupersededTargetError, spaceTarget, windowTarget } from './modelGuards';
 import { ownershipNamesAnotherWindow } from './tabDisposition';
 import { loadTabOwnerships, type TabOwnership } from './tabOwnership';
@@ -193,7 +193,7 @@ export function createSpaceWindowMaintenance(dependencies: SpaceWindowMaintenanc
       void run().catch(() => undefined);
     }
   };
-  dependencies.store.sub(hyperModelAtom, evaluate);
+  dependencies.store.sub(spaceWindowMaintenanceInputAtom, evaluate);
 
   return {
     /** Begins once startup has restored what it can, so maintenance never races it. */

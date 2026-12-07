@@ -1,5 +1,5 @@
 import { createCoalescedAsyncRunner } from './async';
-import { hyperModelAtom, type HyperModelStore } from './model';
+import { hyperModelAtom, tabContentInputAtom, type HyperModelStore } from './model';
 import { contentSnapshotsAtom, contentVersionsAtom } from './modelRuntimeInputs';
 import { tabContentRefreshIds, type TabContentSnapshots } from './tabContent';
 import { captureTabContents } from './tabContentCapture';
@@ -76,7 +76,7 @@ export function createTabContentController(
     await dependencies.reconcile();
   });
 
-  dependencies.store.sub(hyperModelAtom, () => {
+  dependencies.store.sub(tabContentInputAtom, () => {
     void refresh().catch((error) => {
       console.error('Unable to refresh page-content search.', error);
     });

@@ -1,7 +1,7 @@
 import { createCoalescedAsyncRunner } from './async';
 import { settleAutoTabFolderIdentities, type AutoTabFolderIdentity } from './autoTabFolders';
 import type { BrowserTab } from './bookmarks';
-import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { hyperModelAtom, tabStripOrderInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
 import { spaceTarget, tabTarget, windowTarget, type TargetLedger } from './modelGuards';
 import { pendingTargets } from './spaceWindowMaintenance';
 import { loadTabOwnerships } from './tabOwnership';
@@ -177,7 +177,8 @@ export function createTabStripOrderController(
       : new Map();
     if (syncing(snapshot) && movedTabIds.size === 0 && outOfOrder(snapshot)) void maintain().catch(() => undefined);
   }
-  store.sub(hyperModelAtom, evaluate);
+
+  store.sub(tabStripOrderInputAtom, evaluate);
 
   const adoptPositions = async (tabIds: Iterable<number>) => {
     const moving = await Promise.all([...new Set(tabIds)].map((tabId) =>

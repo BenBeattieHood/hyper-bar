@@ -4,7 +4,7 @@ import { createCoalescedAsyncRunner } from './async';
 import type { BrowserTab } from './bookmarks';
 import type { MediaController } from './mediaController';
 import { mediaTargetForWindow, nowPlayingTab, tabMediaUrl } from './mediaState';
-import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { hyperModelAtom, mediaAccessInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
 import { scriptingReady, usesScriptingPermission } from './scriptingAccess';
 import type { TimedMessages } from './timedMessages';
 import { isHttpProtocol } from './urlIdentity';
@@ -193,6 +193,6 @@ export function createMediaAccessOffers(
   const run = () => evaluate().catch((error) => {
     console.error('Unable to offer media access.', error);
   });
-  dependencies.store.sub(hyperModelAtom, () => void run());
+  dependencies.store.sub(mediaAccessInputAtom, () => void run());
   return { evaluate };
 }

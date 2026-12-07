@@ -9,7 +9,7 @@ import {
   type BookmarkNode,
   type BrowserTab,
 } from './bookmarks';
-import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { hyperModelAtom, splitViewInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
 import type { HyperActionKind } from './modelActions';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import { parseSplitTabPayload } from './modelIntentPayloads';
@@ -146,7 +146,7 @@ export function planSplitViews(
       tabs.some((tab) => busy.has(tabTarget(tab.id!))) ||
       backingIds.some((backingId) => busy.has(bookmarkTarget(backingId))) ||
       folderId !== undefined &&
-        backingIds.every((backingId) => splitFolderIdByBackingId.get(backingId) === folderId)
+      backingIds.every((backingId) => splitFolderIdByBackingId.get(backingId) === folderId)
     ) continue;
     plan.store.push({ backingIds, spaceId, tabIds: tabs.map((tab) => tab.id!) });
   }
@@ -347,7 +347,8 @@ export function createSplitViewController(
       void maintain().catch(() => undefined);
     }
   };
-  dependencies.store.sub(hyperModelAtom, evaluate);
+
+  dependencies.store.sub(splitViewInputAtom, evaluate);
 
   return {
     handlers: {
