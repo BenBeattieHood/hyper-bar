@@ -1,5 +1,6 @@
 import { createCoalescedAsyncRunner } from './async';
 import { hyperModelAtom, type HyperModelStore } from './model';
+import { contentSnapshotsAtom, contentVersionsAtom } from './modelRuntimeInputs';
 import { tabContentRefreshIds, type TabContentSnapshots } from './tabContent';
 import { captureTabContents } from './tabContentCapture';
 
@@ -37,11 +38,17 @@ export function createTabContentController(
     attemptedCaptures.clear();
   };
 
+  const publishSignals = () => {
+    dependencies.store.set(contentSnapshotsAtom, capturedSnapshots);
+    dependencies.store.set(contentVersionsAtom, Object.fromEntries(contentVersions));
+  };
+
   const refresh = createCoalescedAsyncRunner(async () => {
     const snapshot = dependencies.store.get(hyperModelAtom);
     if (!snapshot.runtime.preferences.pageTextSearch) {
       if (Object.keys(capturedSnapshots).length > 0 || attemptedCaptures.size > 0) {
         clearSnapshots();
+        publishSignals();
         await dependencies.reconcile();
       }
       return;
@@ -65,6 +72,7 @@ export function createTabContentController(
     );
     if (Object.keys(nextSnapshots).length === 0) return;
     capturedSnapshots = { ...capturedSnapshots, ...nextSnapshots };
+    publishSignals();
     await dependencies.reconcile();
   });
 
@@ -85,15 +93,17 @@ export function createTabContentController(
     markNavigation(tabId) {
       contentVersions.set(tabId, (contentVersions.get(tabId) ?? 0) + 1);
       forgetTab(tabId);
+      publishSignals();
     },
     removeTab(tabId) {
       forgetTab(tabId);
       contentVersions.delete(tabId);
+      publishSignals();
     },
     refresh,
     runtimeSignals: () => ({
-      contentSnapshots: capturedSnapshots,
-      contentVersions: Object.fromEntries(contentVersions),
+      contentSnapshots: dependencies.store.get(contentSnapshotsAtom),
+      contentVersions: dependencies.store.get(contentVersionsAtom),
     }),
   };
 }

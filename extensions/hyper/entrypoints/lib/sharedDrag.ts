@@ -1,5 +1,6 @@
 import { buildNodeMap } from './bookmarks';
-import type { HyperModelSnapshot } from './model';
+import type { HyperModelSnapshot, HyperModelStore } from './model';
+import { sharedDragAtom } from './modelRuntimeInputs';
 import type { HyperActionKind } from './modelActions';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import {
@@ -73,6 +74,7 @@ export function verifySharedDragItems(
 export function createSharedDragController(dependencies: {
   readSnapshot(): HyperModelSnapshot;
   reconcile(): Promise<unknown>;
+  store: HyperModelStore;
 }): SharedDragController {
   // A drop in another window and the source's own dragend race to the worker, so a
   // withdrawn drag stops being shown but can still be taken until another replaces it.
@@ -85,6 +87,7 @@ export function createSharedDragController(dependencies: {
           if (payload.operation === 'withdraw') {
             if (current?.drag.token === payload.token && current.clientId === client.clientId) {
               current = { ...current, offered: false };
+              dependencies.store.set(sharedDragAtom, null);
             }
             return;
           }
@@ -98,6 +101,7 @@ export function createSharedDragController(dependencies: {
             },
             offered: true,
           };
+          dependencies.store.set(sharedDragAtom, current.drag);
         },
         targets: () => [],
       }),
@@ -105,9 +109,10 @@ export function createSharedDragController(dependencies: {
     release(clientId) {
       if (current?.clientId !== clientId) return;
       current = undefined;
+      dependencies.store.set(sharedDragAtom, null);
       void dependencies.reconcile().catch(() => undefined);
     },
-    runtimeSignals: () => ({ sharedDrag: current?.offered ? current.drag : null }),
+    runtimeSignals: () => ({ sharedDrag: dependencies.store.get(sharedDragAtom) }),
     tabIds(token, windowId) {
       const drag = current?.drag;
       if (drag?.token !== token || drag.sourceWindowId === windowId) return undefined;

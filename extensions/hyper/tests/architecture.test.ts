@@ -246,7 +246,7 @@ describe('file size', () => {
       ].map((file) => [file, readSource(file).split('\n').length] as const),
     );
     expectBudgets(counts, {
-      'entrypoints/background.ts': 649,
+      'entrypoints/background.ts': 644,
       'entrypoints/sidepanel/App.tsx': 859,
       'entrypoints/sidepanel/hooks/useBrowserState.ts': 586,
     }, 'Move work out of this file rather than raising the budget.');
@@ -260,13 +260,11 @@ describe('model store writes', () => {
   it('holds the line on direct model store writes', () => {
     const counts = new Map<string, number>();
     for (const file of sourceFilesUnder('entrypoints')) {
-      const count = countMatches(readSource(file), /\b[A-Za-z.]*[sS]tore\??\.set\(/g);
+      const count = countMatches(readSource(file), /\b[A-Za-z.]*[sS]tore\??\.set\((?:commitHyperModelAtom|setCommandStatusesAtom|hyperModelAtom)/g);
       if (count > 0) counts.set(file, count);
     }
     expectBudgets(counts, {
-      // Command bookkeeping, not domain state: admission records a pending
-      // command, and a dead client's settled statuses are forgotten.
-      'entrypoints/background.ts': 1,
+      // The revision-zero seed before the first read.
       'entrypoints/lib/modelIntents.ts': 1,
       // The revision-zero seed before the first read.
       'entrypoints/lib/model.ts': 1,
@@ -275,6 +273,13 @@ describe('model store writes', () => {
       // Unit tests' stand-in for the reconciler's commit.
       'entrypoints/lib/testFixtures.ts': 1,
     }, 'Schedule a reconciliation and let the model read the change instead.');
+  });
+
+  it('keeps controller-owned input atoms behind their publishers', () => {
+    const inputAtomWrites = viewFiles.flatMap((file) => readSource(file).match(
+      /\b[A-Za-z.]*[sS]tore\??\.set\((?:bookmarkImportActiveCountAtom|contentSnapshotsAtom|contentVersionsAtom|historySearchItemsAtom|mediaControlAvailableAtom|mediaNavigationVersionsAtom|mediaRetainedTabIdsAtom|mediaStatesAtom|mediaUnreachableTabIdsAtom|sharedDragAtom|tabStatusesAtom|timedMessagesAtom)/g,
+    ) ?? []).length;
+    expect(inputAtomWrites).toBe(0);
   });
 });
 

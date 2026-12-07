@@ -10,6 +10,13 @@ import {
   type TabMediaInspection,
 } from './mediaControl';
 import { hyperModelAtom, type HyperModelStore } from './model';
+import {
+  mediaControlAvailableAtom,
+  mediaNavigationVersionsAtom,
+  mediaRetainedTabIdsAtom,
+  mediaStatesAtom,
+  mediaUnreachableTabIdsAtom,
+} from './modelRuntimeInputs';
 import type { HyperActionKind } from './modelActions';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import { parseSetTabMediaPlaybackPayload } from './modelIntentPayloads';
@@ -123,6 +130,14 @@ export function createMediaController(
   };
   const stateMatches = (state: TabMediaState, tab: BrowserTab | undefined) =>
     tabMediaStateMatchesTab(state, tab, navigationVersionRecord());
+
+  const publishSignals = () => {
+    dependencies.store.set(mediaControlAvailableAtom, canControl());
+    dependencies.store.set(mediaNavigationVersionsAtom, navigationVersionRecord());
+    dependencies.store.set(mediaRetainedTabIdsAtom, retainedTabIds);
+    dependencies.store.set(mediaStatesAtom, states);
+    dependencies.store.set(mediaUnreachableTabIdsAtom, [...unreachableTabIds]);
+  };
 
   const deleteState = (tabId: number) => {
     if (!(tabId in states)) return false;
@@ -280,6 +295,7 @@ export function createMediaController(
         unreachableTabIds.clear();
         changed = true;
       }
+      publishSignals();
       if (changed) await dependencies.reconcile();
       return;
     }
@@ -322,12 +338,20 @@ export function createMediaController(
     } else if (!awaitingGrace) {
       cancelGraceReleaseIfIdle();
     }
-    if (changed) await dependencies.reconcile();
+    if (changed) {
+      publishSignals();
+      await dependencies.reconcile();
+    }
   });
+
+  const refreshAndPublish = async () => {
+    await refresh();
+    publishSignals();
+  };
 
   const refreshAfterReconciliation = async () => {
     await dependencies.reconcile();
-    await refresh();
+    await refreshAndPublish();
   };
 
   const updatePlayback = async (
@@ -359,11 +383,12 @@ export function createMediaController(
       },
     };
     retain(currentTab.windowId, payload.tabId);
+    publishSignals();
     await dependencies.reconcile();
   });
 
   dependencies.store.sub(hyperModelAtom, () => {
-    void refresh().catch((error) => {
+    void refreshAndPublish().catch((error) => {
       console.error('Unable to refresh media controls.', error);
     });
   });
@@ -428,6 +453,7 @@ export function createMediaController(
       clearSilentRetention(tabId);
       attemptedVersions.delete(tabId);
       forcedInspectionTabIds.delete(tabId);
+      publishSignals();
     },
     async reinspect(tabId) {
       forcedInspectionTabIds.add(tabId);
@@ -445,13 +471,14 @@ export function createMediaController(
       clearSilentRetention(tabId);
       attemptedVersions.delete(tabId);
       forcedInspectionTabIds.delete(tabId);
+      publishSignals();
     },
     runtimeSignals: () => ({
-      mediaControlAvailable: canControl(),
-      mediaNavigationVersions: navigationVersionRecord(),
-      mediaRetainedTabIds: retainedTabIds,
-      mediaStates: states,
-      mediaUnreachableTabIds: [...unreachableTabIds],
+      mediaControlAvailable: dependencies.store.get(mediaControlAvailableAtom),
+      mediaNavigationVersions: dependencies.store.get(mediaNavigationVersionsAtom),
+      mediaRetainedTabIds: dependencies.store.get(mediaRetainedTabIdsAtom),
+      mediaStates: dependencies.store.get(mediaStatesAtom),
+      mediaUnreachableTabIds: dependencies.store.get(mediaUnreachableTabIdsAtom),
     }),
   };
 }

@@ -73,6 +73,7 @@ import { createSpaceActivation } from './lib/spaceActivation';
 import { createOwnedTabActions } from './lib/ownedTabActions';
 import { createStartupTabRecovery } from './lib/startupTabRecovery';
 import { createTabNavigationIngress } from './lib/tabNavigationIngress';
+import { bookmarkImportActiveCountAtom, tabStatusesAtom } from './lib/modelRuntimeInputs';
 export default defineBackground(() => {
   const spaceDeletionBrowser = createSpaceDeletionBrowserPort();
   // Lifecycle bookkeeping outlives the entities it describes, so it is capped
@@ -81,7 +82,6 @@ export default defineBackground(() => {
   // Navigation events reach here before a tab query would report them, so the
   // model shows a page as loading from the moment it starts.
   const tabStatuses = new Map<number, 'complete' | 'loading'>();
-  let bookmarkImportActiveCount = 0;
   const queueGroupMutation = createSerialAsyncRunner((error) => {
     console.error('Unable to synchronize Hyper browser state.', error);
   });
@@ -100,13 +100,7 @@ export default defineBackground(() => {
     sharedDrag,
     store: hyperModelStore,
     tabBookmarkLinks, tabContentController, timedMessages,
-  } = createBackgroundModelRuntime({
-    queueMutation: queueGroupMutation,
-    readRuntimeSignals: () => ({
-      bookmarkImportActiveCount,
-      statuses: tabStatuses,
-    }),
-  });
+  } = createBackgroundModelRuntime({ queueMutation: queueGroupMutation });
   let hyperModelReady = false;
   const readModel = () => hyperModelStore.get(hyperModelAtom);
   const browserRestore = createBrowserRestoreBarrier();
@@ -140,6 +134,7 @@ export default defineBackground(() => {
   const sidebarOpener = createSidebarOpener();
   const scheduleHyperModelReconciliation = () => {
     if (!hyperModelReady) return;
+    hyperModelStore.set(tabStatusesAtom, new Map(tabStatuses));
     void hyperModelReconciler.scheduleReconciliation().catch((error) => {
       console.error('Unable to reconcile the Hyper model.', error);
     });
@@ -288,7 +283,7 @@ export default defineBackground(() => {
     queueMutation: queueGroupMutation,
   });
   const recordBookmarkImportState = (activeCount: number): Promise<void> => {
-    bookmarkImportActiveCount = activeCount;
+    hyperModelStore.set(bookmarkImportActiveCountAtom, activeCount);
     return hyperModelReady
       ? hyperModelReconciler.scheduleReconciliation().then(
         () => undefined,

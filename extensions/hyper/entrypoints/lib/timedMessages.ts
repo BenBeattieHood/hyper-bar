@@ -1,4 +1,6 @@
 import { CommandFailureError } from './modelActions';
+import type { HyperModelStore } from './model';
+import { timedMessagesAtom } from './modelRuntimeInputs';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import { requireString } from './modelIntentPayloads';
 import { windowTarget } from './modelGuards';
@@ -94,6 +96,7 @@ export interface TimedMessagesDependencies {
   durationMs?: () => number;
   now?: () => number;
   reconcile(): Promise<unknown>;
+  store?: HyperModelStore;
 }
 
 type TimedMessageIntentKind = 'actOnTimedMessage' | 'dismissTimedMessage' | 'showMessage';
@@ -140,6 +143,9 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
     if (!entry || (id !== undefined && entry.message.id !== id)) return undefined;
     clearTimeout(entry.timer);
     entries.delete(windowId);
+    dependencies.store?.set(timedMessagesAtom, Object.fromEntries(
+      [...entries].map(([entryWindowId, entry]) => [entryWindowId, entry.message]),
+    ));
     reconcile();
     return entry;
   };
@@ -162,6 +168,9 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
       ...(series ? { series } : {}),
       timer,
     });
+    dependencies.store?.set(timedMessagesAtom, Object.fromEntries(
+      [...entries].map(([entryWindowId, entry]) => [entryWindowId, entry.message]),
+    ));
     reconcile();
     return id;
   };
@@ -225,7 +234,8 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
     },
 
     runtimeSignals: () => ({
-      timedMessages: Object.fromEntries([...entries].map(([windowId, entry]) => [windowId, entry.message])),
+      timedMessages: dependencies.store?.get(timedMessagesAtom) ??
+        Object.fromEntries([...entries].map(([windowId, entry]) => [windowId, entry.message])),
     }),
 
     handlers: {

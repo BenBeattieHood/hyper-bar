@@ -1,6 +1,6 @@
 import { createHyperModelStore, hyperModelAtom, type HyperModelStore } from './model';
 import { createHyperModelReconciler, type HyperModelReconciler } from './modelReconciler';
-import { createBrowserModelSourcesReader, type RuntimeSignals } from './modelSources';
+import { createBrowserModelSourcesReader } from './modelSources';
 import { createMediaController, type MediaController } from './mediaController';
 import { createMediaAccessOffers } from './mediaAccessOffers';
 import { isMediaPlaybackChangedMessage } from './mediaControl';
@@ -22,11 +22,7 @@ import {
 import { renameTabDocumentTitle } from './tabDocumentTitle';
 import { createTabTitlePresenter } from './tabTitlePresenter';
 import { createTimedMessages, type TimedMessages } from './timedMessages';
-
-interface BackgroundModelRuntimeDependencies {
-  queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
-  readRuntimeSignals(): Pick<RuntimeSignals, 'bookmarkImportActiveCount' | 'statuses'>;
-}
+import { runtimeSignalsAtom } from './modelRuntimeInputs';
 
 export interface BackgroundModelRuntime {
   duplicateController: DuplicateController;
@@ -43,6 +39,10 @@ export interface BackgroundModelRuntime {
   tabBookmarkLinks: TabBookmarkLinkController;
   tabContentController: TabContentController;
   timedMessages: TimedMessages;
+}
+
+interface BackgroundModelRuntimeDependencies {
+  queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
 }
 
 /**
@@ -63,6 +63,7 @@ export function createBackgroundModelRuntime(
   const timedMessages = createTimedMessages({
     durationMs: () => store.get(hyperModelAtom).runtime.preferences.timedMessageSeconds * 1_000,
     reconcile,
+    store,
   });
   const duplicateController = createDuplicateController({
     getTabOwnership,
@@ -77,17 +78,11 @@ export function createBackgroundModelRuntime(
   const sharedDrag = createSharedDragController({
     readSnapshot: () => store.get(hyperModelAtom),
     reconcile,
+    store,
   });
   reconciler = createHyperModelReconciler(
     store,
-    createBrowserModelSourcesReader(() => ({
-      ...dependencies.readRuntimeSignals(),
-      ...mediaController.runtimeSignals(),
-      ...searchController.runtimeSignals(),
-      ...sharedDrag.runtimeSignals(),
-      ...tabContentController.runtimeSignals(),
-      ...timedMessages.runtimeSignals(),
-    })),
+    createBrowserModelSourcesReader(() => store.get(runtimeSignalsAtom)),
   );
   const reconcileAfterPersistence = () => void reconcile().catch(() => undefined);
   const persistTabOwnership = createTabOwnershipWriter(reconcileAfterPersistence);

@@ -97,7 +97,7 @@ async function readRuntimeMetadata(
   const [tabOwnerships, sessionValues, localValues, activeSpaceEntries] = await Promise.all([
     loadTabOwnerships(observation.tabs),
     sessionStorageArea()?.get(null).catch(() => ({} as Record<string, unknown>)) ??
-      Promise.resolve({} as Record<string, unknown>),
+    Promise.resolve({} as Record<string, unknown>),
     browser.storage.local.get([INSTALLATION_ID_KEY, SEARCH_SELECTION_HISTORY_KEY]),
     Promise.all(observation.windows.flatMap((window) => window.id === undefined
       ? []

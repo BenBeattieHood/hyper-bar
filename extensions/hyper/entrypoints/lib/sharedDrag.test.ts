@@ -3,6 +3,7 @@ import { serializeBookmarkTitle, type BookmarkNode } from './bookmarks';
 import {
   emptyBrowserObservation,
   emptyRuntimeMetadata,
+  createHyperModelStore,
   type HyperModelSnapshot,
 } from './model';
 import type { HyperModelPortClient } from './modelPort';
@@ -33,7 +34,8 @@ const snapshot = {
 
 const controller = () => {
   const reconcile = vi.fn(async () => undefined);
-  return { reconcile, shared: createSharedDragController({ readSnapshot: () => snapshot, reconcile }) };
+  const store = createHyperModelStore();
+  return { reconcile, shared: createSharedDragController({ readSnapshot: () => snapshot, reconcile, store }), store };
 };
 
 describe('shared drags', () => {

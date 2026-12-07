@@ -2,6 +2,7 @@ import { createSerialAsyncRunner } from './async';
 import { shownSpaces } from './bookmarks';
 import { windowMediaCommands } from './mediaCommands';
 import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { historySearchItemsAtom } from './modelRuntimeInputs';
 import type { HyperModelPortClient, SearchOutcome } from './modelPort';
 import type { SearchQueryMessage } from './modelProtocol';
 import { buildSearchItems, type SearchItem } from './search';
@@ -193,6 +194,7 @@ export function createSearchController(
       const next = update(historyItems);
       if (next === historyItems) return;
       historyItems = next;
+      dependencies.store.set(historySearchItemsAtom, historyItems);
       await dependencies.reconcile();
     });
   };
@@ -206,8 +208,10 @@ export function createSearchController(
       }).then(
         (entries) => { historyItems = historyItemsFor(entries); },
         () => { historyItems = []; },
-      ).then(() => dependencies.reconcile())
-        .then(() => undefined);
+      ).then(() => {
+        dependencies.store.set(historySearchItemsAtom, historyItems);
+        return dependencies.reconcile();
+      }).then(() => undefined);
       initialization = loading;
     }
     return initialization ?? Promise.resolve();
@@ -236,7 +240,7 @@ export function createSearchController(
     async recordSelection(query, resultId) {
       await updateSelections((current) => recordSearchSelection(current, query, resultId));
     },
-    runtimeSignals: () => ({ historySearchItems: historyItems }),
+    runtimeSignals: () => ({ historySearchItems: dependencies.store.get(historySearchItemsAtom) }),
     async search(request, client) {
       await initialize();
       const snapshot = dependencies.store.get(hyperModelAtom);
