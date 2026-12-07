@@ -194,7 +194,7 @@ export function classifyLiveTab(
   return entry!.disposition;
 }
 
-function deriveHyperBookmarkModel(sources: HyperModelSources): HyperBookmarkModel {
+export function deriveHyperBookmarkModel(sources: HyperModelSources): HyperBookmarkModel {
   const state = deriveBookmarkState(sources.browser.bookmarkTree, Object.fromEntries(liveSpaceColours(
     sources.browser.tabGroups,
     groupOwnerships(sources.runtime.groupOwnership),
@@ -282,21 +282,61 @@ export function modelTabTitles(snapshot: HyperModelSnapshot, tabId: number, url:
   };
 }
 
-export const hyperModelAtom = atom<HyperModelSnapshot>(
-  materialiseHyperModel(0, emptyHyperModelSources),
-);
+export const hyperModelSourcesAtom = atom<HyperModelSources>(emptyHyperModelSources);
+export const browserObservationRootAtom = atom((get) => get(hyperModelSourcesAtom).browser);
+export const runtimeMetadataRootAtom = atom((get) => get(hyperModelSourcesAtom).runtime);
+export const bookmarkTreeAtom = atom((get) => get(browserObservationRootAtom).bookmarkTree);
+export const browserTabGroupsAtom = atom((get) => get(browserObservationRootAtom).tabGroups);
+export const browserTabsAtom = atom((get) => get(hyperModelSourcesAtom).browser.tabs);
+export const browserWindowsAtom = atom((get) => get(browserObservationRootAtom).windows);
+export const runtimeGroupOwnershipAtom = atom((get) => get(runtimeMetadataRootAtom).groupOwnership);
+export const runtimeTabOwnershipsAtom = atom((get) => get(runtimeMetadataRootAtom).tabOwnerships);
+export const hyperModelCommandsAtom = atom<CommandStatusTable>(emptyCommandStatusTable);
+export const hyperModelRevisionRootAtom = atom(0);
 
-export const hyperRevisionAtom = atom((get) => get(hyperModelAtom).revision);
-export const browserTabsAtom = atom((get) => get(hyperModelAtom).browser.tabs);
-export const commandStatusesAtom = atom((get) => get(hyperModelAtom).commands);
-export const favouritesAtom = atom((get) => get(hyperModelAtom).hyper.favourites);
-export const spacesAtom = atom((get) => get(hyperModelAtom).hyper.spaces);
-export const structureHealthAtom = atom(
-  (get) => get(hyperModelAtom).derived.structureHealth,
-);
-export const tabDispositionsAtom = atom(
-  (get) => get(hyperModelAtom).derived.tabDispositions,
-);
+export const hyperBookmarkModelAtom = atom<HyperBookmarkModel>((get) => {
+  const bookmarkTree = get(bookmarkTreeAtom);
+  const tabGroups = get(browserTabGroupsAtom);
+  const groupOwnership = get(runtimeGroupOwnershipAtom);
+  return deriveHyperBookmarkModel({
+    browser: { ...emptyBrowserObservation, bookmarkTree, tabGroups },
+    runtime: { ...emptyRuntimeMetadata, groupOwnership },
+  });
+});
+export const hyperProjectionAtom = atom<HyperProjection>((get) =>
+  deriveProjection({
+    browser: {
+      ...emptyBrowserObservation,
+      bookmarkTree: get(bookmarkTreeAtom),
+      extensionOrigin: get(browserObservationRootAtom).extensionOrigin,
+      tabs: get(browserTabsAtom),
+      windows: get(browserWindowsAtom),
+    },
+    runtime: {
+      ...emptyRuntimeMetadata,
+      groupOwnership: get(runtimeGroupOwnershipAtom),
+      tabOwnerships: get(runtimeTabOwnershipsAtom),
+    },
+  }, get(hyperBookmarkModelAtom)));
+
+export const hyperModelAtom = atom<HyperModelSnapshot>((get) => ({
+  ...get(hyperModelSourcesAtom),
+  commands: get(hyperModelCommandsAtom),
+  derived: get(hyperProjectionAtom),
+  hyper: get(hyperBookmarkModelAtom),
+  revision: get(hyperModelRevisionRootAtom),
+}));
+
+export const hyperRevisionAtom = atom((get) => get(hyperModelRevisionRootAtom));
+export const commandStatusesAtom = atom((get) => get(hyperModelCommandsAtom));
+export const favouritesAtom = atom((get) => get(hyperBookmarkModelAtom).favourites);
+export const spacesAtom = atom((get) => get(hyperBookmarkModelAtom).spaces);
+export const structureHealthAtom = atom((get) => get(hyperProjectionAtom).structureHealth);
+export const tabBookmarkLinksAtom = atom((get) => get(hyperProjectionAtom).tabBookmarkLinks);
+export const tabDispositionsAtom = atom((get) => get(hyperProjectionAtom).tabDispositions);
+export const tabNamesAtom = atom((get) => get(hyperProjectionAtom).tabNames);
+export const tabPageTitlesAtom = atom((get) => get(hyperProjectionAtom).tabPageTitles);
+export const tabTitlesAtom = atom((get) => get(hyperProjectionAtom).tabTitles);
 
 export interface CommandSettlement {
   commandId: string;
@@ -320,15 +360,13 @@ export const commitHyperModelAtom = atom(
       (table, settlement) => settleCommand(table, settlement.commandId, settlement, revision),
       previous.commands,
     ));
-    // Every reconciliation re-reads and re-derives, so an unchanged model still
-    // arrives as new objects. Only the revision is guaranteed to differ, and
-    // keeping the previous references lets a view trust identity to mean change.
-    const snapshot = preserveIdentity(
-      previous,
-      materialiseHyperModel(revision, commit.sources, commands),
-    );
-    set(hyperModelAtom, snapshot);
-    return snapshot;
+    set(hyperModelSourcesAtom, preserveIdentity(
+      { browser: previous.browser, runtime: previous.runtime },
+      commit.sources,
+    ));
+    set(hyperModelCommandsAtom, commands);
+    set(hyperModelRevisionRootAtom, revision);
+    return get(hyperModelAtom);
   },
 );
 
@@ -340,13 +378,9 @@ export const setCommandStatusesAtom = atom(
   null,
   (get, set, commands: CommandStatusTable): HyperModelSnapshot => {
     const previous = get(hyperModelAtom);
-    const snapshot: HyperModelSnapshot = {
-      ...previous,
-      commands: retainCommandStatuses(commands),
-      revision: previous.revision + 1,
-    };
-    set(hyperModelAtom, snapshot);
-    return snapshot;
+    set(hyperModelCommandsAtom, retainCommandStatuses(commands));
+    set(hyperModelRevisionRootAtom, previous.revision + 1);
+    return get(hyperModelAtom);
   },
 );
 
@@ -356,6 +390,6 @@ export function createHyperModelStore(
   initialSources: HyperModelSources = emptyHyperModelSources,
 ): HyperModelStore {
   const store = createStore();
-  store.set(hyperModelAtom, materialiseHyperModel(0, initialSources));
+  store.set(hyperModelSourcesAtom, initialSources);
   return store;
 }

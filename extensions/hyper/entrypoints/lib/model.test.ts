@@ -4,12 +4,26 @@ import {
   hyperModelAtom,
   hyperRevisionAtom,
   modelTabTitles,
+  setCommandStatusesAtom,
   spacesAtom,
+  tabTitlesAtom,
 } from './model';
 import { hyperBookmarkTree, spaceTabsFolder, testBacking } from './testBookmarkTree';
 import { commitTestSources, testTab } from './testFixtures';
 
 describe('Hyper model store', () => {
+  it('does not invalidate derived slices for command-only revisions', () => {
+    const model = createHyperModelStore();
+    const tabs = model.get(tabTitlesAtom);
+    const spaces = model.get(spacesAtom);
+
+    model.set(setCommandStatusesAtom, {});
+
+    expect(model.get(tabTitlesAtom)).toBe(tabs);
+    expect(model.get(spacesAtom)).toBe(spaces);
+    expect(model.get(hyperRevisionAtom)).toBe(1);
+  });
+
   it('commits browser and runtime sources as one incrementing snapshot', () => {
     const model = createHyperModelStore();
     const revisions: number[] = [];

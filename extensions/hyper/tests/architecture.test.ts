@@ -266,8 +266,6 @@ describe('model store writes', () => {
     expectBudgets(counts, {
       // The revision-zero seed before the first read.
       'entrypoints/lib/modelIntents.ts': 1,
-      // The revision-zero seed before the first read.
-      'entrypoints/lib/model.ts': 1,
       // The one commit path.
       'entrypoints/lib/modelReconciler.ts': 1,
       // Unit tests' stand-in for the reconciler's commit.
