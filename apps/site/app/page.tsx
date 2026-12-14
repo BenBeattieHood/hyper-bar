@@ -236,6 +236,10 @@ export default function HomePage() {
       </header>
 
       <main>
+        <section className="identity-banner" aria-labelledby="identity-banner-title">
+          <h2 id="identity-banner-title">Is this you?</h2>
+        </section>
+
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-glow" aria-hidden="true" />
           <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Free &amp; open source · your data stays local</p>
