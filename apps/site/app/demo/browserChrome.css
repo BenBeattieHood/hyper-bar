@@ -45,6 +45,58 @@
   --command-border-pink: #df8bd5;
 }
 
+/* Explicit light mode must also win when the host device prefers dark mode. */
+.hyper-browser-window[data-theme='light'] {
+  color-scheme: light;
+}
+:root:has(.hyper-browser-window[data-theme='light']) {
+  color: #25292a;
+  background: #e8ecee;
+  --canvas: #e8ecee;
+  --canvas-deep: #dce3e6;
+  --surface: rgba(255, 255, 255, 0.58);
+  --surface-strong: #f8faf9;
+  --surface-control: rgba(255, 255, 255, 0.52);
+  --surface-hover: rgba(255, 255, 255, 0.82);
+  --ink: #25292a;
+  --muted: #697378;
+  --faint: #8b969a;
+  --line: rgba(35, 45, 48, 0.14);
+  --line-strong: rgba(35, 45, 48, 0.24);
+  --accent: #5c8497;
+  --accent-soft: #d7e5eb;
+  --accent-strong: #385f71;
+  --warm: #c35f58;
+  --focus: #467f99;
+  --topbar: rgba(235, 240, 241, 0.88);
+  --grid-line: rgba(44, 58, 63, 0.035);
+  --overlay: rgba(28, 34, 36, 0.2);
+  --shadow: rgba(28, 36, 39, 0.18);
+  --canvas-gradient: linear-gradient(135deg, var(--canvas-deep) 0%, var(--canvas) 58%, var(--surface-strong) 100%);
+  --space-pagination-opaque-background: rgb(237, 235, 228);
+  --list-hover-background: rgba(255, 255, 255, 0.38);
+  --row-selected-background: color-mix(in srgb, var(--accent) 8%, transparent);
+  --row-hover-background: color-mix(in srgb, var(--accent) 12%, transparent);
+  --row-active-background: color-mix(in srgb, var(--accent) 18%, transparent);
+  --tab-group-grey: #706d6b;
+  --tab-group-blue: #296eeb;
+  --tab-group-red: #c239b3;
+  --tab-group-yellow: #986f0b;
+  --tab-group-green: #004e8c;
+  --tab-group-pink: #e3008c;
+  --tab-group-purple: #8230ff;
+  --tab-group-cyan: #038387;
+  --tab-group-orange: #ca5010;
+}
+.hyper-browser-window[data-theme='light'] .favourite-placeholder {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.38);
+}
+.hyper-browser-window[data-theme='light'] .favourite-tile.is-recent {
+  background: var(--surface-control);
+  box-shadow: none;
+}
+
 .hyper-browser-window {
   --chrome-bg: #ffffff;
   --chrome-panel: #ffffff;

@@ -1,149 +1,379 @@
 'use client';
 
-import './mockup.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import './site-theme.css';
 import HyperDemo from './HyperDemo';
 
 const HYPER_STORE_URL = 'https://chromewebstore.google.com/detail/hyper/hmehbjpfbehoidnpnlpoabdgbfkdgbpk';
+const SOURCE_URL = 'https://github.com/BenBeattieHood/hyper-bar';
 
-function Arrow() {
-  return <span aria-hidden="true">↗</span>;
+type Theme = 'dark' | 'light';
+
+const tourSteps = [
+  {
+    label: 'Welcome to Hyper',
+    hint: 'Explore a working, isolated demo of the extension. It uses sample data only and never touches your real browser.',
+  },
+  {
+    label: 'Switch between Spaces',
+    hint: 'Choose a different Space in the sidebar to move between separate lines of work without losing your tabs.',
+  },
+  {
+    label: 'Keep tabs in view',
+    hint: 'The sidebar keeps full tab titles visible. Open, close, and rearrange tabs directly in the demo.',
+  },
+  {
+    label: 'Find anything',
+    hint: 'Open Hyper’s search in the sidebar to search tabs, bookmarks, Spaces, favourites, and recent history together.',
+  },
+  {
+    label: 'Your data stays yours',
+    hint: 'The demo runs locally in this page. The extension stores its data in your browser and uses its bookmark sync across devices.',
+  },
+  {
+    label: 'Explore freely',
+    hint: 'Try the controls in the browser frame. You can reset this guide any time; reloading the page resets the demo data.',
+  },
+];
+
+const comparisonRows: { feature: string; hyper: string; arc: string; zen: string }[] = [
+  { feature: 'Vertical tabs with full titles', hyper: 'Yes', arc: 'Yes', zen: 'Yes' },
+  { feature: 'Spaces for separate lines of work', hyper: 'Yes', arc: 'Yes', zen: 'Yes' },
+  { feature: 'Spaces persist across restarts', hyper: 'Yes', arc: 'Partial', zen: 'Partial' },
+  { feature: 'Spaces stored in your synced bookmarks', hyper: 'Yes', arc: 'No', zen: 'No' },
+  { feature: 'Duplicate-tab detection and cleanup', hyper: 'Yes', arc: 'No', zen: 'No' },
+  { feature: 'Automatic per-site tab grouping', hyper: 'Yes', arc: 'No', zen: 'Manual' },
+  { feature: 'Search across tabs, bookmarks, Spaces, and history', hyper: 'Yes', arc: 'Partial', zen: 'Partial' },
+  { feature: 'Optional full-text search of open pages', hyper: 'Yes', arc: 'No', zen: 'No' },
+  { feature: 'Keyboard-first controls', hyper: 'Yes', arc: 'Partial', zen: 'Partial' },
+  { feature: 'Works across major browsers', hyper: 'Yes', arc: 'No', zen: 'No' },
+  { feature: 'Open source and free', hyper: 'Yes', arc: 'No', zen: 'Yes' },
+];
+
+const browsers = [
+  { name: 'Chrome', mark: 'C', className: 'browser-chrome', note: 'Full feature set' },
+  { name: 'Edge', mark: 'e', className: 'browser-edge', note: 'Full feature set' },
+  { name: 'Firefox', mark: 'F', className: 'browser-firefox', note: 'Firefox build available' },
+  { name: 'Brave', mark: 'B', className: 'browser-brave', note: 'Chromium-based' },
+  { name: 'Vivaldi', mark: 'V', className: 'browser-vivaldi', note: 'Chromium-based' },
+  { name: 'Opera', mark: 'O', className: 'browser-opera', note: 'Chromium-based' },
+];
+
+function Arrow({ down = false }: { down?: boolean }) {
+  return <span aria-hidden="true">{down ? '↓' : '↗'}</span>;
+}
+
+function SectionHeading({ kicker, title, children }: { kicker: string; title: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="section-heading">
+      <p className="eyebrow">{kicker}</p>
+      <h2>{title}</h2>
+      <p className="section-description">{children}</p>
+    </div>
+  );
+}
+
+function FeatureVisual({ kind }: { kind: string }) {
+  if (kind === 'spaces') {
+    return (
+      <div className="feature-visual visual-spaces" aria-hidden="true">
+        <div className="space-row selected"><i className="dot dot-green" /><b>Engineering</b><small>8 tabs</small></div>
+        <div className="space-row"><i className="dot dot-amber" /><b>Reading</b><small>12 tabs</small></div>
+        <div className="space-row"><i className="dot dot-blue" /><b>Trip planning</b><small>4 tabs</small></div>
+      </div>
+    );
+  }
+  if (kind === 'tabs') {
+    return (
+      <div className="feature-visual visual-tabs" aria-hidden="true">
+        <div className="mini-tab active"><i>G</i><span>Hyper · Pull request #142</span><b>×</b></div>
+        <div className="mini-tab"><i className="mail-icon">M</i><span>Primary — 3 new messages</span></div>
+        <div className="mini-tab"><i className="figma-icon">F</i><span>Auth flow — sign-in screens</span></div>
+        <div className="mini-tab"><i className="video-icon">▶</i><span>Type Deep Dive — 24:17</span></div>
+      </div>
+    );
+  }
+  if (kind === 'folders') {
+    return (
+      <div className="feature-visual visual-folders" aria-hidden="true">
+        <div className="folder-head"><span>▰</span><b>github.com</b><small>auto · 3 tabs</small></div>
+        <div className="folder-child">Pull request #142</div>
+        <div className="folder-child">Issue #87 — sidebar flickers</div>
+        <div className="duplicate-note"><span>✦</span> 2 duplicate tabs ready to clean up</div>
+      </div>
+    );
+  }
+  if (kind === 'search') {
+    return (
+      <div className="feature-visual visual-search" aria-hidden="true">
+        <div className="search-field"><span>⌕</span> kyoto <kbd>⌘ K</kbd></div>
+        <div className="search-result"><i>✈</i><span><b>Kyoto stays — Airbnb</b><small>Tab · Trip planning</small></span><em>Tab</em></div>
+        <div className="search-result"><i>◈</i><span><b>Kyoto travel notes</b><small>Bookmark · Reading</small></span><em>Saved</em></div>
+      </div>
+    );
+  }
+  if (kind === 'sync') {
+    return (
+      <div className="feature-visual visual-sync" aria-hidden="true">
+        <span className="tree-muted">Bookmarks</span>
+        <span className="tree-main">└─ Hyper</span>
+        <span className="tree-child">├─ Favourites</span>
+        <span className="tree-child">├─ Bookmarks</span>
+        <span className="tree-child">└─ Spaces</span>
+        <span className="sync-stamp">↗ Synced by your browser</span>
+      </div>
+    );
+  }
+  return (
+    <div className="feature-visual visual-private" aria-hidden="true">
+      <div><span>Tabs, bookmarks &amp; Spaces</span><b>Stays local</b></div>
+      <div><span>Browsing history</span><b>Stays local</b></div>
+      <div><span>Page text (optional)</span><b>Stays local</b></div>
+      <small>No account. No server. Open source.</small>
+    </div>
+  );
+}
+
+const features = [
+  {
+    kind: 'spaces',
+    number: '01',
+    title: 'Spaces that hold your work',
+    benefit: 'Switch context without losing your place.',
+    body: 'Give each project, trip, or line of thought its own Space. Tabs and bookmarks stay together across restarts, so you can pick up where you left off.',
+  },
+  {
+    kind: 'tabs',
+    number: '02',
+    title: 'Vertical tabs with full titles',
+    benefit: 'Know what’s open at a glance.',
+    body: 'A persistent sidebar keeps every tab readable and easy to reach. Reorder, group, move, or close tabs without hunting through a row of tiny favicons.',
+  },
+  {
+    kind: 'folders',
+    number: '03',
+    title: 'Autofolders and duplicate cleanup',
+    benefit: 'Let the busywork tidy itself.',
+    body: 'Tabs from the same site can group automatically. Hyper also spots duplicate pages so you can clear the clutter without losing the one you need.',
+  },
+  {
+    kind: 'search',
+    number: '04',
+    title: 'Search that finds anything',
+    benefit: 'One search for your whole browser.',
+    body: 'Search tabs, bookmarks, Spaces, favourites, and recent history together. Optional page-text search can even find a phrase you only half remember.',
+  },
+  {
+    kind: 'sync',
+    number: '05',
+    title: 'Bookmarks that sync themselves',
+    benefit: 'No account, export, or lock-in.',
+    body: 'Hyper stores its organisation in your browser’s bookmark tree. Your existing browser sync carries it between devices, and your bookmarks remain yours if you leave.',
+  },
+  {
+    kind: 'private',
+    number: '06',
+    title: 'Private by design',
+    benefit: 'Your browsing stays yours.',
+    body: 'Hyper is open source, needs no account, and keeps your data in your browser. Optional page-text search stays on your device too.',
+  },
+];
+
+function ThemeControl({ theme, onToggle }: { theme: Theme | null; onToggle: () => void }) {
+  return (
+    <button className="theme-control" type="button" onClick={onToggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+      <span aria-hidden="true">{theme === 'dark' ? '☼' : '☾'}</span>
+      <span>{theme === 'dark' ? 'Dark' : 'Light'}</span>
+    </button>
+  );
 }
 
 export default function HomePage() {
+  const demoRef = useRef<HTMLElement | null>(null);
+  const [theme, setTheme] = useState<Theme | null>(null);
+  const [tourStep, setTourStep] = useState(0);
+  const [helpQuery, setHelpQuery] = useState('');
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const updateTheme = () => {
+      const saved = window.localStorage.getItem('hyper-site-theme');
+      const next: Theme = saved === 'dark' || saved === 'light' ? saved : media.matches ? 'dark' : 'light';
+      setTheme(next);
+      document.documentElement.dataset.theme = next;
+    };
+    updateTheme();
+    media.addEventListener('change', updateTheme);
+    return () => media.removeEventListener('change', updateTheme);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    window.localStorage.setItem('hyper-site-theme', next);
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+  }, [theme]);
+
+  const scrollToDemo = useCallback(() => {
+    demoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
   return (
-    <main className="site-shell" id="top">
+    <div className="site-shell" id="top">
       <header className="site-nav" aria-label="Primary navigation">
-        <a className="brand" href="#top" aria-label="Hyper home">
-          <span className="brand-mark">h</span>
-          <span>hyper</span>
-        </a>
+        <a className="brand" href="#top" aria-label="Hyper home"><span className="brand-mark">h</span><span>Hyper</span></a>
         <nav aria-label="Site links">
+          <a href="#demo">Demo</a>
           <a href="#features">Features</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#faq">FAQ</a>
+          <a href="#browsers">Browsers</a>
+          <a href="#compare">Compare</a>
+          <a href="#help">Help</a>
         </nav>
-        <a className="nav-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Get Hyper <Arrow /></a>
+        <div className="nav-actions">
+          <ThemeControl theme={theme} onToggle={toggleTheme} />
+          <a className="nav-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Install <Arrow /></a>
+        </div>
       </header>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow"><span className="eyebrow-dot" /> A little more room to think</p>
-          <h1>Your browser,<br /><em>back in flow.</em></h1>
-          <p className="lead">
-            Tabs everywhere? Hyper brings your tabs, bookmarks, and history into one calm,
-            searchable space. Less hunting. More doing.
+      <main>
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-glow" aria-hidden="true" />
+          <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Free &amp; open source · your data stays local</p>
+          <h1 id="hero-title">A million tabs, tamed into<br /><em>spaces that work.</em></h1>
+          <p className="hero-copy">
+            Hyper brings tabs, bookmarks, and recent history into a calm, searchable sidebar. Organise your work into Spaces, then find anything again in a keystroke.
           </p>
           <div className="hero-actions">
-            <a className="primary-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Get Hyper <Arrow /></a>
-            <a className="secondary-action" href="#features">See how it works <span aria-hidden="true">↓</span></a>
+            <button className="primary-action" type="button" onClick={scrollToDemo}>Try the live demo <Arrow down /></button>
+            <a className="secondary-action" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">View source <Arrow /></a>
           </div>
-          <div className="hero-proof" aria-label="Hyper features">
-            <div className="proof-marks"><span>H</span><span>✳</span><span>↗</span></div>
-            <p>Made for the way <strong>you</strong> work</p>
-          </div>
-        </div>
+          <p className="hero-proof"><span>Keyboard-first</span><i /> <span>No account needed</span><i /> <span>Works across major browsers</span></p>
+        </section>
 
-        <div className="hero-demo-wrap" id="demo">
-          <span className="floating-note note-one"><i>✳</i> Find it instantly</span>
-          <span className="floating-note note-two"><i>ϟ</i> Keep your headspace</span>
-          <div className="hero-demo-frame">
-            <HyperDemo />
-          </div>
-        </div>
-      </section>
-
-      <div className="ticker" aria-label="Hyper benefits">
-        <div className="ticker-track">
-          <span>Less tab chaos</span><i>✳</i><span>More deep work</span><i>✳</i>
-          <span>Your flow, kept</span><i>✳</i><span>Less tab chaos</span><i>✳</i>
-        </div>
-      </div>
-
-      <section className="feature-section" id="features">
-        <div className="section-heading">
-          <p className="eyebrow">The web, in its place</p>
-          <h2>Everything you need.<br /><em>Right where you need it.</em></h2>
-          <p>Hyper turns the sprawl of your browser into a space that makes sense to you.</p>
-        </div>
-
-        <div className="feature-grid">
-          <article className="feature-card feature-spaces">
-            <div className="feature-visual space-preview" aria-hidden="true">
-              <div><span>◒</span><strong>General</strong><small>6 tabs</small></div>
-              <div><span>✳</span><strong>Research</strong><small>12 tabs</small></div>
-              <div><span>⌑</span><strong>Side projects</strong><small>4 tabs</small></div>
-              <button type="button">＋</button>
-            </div>
-            <p className="feature-index">01 / Spaces</p>
-            <h3>Give every thought a place.</h3>
-            <p>Group tabs and bookmarks into focused spaces. Switch gears without losing your place—or your mind.</p>
-          </article>
-
-          <article className="feature-card feature-search">
-            <div className="feature-visual search-preview" aria-hidden="true">
-              <div className="search-mini-field"><span>⌕</span> figma design system <kbd>↵</kbd></div>
-              <div className="search-mini-row"><i>◒</i><span><b>Figma Community</b><small>Tab · design space</small></span><em>↗</em></div>
-              <div className="search-mini-row"><i>◉</i><span><b>Design systems handbook</b><small>Bookmark · reading</small></span><em>↗</em></div>
-              <div className="search-mini-row"><i>◉</i><span><b>figma.com</b><small>History · yesterday</small></span><em>↗</em></div>
-            </div>
-            <p className="feature-index">02 / Search</p>
-            <h3>There when you need it.</h3>
-            <p>One quick search across open tabs, bookmarks, and history. Find it before you forget what you were looking for.</p>
-          </article>
-
-          <article className="feature-card feature-favourites">
-            <div className="feature-visual favourites-preview" aria-hidden="true">
-              <header><span>Favourites</span><b>•••</b></header>
-              <div className="favourite-mini-grid">
-                <span>✉<small>Gmail</small></span><span>●<small>Keep</small></span><span>◉<small>GitHub</small></span>
-                <span>↗<small>Linear</small></span><span>⌑<small>Figma</small></span><span>＋<small>Add new</small></span>
+        <section className="demo-section content-section" id="demo" ref={demoRef}>
+          <SectionHeading kicker="Try it right here" title={<>This is Hyper, <em>running live.</em></>}>
+            Explore a working sandbox powered by Hyper’s production sidebar. Follow the short guide or click around—your real browser data is never involved.
+          </SectionHeading>
+          <div className="demo-layout">
+            <div className="demo-frame">
+              <div className="demo-frame-heading">
+                <span className="demo-live"><i /> Live demo</span>
+                <span>Sample data · resets on reload</span>
               </div>
+              <HyperDemo theme={theme ?? undefined} />
             </div>
-            <p className="feature-index">03 / Quick access</p>
-            <h3>Your daily web, at a glance.</h3>
-            <p>Keep favourites and recent pages in a persistent grid. The things you use most, always one click away.</p>
-          </article>
-        </div>
-      </section>
+            <aside className="tour-card" aria-label="Demo walkthrough">
+              <div className="tour-card-top">
+                <span className="tour-kicker">Guided tour</span>
+                <button type="button" className="tour-reset" onClick={() => setTourStep(0)}>Reset</button>
+              </div>
+              <div className="tour-progress" aria-label={`Step ${tourStep + 1} of ${tourSteps.length}`}>
+                {tourSteps.map((step, index) => (
+                  <button key={step.label} type="button" aria-label={`Go to step ${index + 1}: ${step.label}`} aria-current={index === tourStep ? 'step' : undefined} onClick={() => setTourStep(index)} className={index <= tourStep ? 'complete' : ''} />
+                ))}
+              </div>
+              <span className="tour-step-number">0{tourStep + 1} <span>/ 0{tourSteps.length}</span></span>
+              <h3>{tourSteps[tourStep].label}</h3>
+              <p>{tourSteps[tourStep].hint}</p>
+              <div className="tour-actions">
+                {tourStep > 0 && <button className="tour-previous" type="button" onClick={() => setTourStep((step) => Math.max(0, step - 1))}>Back</button>}
+                <button className="tour-next" type="button" onClick={() => setTourStep((step) => (step + 1) % tourSteps.length)}>{tourStep === tourSteps.length - 1 ? 'Start again' : 'Next step'} <Arrow /></button>
+              </div>
+              <div className="tour-shortcuts"><span>Useful shortcuts</span><kbd>Ctrl K</kbd><kbd>Ctrl Shift Space</kbd></div>
+            </aside>
+          </div>
+        </section>
 
-      <section className="flow-section" id="how-it-works">
-        <div className="flow-mark" aria-hidden="true">h</div>
-        <div>
-          <p className="eyebrow">Made to move with you</p>
-          <h2>Less managing.<br /><em>More momentum.</em></h2>
-          <p>Hyper is a lightweight sidebar that fits into your browser—not another place to spend your time. Your spaces stay yours, and your next step is always close.</p>
-          <a href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Make room for focus <Arrow /></a>
-        </div>
-        <div className="shortcut-card" aria-hidden="true"><kbd>⌘ K</kbd><p>One shortcut<br />to find anything.</p></div>
-      </section>
+        <section className="feature-section content-section" id="features">
+          <SectionHeading kicker="Features" title={<>Simple on day one.<br /><em>Deeper every day.</em></>}>
+            A calmer way to browse that scales up as you lean on it. Each feature solves a real bit of tab chaos.
+          </SectionHeading>
+          <div className="feature-grid">
+            {features.map((feature) => (
+              <article className="feature-card" key={feature.kind}>
+                <FeatureVisual kind={feature.kind} />
+                <p className="feature-index">{feature.number} <span>/ {feature.kind}</span></p>
+                <h3>{feature.title}</h3>
+                <p className="feature-benefit">{feature.benefit}</p>
+                <p className="feature-body">{feature.body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
 
-      <section className="cta-section" id="get-hyper">
-        <div className="cta-mark" aria-hidden="true">h</div>
-        <p className="eyebrow">Your browser can feel different</p>
-        <h2>Find your <em>flow.</em></h2>
-        <p>Make the web feel a little more like yours.</p>
-        <a className="primary-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Get Hyper <Arrow /></a>
-        <span>A calmer corner of the internet.</span>
-      </section>
+        <section className="compatibility-section content-section" id="browsers">
+          <SectionHeading kicker="Works everywhere" title={<>Your browser.<br /><em>Your Spaces.</em></>}>
+            Hyper is built for the browsers you already use. Chromium browsers share the full feature set; Firefox has its own build.
+          </SectionHeading>
+          <div className="browser-grid">
+            {browsers.map((browser) => (
+              <div className="browser-card" key={browser.name}>
+                <span className={`browser-mark ${browser.className}`} aria-hidden="true">{browser.mark}</span>
+                <b>{browser.name}</b>
+                <small>{browser.note}</small>
+              </div>
+            ))}
+          </div>
+        </section>
 
-      <section className="faq-section" id="faq" aria-labelledby="faq-title">
-        <div>
-          <p className="eyebrow">Questions, answered</p>
-          <h2 id="faq-title">A sidebar.<br />Not another app.</h2>
-        </div>
-        <dl>
-          <div><dt>Does the demo touch my real browser data?</dt><dd>No. The live demo stores everything in React state in memory and resets on reload.</dd></div>
-          <div><dt>Is this the actual extension interface?</dt><dd>Yes. The demo mounts Hyper’s production sidepanel components with a local demo adapter.</dd></div>
-          <div><dt>What can I try?</dt><dd>Create and navigate tabs, switch spaces, make bookmarks and folders, search, rename items, and explore settings.</dd></div>
-        </dl>
-      </section>
+        <section className="comparison-section content-section" id="compare">
+          <SectionHeading kicker="How it compares" title={<>Your tabs. Your browser.<br /><em>Your choice.</em></>}>
+            See how Hyper’s browser-first approach compares with Arc and Zen. Features can vary by browser and version.
+          </SectionHeading>
+          <div className="comparison-table-wrap">
+            <table className="comparison-table">
+              <thead><tr><th scope="col">Feature</th><th scope="col" className="hyper-column">Hyper</th><th scope="col">Arc</th><th scope="col">Zen</th></tr></thead>
+              <tbody>{comparisonRows.map((row) => (
+                <tr key={row.feature}>
+                  <th scope="row">{row.feature}</th>
+                  {[row.hyper, row.arc, row.zen].map((value, index) => (
+                    <td key={`${row.feature}-${index}`} className={index === 0 ? 'hyper-column' : ''}>
+                      <span className={`comparison-value ${value === 'Yes' ? 'is-yes' : value === 'No' ? 'is-no' : 'is-partial'}`}>
+                        <i aria-hidden="true">{value === 'Yes' ? '✓' : value === 'No' ? '×' : '·'}</i>{value}
+                      </span>
+                    </td>
+                  ))}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
 
-      <footer>
-        <a className="brand" href="#top"><span className="brand-mark">h</span><span>hyper</span></a>
+        <section className="install-section content-section" id="install">
+          <div className="install-glow" aria-hidden="true" />
+          <span className="brand-mark install-mark" aria-hidden="true">h</span>
+          <p className="eyebrow">Make room for focus</p>
+          <h2>Ready to tame<br /><em>your tabs?</em></h2>
+          <p>Free and open source. Your tabs, bookmarks, and Spaces stay in your browser and follow its own sync.</p>
+          <a className="primary-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Add to Chrome — it’s free <Arrow /></a>
+          <small>Also available for Edge, Firefox, Brave, Vivaldi, and Opera.</small>
+        </section>
+
+        <section className="help-section content-section" id="help">
+          <SectionHeading kicker="Need a hand?" title={<>Help, exactly when<br /><em>you want it.</em></>}>
+            Search guides, shortcuts, and answers. The Hyper help search will be embedded here.
+          </SectionHeading>
+          <div className="help-search-slot">
+            <label className="help-search-field">
+              <span aria-hidden="true">⌕</span>
+              <input value={helpQuery} onChange={(event) => setHelpQuery(event.target.value)} placeholder="Search help — e.g. ‘restore a closed Space’" />
+              <kbd>/</kbd>
+            </label>
+            <p>{helpQuery.trim() ? 'Help search results will appear here when the help index is connected.' : 'Help search embed goes in this panel.'}</p>
+          </div>
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <a className="brand" href="#top"><span className="brand-mark">h</span><span>Hyper</span></a>
         <p>Move through the web, your way.</p>
-        <a href="mailto:hello@hyperbar.app">Say hello <Arrow /></a>
-        <span>© 2025 Hyper</span>
+        <div className="footer-links">
+          <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source <Arrow /></a>
+          <a href="#help">Help</a>
+          <a href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Install</a>
+        </div>
+        <span className="copyright">© {new Date().getFullYear()} Ben Beattie-Hood</span>
       </footer>
-    </main>
+    </div>
   );
 }

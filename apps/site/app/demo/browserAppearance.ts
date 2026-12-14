@@ -37,8 +37,13 @@ export function useBrowserAppearance(): BrowserAppearance {
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const updateTheme = () => setTheme(media.matches ? 'dark' : 'light');
-    updateTheme();
-    media.addEventListener('change', updateTheme);
+    const themeOverride = new URLSearchParams(window.location.search).get('theme');
+    if (themeOverride === 'dark' || themeOverride === 'light') {
+      setTheme(themeOverride);
+    } else {
+      updateTheme();
+      media.addEventListener('change', updateTheme);
+    }
 
     setPlatform(/Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent) ? 'mac' : 'other');
     setBrowser(browserFromUserAgent());

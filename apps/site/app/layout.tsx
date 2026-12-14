@@ -4,8 +4,8 @@ import './root.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://hyperbar.app'),
-  title: 'Hyper | Spatial Browser Workspaces',
-  description: 'Hyper is an Arc-inspired browser extension for tabs, spaces, and durable context.',
+  title: 'Hyper | Calm, Searchable Browser Spaces',
+  description: 'Tame tab clutter with vertical tabs, durable Spaces, bookmarks, and fast global search. Free, open source, and local to your browser.',
   icons: {
     icon: extensionIcon.src,
   },
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     canonical: '/',
   },
   openGraph: {
-    title: 'Hyper | Spatial Browser Workspaces',
+    title: 'Hyper | Calm, Searchable Browser Spaces',
     description: 'Hyper brings your tabs, bookmarks, and history into one calm, searchable space.',
     url: '/',
     siteName: 'Hyper',
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'Hyper | Spatial Browser Workspaces',
+    title: 'Hyper | Calm, Searchable Browser Spaces',
     description: 'Hyper brings your tabs, bookmarks, and history into one calm, searchable space.',
   },
 };

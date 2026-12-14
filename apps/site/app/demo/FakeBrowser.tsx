@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, CornerDownLeft, Minus, Plus, RotateCw, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { BrowserTab } from 'hyper-sidebar/demo';
+import type { BookmarkNode, BrowserTab } from 'hyper-sidebar/demo';
 import { SidebarApp } from 'hyper-sidebar/demo';
 import { useBrowserAppearance } from './browserAppearance';
 import { useDemoBrowserSession } from './useDemoBrowserSession';
@@ -77,7 +77,7 @@ export default function FakeBrowser() {
   const spaceColours = session.browserState.spaceColours;
   const activeSpaceId = session.activeSpaceId;
 
-  const findSpaceNodes = (nodes: typeof session.browserState.bookmarkTree): typeof session.browserState.bookmarkTree => {
+  const findSpaceNodes = (nodes: BookmarkNode[]): BookmarkNode[] => {
     for (const node of nodes) {
       if (node.id === 'hyper-spaces') return node.children ?? [];
       const found = findSpaceNodes(node.children ?? []);
