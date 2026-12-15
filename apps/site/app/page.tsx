@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bookmark, Folder, Layers, PanelLeft, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import './site-theme.css';
 import HyperDemo from './HyperDemo';
 
@@ -138,6 +139,9 @@ const features = [
   {
     kind: 'spaces',
     number: '01',
+    shortTitle: 'Spaces',
+    byline: 'Keep work in context',
+    icon: Layers,
     title: 'Spaces that hold your work',
     benefit: 'Switch context without losing your place.',
     body: 'Give each project, trip, or line of thought its own Space. Tabs and bookmarks stay together across restarts, so you can pick up where you left off.',
@@ -145,6 +149,9 @@ const features = [
   {
     kind: 'tabs',
     number: '02',
+    shortTitle: 'Vertical tabs',
+    byline: 'See every page at a glance',
+    icon: PanelLeft,
     title: 'Vertical tabs with full titles',
     benefit: 'Know what’s open at a glance.',
     body: 'A persistent sidebar keeps every tab readable and easy to reach. Reorder, group, move, or close tabs without hunting through a row of tiny favicons.',
@@ -152,6 +159,9 @@ const features = [
   {
     kind: 'folders',
     number: '03',
+    shortTitle: 'Autofolders',
+    byline: 'Group and tidy automatically',
+    icon: Folder,
     title: 'Autofolders and duplicate cleanup',
     benefit: 'Let the busywork tidy itself.',
     body: 'Tabs from the same site can group automatically. Hyper also spots duplicate pages so you can clear the clutter without losing the one you need.',
@@ -159,6 +169,9 @@ const features = [
   {
     kind: 'search',
     number: '04',
+    shortTitle: 'Search',
+    byline: 'Find anything, fast',
+    icon: Search,
     title: 'Search that finds anything',
     benefit: 'One search for your whole browser.',
     body: 'Search tabs, bookmarks, Spaces, favourites, and recent history together. Optional page-text search can even find a phrase you only half remember.',
@@ -166,6 +179,9 @@ const features = [
   {
     kind: 'sync',
     number: '05',
+    shortTitle: 'Bookmark sync',
+    byline: 'Your browser does the syncing',
+    icon: Bookmark,
     title: 'Bookmarks that sync themselves',
     benefit: 'No account, export, or lock-in.',
     body: 'Hyper stores its organisation in your browser’s bookmark tree. Your existing browser sync carries it between devices, and your bookmarks remain yours if you leave.',
@@ -173,6 +189,9 @@ const features = [
   {
     kind: 'private',
     number: '06',
+    shortTitle: 'Privacy',
+    byline: 'Your data stays yours',
+    icon: ShieldCheck,
     title: 'Private by design',
     benefit: 'Your browsing stays yours.',
     body: 'Hyper is open source, needs no account, and keeps your data in your browser. Optional page-text search stays on your device too.',
@@ -192,6 +211,7 @@ export default function HomePage() {
   const demoRef = useRef<HTMLElement | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [tourStep, setTourStep] = useState(0);
+  const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
   const [helpQuery, setHelpQuery] = useState('');
 
   useEffect(() => {
@@ -217,6 +237,25 @@ export default function HomePage() {
   const scrollToDemo = useCallback(() => {
     demoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+
+  const handleFeatureTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % features.length;
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + features.length) % features.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = features.length - 1;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    setActiveFeatureIndex(nextIndex);
+    document.getElementById(`feature-tab-${features[nextIndex].kind}`)?.focus();
+  };
 
   return (
     <div className="site-shell" id="top">
@@ -292,15 +331,52 @@ export default function HomePage() {
           <SectionHeading kicker="Features" title={<>Simple on day one.<br /><em>Deeper every day.</em></>}>
             A calmer way to browse that scales up as you lean on it. Each feature solves a real bit of tab chaos.
           </SectionHeading>
-          <div className="feature-grid">
-            {features.map((feature) => (
-              <article className="feature-card" key={feature.kind}>
-                <FeatureVisual kind={feature.kind} />
-                <p className="feature-index">{feature.number} <span>/ {feature.kind}</span></p>
-                <h3>{feature.title}</h3>
-                <p className="feature-benefit">{feature.benefit}</p>
-                <p className="feature-body">{feature.body}</p>
-              </article>
+          <div className="feature-explorer">
+            <div className="feature-tabs" role="tablist" aria-label="Hyper features" aria-orientation="vertical">
+              {features.map((feature, index) => {
+                const FeatureIcon = feature.icon;
+                const isActive = index === activeFeatureIndex;
+                return (
+                  <button
+                    className={`feature-tab${isActive ? ' is-active' : ''}`}
+                    id={`feature-tab-${feature.kind}`}
+                    key={feature.kind}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-controls={`feature-panel-${feature.kind}`}
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => setActiveFeatureIndex(index)}
+                    onKeyDown={(event) => handleFeatureTabKeyDown(event, index)}
+                  >
+                    <span className="feature-tab-icon"><FeatureIcon size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+                    <span className="feature-tab-copy">
+                      <span className="feature-tab-title">{feature.shortTitle}</span>
+                      <span className="feature-tab-byline">{feature.byline}</span>
+                    </span>
+                    <span className="feature-tab-number">{feature.number}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {features.map((feature, index) => (
+              <div
+                className="feature-panel"
+                id={`feature-panel-${feature.kind}`}
+                key={feature.kind}
+                role="tabpanel"
+                aria-labelledby={`feature-tab-${feature.kind}`}
+                tabIndex={0}
+                hidden={index !== activeFeatureIndex}
+              >
+                <div className="feature-panel-copy">
+                  <p className="feature-index">{feature.number} <span>/ {feature.kind}</span></p>
+                  <h3>{feature.title}</h3>
+                  <p className="feature-benefit">{feature.benefit}</p>
+                  <p className="feature-body">{feature.body}</p>
+                </div>
+                <div className="feature-panel-visual"><FeatureVisual kind={feature.kind} /></div>
+              </div>
             ))}
           </div>
         </section>
@@ -364,6 +440,35 @@ export default function HomePage() {
               <kbd>/</kbd>
             </label>
             <p>{helpQuery.trim() ? 'Help search results will appear here when the help index is connected.' : 'Help search embed goes in this panel.'}</p>
+          </div>
+        </section>
+
+        <section className="upcoming-section content-section" aria-labelledby="upcoming-title">
+          <div className="upcoming-card">
+            <div className="upcoming-copy">
+              <p className="upcoming-label"><Sparkles size={14} aria-hidden="true" /> Coming soon</p>
+              <h2 id="upcoming-title">There’s more<br /><em>on the way.</em></h2>
+              <p>We’re working on something new to make browsing with Hyper even better. It’s still taking shape — stay tuned.</p>
+              <span className="upcoming-status"><i aria-hidden="true" /> In the works</span>
+            </div>
+            <div className="upcoming-art" aria-hidden="true">
+              <div className="upcoming-orbit upcoming-orbit-one" />
+              <div className="upcoming-orbit upcoming-orbit-two" />
+              <div className="upcoming-preview">
+                <div className="upcoming-preview-top">
+                  <span><i /> <i /> <i /></span>
+                  <b>Something new</b>
+                  <Sparkles size={15} />
+                </div>
+                <div className="upcoming-preview-content">
+                  <span className="upcoming-preview-kicker">A little more focus</span>
+                  <span className="upcoming-skeleton skeleton-wide" />
+                  <span className="upcoming-skeleton skeleton-short" />
+                  <div className="upcoming-preview-cards"><i /><i /><i /></div>
+                </div>
+              </div>
+              <div className="upcoming-float-card"><Sparkles size={17} /><span><b>On its way</b><small>A new Hyper feature</small></span></div>
+            </div>
           </div>
         </section>
       </main>
