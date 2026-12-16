@@ -2,11 +2,11 @@
  * Runs e2e specs from inside the agent sandbox by queueing a request for the
  * trusted runner (runner.ts), then streaming its log and exiting with its code.
  *
- * Specs and --extension are relative to the project folder (runner.ts PROJECT_DIR),
- * where `pnpm run test:e2e:sandboxed` runs it from. Without --extension it builds
- * the extension into a folder of its own first, and removes it afterwards.
+ * Specs and --extension are relative to the selected workspace. Hyper's package
+ * command defaults to Hyper; Auto supplies --project auto. Without --extension
+ * the client builds into a unique workspace output folder and removes it afterwards.
  *
- *   node scripts/e2e-runner/client.ts [specs...] [-g <grep>] [--grep-invert <grep>]
+ *   node scripts/e2e-runner/client.ts [--project hyper|auto] [specs...] [-g <grep>] [--grep-invert <grep>]
  *     [--repeat-each <n>] [-j|--workers <n>] [--extension output/<dir>]
  */
 import { spawnSync } from 'node:child_process';
@@ -29,7 +29,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   HEARTBEAT_INTERVAL_MS,
-  PROJECT_DIR,
+  PROJECTS,
   QUEUE_DIR,
   RUNNER_SOURCE,
   installedRunner,
@@ -37,6 +37,7 @@ import {
   runnerHome,
   stateDirFor,
   type E2eHeartbeat,
+  type E2eProject,
   type E2eRequest,
   type E2eResult,
 } from './runner.ts';
@@ -49,6 +50,7 @@ const RUN_BUILD_PREFIX = 'e2e-run-';
 const STALE_RUN_BUILD_MS = 24 * 60 * 60 * 1000;
 
 const VALUE_FLAGS: Record<string, keyof E2eRequest> = {
+  '--project': 'project',
   '-g': 'grep',
   '--grep': 'grep',
   '--grep-invert': 'grepInvert',
@@ -202,11 +204,14 @@ function pruneStaleRunBuilds(outputDir: string): void {
 }
 
 /** Builds the extension into output/<name> for this run alone, resolving to the build's exit code. */
-function buildForRun(projectDir: string, name: string): number {
+function buildForRun(projectDir: string, name: string, project: E2eProject): number {
+  const environment = Object.fromEntries(
+    Object.entries(PROJECTS[project].buildEnvironment).map(([key, value]) => [key, value || name]),
+  );
   const build = spawnSync('pnpm', ['run', 'build:e2e', '--silent'], {
     cwd: projectDir,
     stdio: 'inherit',
-    env: { ...process.env, HYPER_E2E_OUT_DIR: name },
+    env: { ...process.env, ...environment },
   });
   return build.status ?? 1;
 }
@@ -235,12 +240,12 @@ async function main(argv: string[]): Promise<number> {
   warnIfRunnerIsOutdated(repo, stateDir);
 
   if (request.extensionDir !== undefined) return runJob(repo, stateDir, request);
-  const projectDir = join(repo, PROJECT_DIR);
+  const projectDir = join(repo, PROJECTS[request.project].directory);
   const buildName = `${RUN_BUILD_PREFIX}${id}`;
   const buildDir = join(projectDir, 'output', buildName);
   pruneStaleRunBuilds(join(projectDir, 'output'));
   try {
-    const status = buildForRun(projectDir, buildName);
+    const status = buildForRun(projectDir, buildName, request.project);
     if (status !== 0) return status;
     return await runJob(repo, stateDir, { ...request, extensionDir: `output/${buildName}` });
   } finally {

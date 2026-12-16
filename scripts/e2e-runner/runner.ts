@@ -24,9 +24,8 @@
  *   rest made plain, so a host tool that opens them reads only what was written.
  * - A request is data, never a command line: every field is validated and only
  *   then mapped onto fixed `docker` and `playwright` arguments, with no shell.
- * - The container sees the checkout read-only, with the hidden entries at its top
- *   level and in its project folder, such as .git and .env, replaced by empty
- *   ones, and the project folder must not be a symlink. It mounts the whole checkout
+ * - Requests select only a fixed workspace (Hyper or Auto); the container sees hidden entries at the checkout root and
+ *   that workspace, such as .git and .env, replaced by empty ones, and the workspace must not be a symlink. It mounts the whole checkout
  *   once rather than chosen parts, because Docker follows a symlink at a mount's
  *   source on the host, while symlinks inside a mount resolve in the container.
  * - Repo files it reads are untrusted: no symlinks or hard links, a size cap, and
@@ -34,8 +33,8 @@
  * - Updating never runs repo code: the installed copy reads the repo's runner.ts
  *   as data, refuses it unless it is plain ASCII, shows its diff and installs
  *   exactly the bytes the user confirmed.
- * - It runs only images pinned below by digest, so neither a re-pointed tag nor
- *   the Playwright version the agent can set in node_modules picks what runs,
+ * - It runs only images pinned below by digest, with a fixed Playwright version
+ *   per workspace, so neither a re-pointed tag nor an edited manifest picks what runs,
  *   and it runs them under gVisor when Docker has that runtime.
  * - Agent text it logs is escaped and kept to one short line, so warnings stay in
  *   view, and a job is bounded in time, memory, log size and artifact size, and
@@ -87,7 +86,6 @@ const DOCKER_RETRY_INTERVAL_MS = 10_000;
 const REQUEST_LIFETIME_MS = 10 * 60_000;
 const KEPT_JOBS = 30;
 const MAX_REQUEST_BYTES = 64 * 1024;
-const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_RUNNER_BYTES = 1024 * 1024;
 /** Container output past this is dropped and the job stopped, so a runaway spec cannot fill the disk through the log. */
 const MAX_JOB_LOG_BYTES = 64 * 1024 * 1024;
@@ -112,14 +110,37 @@ const CONTAINER_LABEL = 'hyper-e2e.checkout';
  * in its node_modules resolve.
  */
 export const PROJECT_DIR = 'extensions/hyper';
+export type E2eProject = 'hyper' | 'auto';
+
+/** Fixed workspace settings; a request may choose a key, never a path or command. */
+export const PROJECTS: Readonly<Record<E2eProject, {
+  directory: string;
+  extensionEnv: string;
+  playwrightVersion: string;
+  buildEnvironment: Readonly<Record<string, string>>;
+}>> = {
+  hyper: {
+    directory: PROJECT_DIR,
+    extensionEnv: 'HYPER_EXTENSION_PATH',
+    playwrightVersion: '1.62.1',
+    buildEnvironment: { HYPER_E2E_OUT_DIR: '' },
+  },
+  auto: {
+    directory: 'extensions/auto',
+    extensionEnv: 'AUTO_EXTENSION_PATH',
+    playwrightVersion: '1.66.0',
+    buildEnvironment: { AUTO_E2E_BUILD: '1', AUTO_E2E_OUT_DIR: '' },
+  },
+};
+
 /** Folders, relative to the checkout, whose hidden entries the container sees empty. */
-const MASKED_FOLDERS = ['.', PROJECT_DIR];
-/** Hidden project entries the container needs: tsconfig.json extends .wxt/tsconfig.json. */
-const VISIBLE_HIDDEN_ENTRIES = new Set([`${PROJECT_DIR}/.wxt`]);
+const MASKED_FOLDERS = ['.'];
+/** Hidden project entries need `.wxt`, which each workspace's TypeScript config extends. */
+const VISIBLE_HIDDEN_ENTRIES = new Set(['extensions/hyper/.wxt', 'extensions/auto/.wxt']);
 /** Names that are safe inside a `--mount` option, which commas, quotes and `=` would break. */
 const HIDDEN_NAME_PATTERN = /^\.[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-/** A masked path: a hidden name, at the top level or directly in the project folder. */
-const HIDDEN_PATH_PATTERN = new RegExp(`^(?:${PROJECT_DIR.replaceAll('/', '\\/')}\\/)?\\.[A-Za-z0-9_][A-Za-z0-9._-]*$`);
+/** A masked path: a hidden name at the checkout root or in a supported workspace. */
+const HIDDEN_PATH_PATTERN = /^(?:\.[A-Za-z0-9_][A-Za-z0-9._-]*|extensions\/(?:hyper|auto)\/\.[A-Za-z0-9_][A-Za-z0-9._-]*)$/;
 const MAX_HIDDEN_ENTRIES = 64;
 /** What Docker Desktop shares with its VM when its settings name no folders. */
 const DEFAULT_SHARED_FOLDERS = ['/Users', '/Volumes', '/private', '/tmp', '/var/folders'];
@@ -138,17 +159,18 @@ const IMAGE_REPOSITORY = 'mcr.microsoft.com/playwright';
  */
 export const PINNED_IMAGES: Readonly<Record<string, string>> = {
   '1.62.1': 'sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e',
+  '1.66.0': 'sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe',
 };
 /** gVisor's Docker runtime, which gives the container its own user-space kernel when installed. */
 export const GVISOR_RUNTIME = 'runsc';
-/** Where npm hoists `@playwright/test` in the workspace, relative to the checkout. */
-const PLAYWRIGHT_MANIFEST = 'node_modules/@playwright/test/package.json';
-const PLAYWRIGHT_CLI = '/work/node_modules/@playwright/test/cli.js';
+/** Where pnpm installs each workspace's CLI, relative to the checkout mount. */
+const playwrightCli = (project: E2eProject): string => `/work/${PROJECTS[project].directory}/node_modules/@playwright/test/cli.js`;
 export const RUNNER_SOURCE = 'scripts/e2e-runner/runner.ts';
 
 /** One e2e run the agent asks for. Each field maps onto one fixed Playwright option. */
 export interface E2eRequest {
   id: string;
+  project: E2eProject;
   specs: string[];
   grep?: string;
   grepInvert?: string;
@@ -200,7 +222,7 @@ const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignor
 const NOT_PLAIN_ASCII = '(?!\\r\\n)[^\\x20-\\x7e\\n\\t]';
 const HAS_NOT_PLAIN_ASCII = new RegExp(NOT_PLAIN_ASCII, 'u');
 const EACH_NOT_PLAIN_ASCII = new RegExp(NOT_PLAIN_ASCII, 'gu');
-const REQUEST_KEYS = new Set(['id', 'specs', 'grep', 'grepInvert', 'repeatEach', 'workers', 'extensionDir']);
+const REQUEST_KEYS = new Set(['id', 'project', 'specs', 'grep', 'grepInvert', 'repeatEach', 'workers', 'extensionDir']);
 
 /** True for a plain JSON object, not an array or null. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -233,8 +255,9 @@ function optionalInteger(record: Record<string, unknown>, key: string, max: numb
 export function parseRequest(value: unknown): E2eRequest {
   if (!isRecord(value)) throw new Error('request must be a JSON object');
   if (Object.keys(value).some((key) => !REQUEST_KEYS.has(key))) throw new Error('request has an unsupported field');
-  const { extensionDir, id, specs } = value;
+  const { extensionDir, id, project: projectValue = 'hyper', specs } = value;
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) throw new Error('id is malformed');
+  if (projectValue !== 'hyper' && projectValue !== 'auto') throw new Error('project must be hyper or auto');
   if (!Array.isArray(specs) || specs.length > 200) throw new Error('specs must be a list of at most 200 paths');
   for (const spec of specs) {
     if (typeof spec !== 'string' || spec.length > MAX_SPEC_LENGTH || !SPEC_PATTERN.test(spec)) {
@@ -244,7 +267,7 @@ export function parseRequest(value: unknown): E2eRequest {
   if (extensionDir !== undefined && (typeof extensionDir !== 'string' || !EXTENSION_DIR_PATTERN.test(extensionDir))) {
     throw new Error('extensionDir must be a folder directly under output/');
   }
-  const request: E2eRequest = { id, specs: specs as string[] };
+  const request: E2eRequest = { id, project: projectValue, specs: specs as string[] };
   const grep = optionalText(value, 'grep');
   const grepInvert = optionalText(value, 'grepInvert');
   const repeatEach = optionalInteger(value, 'repeatEach', 50);
@@ -260,7 +283,7 @@ export function parseRequest(value: unknown): E2eRequest {
 /** The container's Playwright command line; values are joined to their flags so none can pose as a flag. */
 export function playwrightArgs(request: E2eRequest): string[] {
   return [
-    'node', PLAYWRIGHT_CLI, 'test',
+    'node', playwrightCli(request.project), 'test',
     '--reporter=line',
     // Playwright deletes its output folder before a run, and the /results mount
     // point sits on the read-only root, so it writes to a folder inside the mount.
@@ -289,16 +312,17 @@ export interface HiddenEntries {
  * written into a `--mount` option, and when the project folder is reached through
  * a symlink, since a mount target must not lead out of the checkout.
  */
-export function hiddenEntries(repo: string): HiddenEntries {
-  const project = join(repo, PROJECT_DIR);
-  if (!isOwnDirectory(project)) throw new Error(`${PROJECT_DIR} must be a real folder inside the checkout`);
-  const paths = MASKED_FOLDERS.flatMap((folder) => readdirSync(join(repo, folder))
+export function hiddenEntries(repo: string, projectName: E2eProject = 'hyper'): HiddenEntries {
+  const projectDirectory = PROJECTS[projectName].directory;
+  const project = join(repo, projectDirectory);
+  if (!isOwnDirectory(project)) throw new Error(`${projectDirectory} must be a real folder inside the checkout`);
+  const paths = [...MASKED_FOLDERS, projectDirectory].flatMap((folder) => readdirSync(join(repo, folder))
     .filter((name) => name.startsWith('.'))
     .map((name) => {
       if (!HIDDEN_NAME_PATTERN.test(name)) throw new Error('a hidden entry has a name that cannot be masked');
       return folder === '.' ? name : `${folder}/${name}`;
     }))
-    .filter((path) => !VISIBLE_HIDDEN_ENTRIES.has(path))
+    .filter((path) => path !== `${projectDirectory}/.wxt`)
     .sort();
   if (paths.length > MAX_HIDDEN_ENTRIES) throw new Error(`the checkout has more than ${MAX_HIDDEN_ENTRIES} hidden entries`);
   const entries: HiddenEntries = { folders: [], files: [] };
@@ -333,11 +357,16 @@ interface ContainerOptions {
  * runner that should stop it is gone.
  */
 export function dockerRunArgs(request: E2eRequest, options: ContainerOptions): string[] {
+  const project = PROJECTS[request.project];
   for (const path of [options.repo, options.resultsDir, options.emptyFile]) {
     if (path.includes(',') || path.includes('"')) throw new Error('paths with commas or quotes cannot be mounted');
   }
   for (const name of [...options.hidden.folders, ...options.hidden.files]) {
-    if (!HIDDEN_PATH_PATTERN.test(name) || VISIBLE_HIDDEN_ENTRIES.has(name)) throw new Error('a hidden entry cannot be masked');
+    const workspaceHidden = name.startsWith(`${PROJECTS[request.project].directory}/.`);
+    const checkoutHidden = name.startsWith('.') && !name.includes('/');
+    if (!HIDDEN_PATH_PATTERN.test(name) || (!workspaceHidden && !checkoutHidden) || VISIBLE_HIDDEN_ENTRIES.has(name)) {
+      throw new Error('a hidden entry cannot be masked');
+    }
   }
   if (!/^\d+:\d+$/.test(options.user) || options.user.startsWith('0:')) throw new Error('the container user must be a non-root uid:gid');
   return [
@@ -357,12 +386,12 @@ export function dockerRunArgs(request: E2eRequest, options: ContainerOptions): s
     '--user', options.user,
     '--env', 'HOME=/tmp',
     '--env', 'HYPER_E2E_OFFLINE=1',
-    ...(request.extensionDir === undefined ? [] : ['--env', `HYPER_EXTENSION_PATH=/work/${PROJECT_DIR}/${request.extensionDir}`]),
+    ...(request.extensionDir === undefined ? [] : ['--env', `${project.extensionEnv}=/work/${project.directory}/${request.extensionDir}`]),
     '--mount', `type=bind,source=${options.repo},target=/work,readonly`,
     ...options.hidden.folders.flatMap((name) => ['--mount', `type=tmpfs,target=/work/${name},tmpfs-size=4096,tmpfs-mode=0555`]),
     ...options.hidden.files.flatMap((name) => ['--mount', `type=bind,source=${options.emptyFile},target=/work/${name},readonly`]),
     '--mount', `type=bind,source=${options.resultsDir},target=/results`,
-    '--workdir', `/work/${PROJECT_DIR}`,
+    '--workdir', `/work/${project.directory}`,
     options.image,
     'timeout', '--kill-after=30s', `${CONTAINER_TIMEOUT_SECONDS}s`,
     ...playwrightArgs(request),
@@ -452,19 +481,9 @@ export function readUntrustedFile(path: string, maxBytes: number): Buffer {
   }
 }
 
-/** The pinned Playwright image matching the checkout's `@playwright/test`, so its browsers match. */
-export function playwrightImage(repo: string): { version: string; image: string } {
-  const unusable = new Error(`${PLAYWRIGHT_MANIFEST} is missing or has no plain x.y.z version; run npm install`);
-  let version: unknown;
-  try {
-    const path = join(realpathSync(repo), PLAYWRIGHT_MANIFEST);
-    if (realpathSync(path) !== path) throw unusable;
-    const manifest = JSON.parse(readUntrustedFile(path, MAX_MANIFEST_BYTES).toString('utf8')) as unknown;
-    version = isRecord(manifest) ? manifest.version : undefined;
-  } catch {
-    throw unusable;
-  }
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) throw unusable;
+/** The digest-pinned image paired with the selected workspace's Playwright CLI. */
+export function playwrightImage(project: E2eProject = 'hyper'): { version: string; image: string } {
+  const version = PROJECTS[project].playwrightVersion;
   if (!Object.hasOwn(PINNED_IMAGES, version)) {
     throw new Error(
       `Playwright ${version} has no pinned image; add its digest to PINNED_IMAGES in ${RUNNER_SOURCE} and install that change`,
@@ -1147,7 +1166,7 @@ class Runner {
       this.checkCheckout();
       request = parseRequest(this.readRequest(id));
       if (request.id !== id) throw new Error('id does not match the file name');
-      ({ version, image } = playwrightImage(this.repo));
+      ({ version, image } = playwrightImage(request.project));
     } catch (error) {
       note(output, `Rejected request: ${error instanceof Error ? error.message : 'unreadable'}`);
       return 2;
@@ -1180,7 +1199,7 @@ class Runner {
         repo: this.repo,
         resultsDir,
         user: containerUser(),
-        hidden: hiddenEntries(this.repo),
+        hidden: hiddenEntries(this.repo, request.project),
         emptyFile: this.emptyFile,
       });
     } catch (error) {
@@ -1360,8 +1379,11 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
   const repo = realpathSync(resolve(repoArg));
-  if (!existsSync(join(repo, PROJECT_DIR, 'playwright.config.ts'))) {
-    console.error(`${repo} has no ${PROJECT_DIR}/playwright.config.ts`);
+  const missingProjects = Object.values(PROJECTS)
+    .map(({ directory }) => `${directory}/playwright.config.ts`)
+    .filter((config) => !existsSync(join(repo, config)));
+  if (missingProjects.length > 0) {
+    console.error(`${repo} is missing supported Playwright config(s): ${missingProjects.join(', ')}`);
     return 2;
   }
   // A relative PATH entry resolves against the working directory, so leave the checkout.

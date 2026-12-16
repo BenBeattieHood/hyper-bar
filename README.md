@@ -28,9 +28,9 @@ pnpm run index       # regenerate INDEX.md
 
 ## End-to-end tests for coding agents
 
-Chromium cannot start inside a coding agent's sandbox, and agent-written tests should not run with your privileges, so agents use `pnpm run test:e2e:sandboxed`.
+Chromium cannot start inside a coding agent's sandbox, and agent-written tests should not run with your privileges, so agents use `pnpm run test:e2e:sandboxed` for Hyper or `pnpm run test:e2e:auto:sandboxed` for Auto.
 It hands the run to a trusted runner, which runs Playwright in the official Playwright image with no network, a read-only checkout and no capabilities ([decision 66](extensions/hyper/docs/decisions/66-e2e-runs-in-a-container-jail.md)).
-The container sees the hidden entries at the checkout's top level and in `extensions/hyper`, such as `.git` and `.env`, as empty, except `extensions/hyper/.wxt`, which its `tsconfig.json` extends.
+The container sees the hidden entries at the checkout's top level and in the selected workspace (`extensions/hyper` or `extensions/auto`), such as `.git` and `.env`, as empty, except that workspace's `.wxt`, which its `tsconfig.json` extends.
 Hidden files deeper in the checkout stay visible, so keep secrets in those two folders or outside the checkout.
 It works with Docker on macOS, Windows (WSL2) and Linux.
 
@@ -67,8 +67,8 @@ It works with Docker on macOS, Windows (WSL2) and Linux.
    If it warns that the checkout was replaced while a job ran, check the checkout and its parent folder before you trust that job's log, then restart the runner.
 
 The first run pulls the Playwright image, about 2 GB.
-The runner pulls only images pinned by digest in `runner.ts`, so neither a re-pointed tag nor the agent can change which image runs.
-When `@playwright/test` changes version, the agent adds the new digest there; before you install that change, check it matches what `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble` prints as `Digest`.
+The runner pulls only images pinned by digest in `runner.ts`, with a fixed Playwright version per supported workspace, so neither a re-pointed tag nor the agent can change which image runs.
+When a workspace's `@playwright/test` version changes, update its fixed version and add the new digest there; before you install that change, check it matches what `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble` prints as `Digest`.
 
 On Linux, or in a Linux VM you manage such as Colima, you can also [install gVisor](https://gvisor.dev/docs/user_guide/install/) and register it with `sudo runsc install`, then restart Docker.
 The runner then runs every container under gVisor's own user-space kernel, so a Linux kernel bug no longer lets test code escape into Docker's VM.

@@ -2,7 +2,7 @@
 
 # Hyper file index
 
-Every file in the repository (923), grouped by folder, with its functions (2488) and what each one is responsible for.
+Every file in the repository (924), grouped by folder, with its functions (2496) and what each one is responsible for.
 Responsibilities come from the doc comments in the source, or from `scripts/indexDescriptions.json` for functions without one.
 Nested entries (↳) are documented helpers or methods defined inside the function or class above them.
 Test files list the behaviour they cover instead of their functions.
@@ -12,7 +12,7 @@ Test files list the behaviour they cover instead of their functions.
 - [Repository root](#repository-root) (10 files)
 - [.github/workflows](#githubworkflows) (1 files)
 - [apps/site](#appssite) (8 files)
-- [apps/site/app](#appssiteapp) (7 files)
+- [apps/site/app](#appssiteapp) (8 files)
 - [apps/site/app/demo](#appssiteappdemo) (7 files)
 - [apps/site/app/demo/(browser)](#appssiteappdemobrowser) (2 files)
 - [apps/site/app/demo/newtab](#appssiteappdemonewtab) (3 files)
@@ -126,6 +126,18 @@ Hyper website and live demo
 
 ## apps/site/app
 
+### `apps/site/app/FeatureDemos.tsx`
+
+| Function | Responsibility |
+| --- | --- |
+| `SearchRestoreDemo({ searchKey })` | A local, sample-only search that demonstrates finding tabs, bookmarks, and history together. |
+| `SpacesDemo()` | A tiny switchable workspace that shows how each Space keeps its own tabs together. |
+| `TidyDemo()` | Interactive sample of site-based Autofolders and reversible duplicate cleanup. |
+| `FavouritesDemo()` | Clickable favourite tiles show pinned pages alongside recent tabs in empty slots. |
+| `MediaDemo()` | A working, sample-audio player for Hyper's sidebar Now Playing controls. |
+| `PrivacyDemo({ sourceUrl })` | Explains Hyper's local data boundary and links directly to the public source. |
+| `FeatureDemo(props)` | Renders the focused interactive preview that belongs to the selected homepage feature. |
+
 ### `apps/site/app/HomePage.tsx`
 
 | Function | Responsibility |
@@ -136,7 +148,6 @@ Hyper website and live demo
 | `Arrow({ down })` | React component. |
 | `InstallLink({ footer })` | The shared install link used in the site navigation and footer. |
 | `SectionHeading({ kicker, title, children })` | React component. |
-| `FeatureVisual({ kind, searchKey })` | React component. |
 | `ThemeControl({ theme, onToggle })` | React component. |
 | `HomePage()` | React component. |
 
@@ -812,6 +823,10 @@ Auto
 ### `extensions/auto/vitest.config.ts`
 
 ### `extensions/auto/wxt.config.ts`
+
+| Function | Responsibility |
+| --- | --- |
+| `e2eOutDir(name)` | The folder under output/ for an isolated runner build. |
 
 ## extensions/auto/assets
 
@@ -6508,7 +6523,7 @@ Runs e2e specs from inside the agent sandbox by queueing a request for the trust
 | `warnIfRunnerHomeIsWritable()` | The runner trusts ~/.hyper-e2e, so code that can write it could tamper with the runner. Inside an agent sandbox it must be read-only; say so loudly when it is not. |
 | `pump(path, offset)` | Copies new bytes of the job log to stdout, returning the new offset. |
 | `pruneStaleRunBuilds(outputDir)` | Removes per-run builds that a client stopped before it could clean up. |
-| `buildForRun(projectDir, name)` | Builds the extension into output/<name> for this run alone, resolving to the build's exit code. |
+| `buildForRun(projectDir, name, project)` | Builds the extension into output/<name> for this run alone, resolving to the build's exit code. |
 | `main(argv)` | Queues one request, streams its job log and resolves to the job's exit code. Without --extension it first builds into a folder of its own, since the container loads the live checkout and another agent's run would otherwise rebuild the shared output/chrome-mv3-e2e under this one's browser. |
 | `runJob(repo, stateDir, request)` | Hands a parsed request to the runner, streams its job log and resolves to the job's exit code. |
 
@@ -6522,6 +6537,7 @@ Trusted e2e runner. It runs outside the agent sandbox and executes Playwright in
 
 | Function | Responsibility |
 | --- | --- |
+| `playwrightCli(project)` | Where pnpm installs each workspace's CLI, relative to the checkout mount. |
 | `runnerHome()` | The runner-owned folder; the agent sandbox can read it but not write it. |
 | `sharedRunnerFolder()` | The part of the runner folder jobs mount, which excludes the installed runner, so Docker need share nothing more. |
 | `installedRunner()` | The installed runner, the only copy that runs. `.mts` loads as a module whatever package.json sits above it. |
@@ -6532,7 +6548,7 @@ Trusted e2e runner. It runs outside the agent sandbox and executes Playwright in
 | `optionalInteger(record, key, max)` | An optional request count: a whole number from 1 to `max`. |
 | `parseRequest(value)` | Validates untrusted request JSON. Error messages never echo the input, since a request file could be a symlink to a secret. |
 | `playwrightArgs(request)` | The container's Playwright command line; values are joined to their flags so none can pose as a flag. |
-| `hiddenEntries(repo)` | The hidden entries the container must not read, such as `.git` and `.env`, at the checkout's top level and in its project folder. Symlinks are left alone, since inside the container they resolve within its own filesystem and cannot reach host files. |
+| `hiddenEntries(repo, projectName)` | The hidden entries the container must not read, such as `.git` and `.env`, at the checkout's top level and in its project folder. Symlinks are left alone, since inside the container they resolve within its own filesystem and cannot reach host files. |
 | `dockerRunArgs(request, options)` | The `docker run` arguments: no network, read-only repo and root filesystem, no capabilities, no root, and hidden top-level entries covered by empty ones. Playwright runs under `timeout`, so the container ends itself even if the runner that should stop it is gone. |
 | `sha256(content)` | Hex SHA-256 of a file's bytes, which identifies a runner version. |
 | `log(message)` | Prints a timestamped line to the runner's own terminal; pass agent text through `printable` first. |
@@ -6543,7 +6559,7 @@ Trusted e2e runner. It runs outside the agent sandbox and executes Playwright in
 | `isOwnDirectory(path)` | True when `path` is a real directory reached through no symlink. `path` must be built from a real path, so any symlinked component makes them differ. |
 | `isFresh(path)` | True when the agent queued `path` recently enough that its client is still waiting. |
 | `readUntrustedFile(path, maxBytes)` | Reads a small file the agent controls. A final symlink or a hard link could point it at a host secret, so both are refused, and every failure throws the same message, so the error reveals neither content nor whether a path exists. The open never waits, so a planted named pipe cannot stall the runner. |
-| `playwrightImage(repo)` | The pinned Playwright image matching the checkout's `@playwright/test`, so its browsers match. |
+| `playwrightImage(project)` | The digest-pinned image paired with the selected workspace's Playwright CLI. |
 | `repoRunnerSource(repo)` | The checkout's runner.ts, read as untrusted data; undefined when it is missing or unsafe to read. |
 | `folderUsage(path, maxEntries)` | Disk use of a folder the container wrote, counting symlinks as themselves. It stops past `maxEntries`, so a flood of files cannot stall the runner, and counts folders it cannot open, since their contents go unmeasured. |
 | `sanitizeArtifacts(path)` | Makes a finished job's artifacts plain: symlinks, pipes, sockets and devices are deleted, so no host tool that opens the folder is sent elsewhere; set-id bits are cleared; and folders get owner access, so the runner can measure and delete them. |

@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowUpRight, BookOpen, Bookmark, Check, Folder, Hash, Layers, Moon, PanelLeft, Search, ShieldCheck, Sparkles, Sun } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, BookOpen, Check, Folder, Hash, Layers, Moon, Music2, Search, ShieldCheck, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import { searchHelp, helpSearchItemTarget } from 'hyper-sidebar/help/search';
 import { currentPlatform, helpKeyChoices, helpPlainText, type ShortcutPlatform } from 'hyper-sidebar/help/topics';
 import './site-theme.css';
 import HyperDemo from './HyperDemo';
+import FeatureDemo, { type FeatureDemoKind } from './FeatureDemos';
 import { helpTargetHref } from './help/helpLinks';
 import { resolveSiteTheme, SITE_THEME_KEY, type SiteTheme as Theme } from './siteTheme';
 
@@ -79,127 +80,66 @@ function SectionHeading({ kicker, title, children }: { kicker: string; title: Re
   );
 }
 
-function FeatureVisual({ kind, searchKey }: { kind: string; searchKey: string }) {
-  if (kind === 'spaces') {
-    return (
-      <div className="feature-visual visual-spaces" aria-hidden="true">
-        <div className="space-row selected"><i className="dot dot-green" /><b>Engineering</b><small>8 tabs</small></div>
-        <div className="space-row"><i className="dot dot-amber" /><b>Reading</b><small>12 tabs</small></div>
-        <div className="space-row"><i className="dot dot-blue" /><b>Trip planning</b><small>4 tabs</small></div>
-      </div>
-    );
-  }
-  if (kind === 'tabs') {
-    return (
-      <div className="feature-visual visual-tabs" aria-hidden="true">
-        <div className="mini-tab active"><i>G</i><span>Hyper · Pull request #142</span><b>×</b></div>
-        <div className="mini-tab"><i className="mail-icon">M</i><span>Primary - 3 new messages</span></div>
-        <div className="mini-tab"><i className="figma-icon">F</i><span>Auth flow - sign-in screens</span></div>
-        <div className="mini-tab"><i className="video-icon">▶</i><span>Type Deep Dive - 24:17</span></div>
-      </div>
-    );
-  }
-  if (kind === 'folders') {
-    return (
-      <div className="feature-visual visual-folders" aria-hidden="true">
-        <div className="folder-head"><span>▰</span><b>github.com</b><small>auto · 3 tabs</small></div>
-        <div className="folder-child">Pull request #142</div>
-        <div className="folder-child">Issue #87 - sidebar flickers</div>
-        <div className="duplicate-note"><span>✦</span> 2 duplicate tabs ready to clean up</div>
-      </div>
-    );
-  }
-  if (kind === 'search') {
-    return (
-      <div className="feature-visual visual-search" aria-hidden="true">
-        <div className="search-field"><span>⌕</span> kyoto <kbd>{searchKey}</kbd></div>
-        <div className="search-result"><i>✈</i><span><b>Kyoto stays - Airbnb</b><small>Tab · Trip planning</small></span><em>Tab</em></div>
-        <div className="search-result"><i>◈</i><span><b>Kyoto travel notes</b><small>Bookmark · Reading</small></span><em>Saved</em></div>
-      </div>
-    );
-  }
-  if (kind === 'sync') {
-    return (
-      <div className="feature-visual visual-sync" aria-hidden="true">
-        <span className="tree-muted">Bookmarks</span>
-        <span className="tree-main">└─ Hyper</span>
-        <span className="tree-child">├─ Favourites</span>
-        <span className="tree-child">├─ Bookmarks</span>
-        <span className="tree-child">└─ Spaces</span>
-        <span className="sync-stamp">↗ Synced by your browser</span>
-      </div>
-    );
-  }
-  return (
-    <div className="feature-visual visual-private" aria-hidden="true">
-      <div><span>Tabs, bookmarks &amp; Spaces</span><b>Stays local</b></div>
-      <div><span>Browsing history</span><b>Stays local</b></div>
-      <div><span>Page text (optional)</span><b>Stays local</b></div>
-      <small>No account. No server. Open source.</small>
-    </div>
-  );
-}
-
-const features = [
-  {
-    kind: 'spaces',
-    number: '01',
-    shortTitle: 'Spaces',
-    byline: 'Keep work in context',
-    icon: Layers,
-    title: 'Spaces that hold your work',
-    benefit: 'Switch context without losing your place.',
-    body: 'Give each project, trip, or line of thought its own Space. Tabs and bookmarks stay together across restarts, so you can pick up where you left off.',
-  },
-  {
-    kind: 'tabs',
-    number: '02',
-    shortTitle: 'Vertical tabs',
-    byline: 'See every page at a glance',
-    icon: PanelLeft,
-    title: 'Vertical tabs with full titles',
-    benefit: 'Know what’s open at a glance.',
-    body: 'A persistent sidebar keeps every tab readable and easy to reach. Reorder, group, move, or close tabs without hunting through a row of tiny favicons.',
-  },
-  {
-    kind: 'folders',
-    number: '03',
-    shortTitle: 'Autofolders',
-    byline: 'Group and tidy automatically',
-    icon: Folder,
-    title: 'Autofolders and duplicate cleanup',
-    benefit: 'Let the busywork tidy itself.',
-    body: 'Tabs from the same site can group automatically. Hyper also spots duplicate pages so you can clear the clutter without losing the one you need.',
-  },
+const features: { kind: FeatureDemoKind; number: string; shortTitle: string; byline: string; icon: LucideIcon; title: string; benefit: string; body: string }[] = [
   {
     kind: 'search',
-    number: '04',
-    shortTitle: 'Search',
-    byline: 'Find anything, fast',
+    number: '01',
+    shortTitle: 'Search & restore',
+    byline: 'Find it, then pick up where you left off',
     icon: Search,
-    title: 'Search that finds anything',
-    benefit: 'One search for your whole browser.',
-    body: 'Search tabs, bookmarks, Spaces, favourites, and recent history together. Optional page-text search can even find a phrase you only half remember.',
+    title: 'Find anything. Pick up where you left off.',
+    benefit: 'One search reaches your whole browser.',
+    body: 'Search open tabs in every Space and window, bookmarks, favourites, and recent history together. Hyper saves tabs as bookmarks as they open, so a restart or closed window doesn’t erase your work.',
   },
   {
-    kind: 'sync',
+    kind: 'spaces',
+    number: '02',
+    shortTitle: 'Spaces',
+    byline: 'Keep each task in its own place',
+    icon: Layers,
+    title: 'Switch focus, not just tabs.',
+    benefit: 'Separate projects without losing your place.',
+    body: 'Give each project, trip, or line of thought its own Space with its own tabs and bookmarks. Switch context when you need to focus, then return to the same working set later.',
+  },
+  {
+    kind: 'tidy',
+    number: '03',
+    shortTitle: 'Automatic tidy-up',
+    byline: 'Autofolders and duplicate cleanup',
+    icon: Folder,
+    title: 'Less tab clutter, without the busywork.',
+    benefit: 'Group by site. Sweep away copies. Undo anytime.',
+    body: 'Autofolders gather tabs from the same site, and duplicate detection helps keep the same page from splitting your attention. Clean up copies when you want to, with a quick undo if Hyper guessed wrong.',
+  },
+  {
+    kind: 'favourites',
+    number: '04',
+    shortTitle: 'Favourite tiles',
+    byline: 'Your go-to pages, always close',
+    icon: Star,
+    title: 'A quick launchpad that stays useful.',
+    benefit: 'Your favourite pages, plus recent tabs in the empty spots.',
+    body: 'Pin the pages you want in every Space. Until you fill a tile, Hyper puts one of your recent tabs there, so the top of the sidebar is useful from day one. Recent tabs also makes closed pages easy to reopen.',
+  },
+  {
+    kind: 'media',
     number: '05',
-    shortTitle: 'Bookmark sync',
-    byline: 'Your browser does the syncing',
-    icon: Bookmark,
-    title: 'Bookmarks that sync themselves',
-    benefit: 'No account, export, or lock-in.',
-    body: 'Hyper stores its organisation in your browser’s bookmark tree. Your existing browser sync carries it between devices, and your bookmarks remain yours if you leave.',
+    shortTitle: 'Media controls',
+    byline: 'Pause or mute without tab-hunting',
+    icon: Music2,
+    title: 'Stay in your flow while audio plays.',
+    benefit: 'Control what’s playing right from the sidebar.',
+    body: 'Now Playing puts play, pause, and mute controls within reach, so you can quiet a tab without leaving the task you’re working on.',
   },
   {
-    kind: 'private',
+    kind: 'privacy',
     number: '06',
-    shortTitle: 'Privacy',
-    byline: 'Your data stays yours',
+    shortTitle: 'Private & open source',
+    byline: 'Your browsing stays in your browser',
     icon: ShieldCheck,
-    title: 'Private by design',
-    benefit: 'Your browsing stays yours.',
-    body: 'Hyper is open source, needs no account, and keeps your data in your browser. Optional page-text search stays on your device too.',
+    title: 'Private by design. Open source by choice.',
+    benefit: 'No Hyper account, backend, or analytics.',
+    body: 'Your tabs, bookmarks, Spaces, and history stay in your browser; optional page text is held in memory only. Hyper is open source, and your browser’s own sync is yours to choose.',
   },
 ];
 
@@ -318,8 +258,8 @@ export default function HomePage() {
         </section>
 
         <section className="feature-section content-section" id="features">
-          <SectionHeading kicker="Features" title={<>Simple on day one.<br /><em>Deeper every day.</em></>}>
-            A calmer way to browse that scales up as you lean on it. Each feature solves a real bit of tab chaos.
+          <SectionHeading kicker="Features" title={<>Less tab hunting.<br /><em>More task focus.</em></>}>
+            Search, Spaces, small bits of automation, and privacy you can verify. Try each idea in its own sample preview.
           </SectionHeading>
           <div className="feature-explorer">
             <div className="feature-tabs" role="tablist" aria-label="Hyper features" aria-orientation="vertical">
@@ -365,7 +305,9 @@ export default function HomePage() {
                   <p className="feature-benefit">{feature.benefit}</p>
                   <p className="feature-body">{feature.body}</p>
                 </div>
-                <div className="feature-panel-visual"><FeatureVisual kind={feature.kind} searchKey={shortcuts.search} /></div>
+                <div className="feature-panel-visual">
+                  {index === activeFeatureIndex && <FeatureDemo key={feature.kind} kind={feature.kind} searchKey={shortcuts.search} sourceUrl={SOURCE_URL} />}
+                </div>
               </div>
             ))}
           </div>

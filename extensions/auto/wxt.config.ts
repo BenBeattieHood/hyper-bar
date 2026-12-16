@@ -1,9 +1,16 @@
 import { defineConfig } from 'wxt';
 
+/** The folder under output/ for an isolated runner build. */
+function e2eOutDir(name: string | undefined): string {
+  if (name === undefined) return '{{browser}}-mv{{manifestVersion}}-e2e';
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name)) throw new Error('AUTO_E2E_OUT_DIR must be a plain folder name');
+  return name;
+}
+
 export default defineConfig({
   outDir: 'output',
-  // End-to-end runs build beside the folder a developer's browser loads, never into it (decision 10).
-  ...(process.env.AUTO_E2E_BUILD ? { outDirTemplate: '{{browser}}-mv{{manifestVersion}}-e2e' } : {}),
+  // End-to-end runs build beside the folder a developer's browser loads, never into it.
+  ...(process.env.AUTO_E2E_BUILD ? { outDirTemplate: e2eOutDir(process.env.AUTO_E2E_OUT_DIR) } : {}),
   modules: ['@wxt-dev/module-react'],
   // Auto drives tabs through chrome.debugger, which only Chromium browsers provide.
   targetBrowsers: ['chrome', 'edge'],

@@ -21,6 +21,7 @@ export interface DemoBrowserOptions {
 }
 
 type DemoPort = Parameters<typeof serveFakeBrowserPort>[1];
+const NEW_TAB_URL = 'chrome://newtab/';
 
 /** A fake browser with `profile`'s pages open in one window, before Hyper arranges them into spaces. */
 export function createDemoBrowserHost(options: DemoBrowserOptions = {}): FakeBrowserHost {
@@ -63,6 +64,9 @@ export async function startDemoBrowser(
   background.main();
   seeding.fireInstalled();
   await seedDemoProfile(seeding, options.profile ?? demoProfile, DEMO_WINDOW_ID);
+  const newTab = seeding.user.openTab(DEMO_WINDOW_ID, NEW_TAB_URL);
+  seeding.user.activateTab(newTab.id);
+  await seeding.settled();
 
   host = seeding;
   for (const port of waiting.splice(0)) serveFakeBrowserPort(host, port);

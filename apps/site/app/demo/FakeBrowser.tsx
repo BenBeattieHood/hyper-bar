@@ -51,7 +51,8 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
   const snapshot = useSyncExternalStore(remote.subscribe, remote.snapshot, remote.snapshot);
   const appearance = useBrowserAppearance();
   const window = snapshot?.windows.find((candidate) => candidate.id === DEMO_WINDOW_ID);
-  const tabs = window?.tabs ?? [];
+  // Keep the active New Tab page visible at the start of the demo strip, ahead of the space's working tabs.
+  const tabs = [...(window?.tabs ?? [])].sort((left, right) => Number(right.url === NEW_TAB_URL) - Number(left.url === NEW_TAB_URL));
   const activeTab = tabs.find((tab) => tab.active);
   const history = activeTab ? snapshot?.navigation[activeTab.id] : undefined;
   const [sidebarWidth, setSidebarWidth] = useState<number | null>(null);

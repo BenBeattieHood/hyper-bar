@@ -29,10 +29,11 @@ Run every command below from the repository root; each forwards to the workspace
 - `pnpm run build:hyper` and `pnpm run build:auto`: build either extension independently.
 - `pnpm run test:e2e:sandboxed -- tests/e2e/<file> -g "<title>" > logs/e2e-<name>.log 2>&1`: builds the extension into its own `extensions/hyper/output/e2e-run-<id>` folder, so concurrent runs cannot rebuild each other's, and runs Playwright with the line reporter in a locked-down Linux container.
   Spec paths and `--extension output/<dir>` are relative to `extensions/hyper`.
+- `pnpm run test:e2e:auto:sandboxed -- tests/e2e/<file> -g "<title>"`: the same trusted runner for Auto, with paths relative to `extensions/auto`.
   Read only the log tail.
   It also takes `--repeat-each <n>`, `-j <workers>` and `--grep-invert <text>`; failure artifacts are in the folder it prints last.
 - Chromium cannot launch inside the agent sandbox, so never ask to run e2e outside it.
-  When you change the `@playwright/test` version, add its image digest to `PINNED_IMAGES` in `scripts/e2e-runner/runner.ts` (from the `Docker-Content-Digest` header of `https://mcr.microsoft.com/v2/playwright/manifests/v<version>-noble` requested with `Accept: application/vnd.oci.image.index.v1+json`), remove the old entry, and ask the user to install the change with the runner's `update` command.
+  When you change a workspace's `@playwright/test` version, update its fixed version in `PROJECTS` and add the matching image digest to `PINNED_IMAGES` in `scripts/e2e-runner/runner.ts` (from the `Docker-Content-Digest` header of `https://mcr.microsoft.com/v2/playwright/manifests/v<version>-noble` requested with `Accept: application/vnd.oci.image.index.v1+json`); remove unused pins and ask the user to install the change with the runner's `update` command.
   A trusted runner the user starts outside the sandbox runs the container; if the command says the runner is not running, or prints a security warning, stop and relay its message to the user.
 - `pnpm run build:site`: static export of the site into `apps/site/out`; `pnpm run dev:site` serves it with hot reload.
   Run the build after changing the site, the fake browser or extension code the demo mounts.

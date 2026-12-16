@@ -8,6 +8,7 @@ import {
   GVISOR_RUNTIME,
   PINNED_IMAGES,
   PROJECT_DIR,
+  PROJECTS,
   RUNNER_SOURCE,
   dockerRunArgs,
   fileSharingGaps,
@@ -62,11 +63,17 @@ describe('e2e runner requests', () => {
       '-g', 'closes', '--repeat-each=3', '-j', '2', '--extension', 'output\\control-e2e\\',
     ], id)).toEqual({
       id,
+      project: 'hyper',
       specs: ['tests/e2e/split-view.spec.ts', 'tests/e2e/tab-close-undo.spec.ts:42'],
       grep: 'closes',
       repeatEach: 3,
       workers: 2,
       extensionDir: 'output/control-e2e',
+    });
+    expect(requestFromArgs(['--project', 'auto', 'tests/e2e/files.spec.ts'], id)).toEqual({
+      id,
+      project: 'auto',
+      specs: ['tests/e2e/files.spec.ts'],
     });
   });
 
@@ -76,6 +83,7 @@ describe('e2e runner requests', () => {
     ['a hidden path segment', { specs: ['tests/e2e/../../x.spec.ts'] }],
     ['a spec posing as a flag', { specs: ['--config=evil.ts'] }],
     ['an unknown field', { specs: [], args: ['--headed'] }],
+    ['an unsupported project', { project: 'other', specs: [] }],
     ['a control character', { specs: [], grep: 'a\nb' }],
     ['a C1 control sequence introducer', { specs: [], grep: 'a\u009b2Kb' }],
     ['a bidi override', { specs: [], grep: 'a\u202eb' }],
@@ -155,25 +163,49 @@ describe('e2e runner requests', () => {
     expect(args).not.toContain('.wxt');
   });
 
+  it('masks Auto workspace secrets while retaining its .wxt directory', () => {
+    const autoDir = PROJECTS.auto.directory;
+    const root = realpathSync(scratch({
+      '.env': SECRET,
+      [`${autoDir}/.env.local`]: SECRET,
+      [`${autoDir}/.wxt/tsconfig.json`]: '{}',
+      [`${autoDir}/package.json`]: '{}',
+      [`${PROJECT_DIR}/.hyper-secret`]: SECRET,
+    }));
+    const hidden = hiddenEntries(root, 'auto');
+    expect(hidden).toEqual({ folders: [], files: ['.env', `${autoDir}/.env.local`] });
+    const args = dockerRunArgs(parseRequest({ id, project: 'auto', specs: [], extensionDir: 'output/e2e-run-test' }), {
+      ...container,
+      hidden,
+    }).join(' ');
+    expect(args).toContain(`--workdir /work/${autoDir}`);
+    expect(args).toContain(`AUTO_EXTENSION_PATH=/work/${autoDir}/output/e2e-run-test`);
+    expect(args).toContain(`/work/${autoDir}/node_modules/@playwright/test/cli.js`);
+    expect(args).not.toContain(`${PROJECT_DIR}/.hyper-secret`);
+  });
+
   it('refuses a hidden name that would break the mount option, without echoing it', () => {
     const root = realpathSync(scratch({ '.a,target=/x': SECRET, [`${PROJECT_DIR}/package.json`]: '{}' }));
     expect(() => hiddenEntries(root)).toThrow(/cannot be masked/);
     expect(() => hiddenEntries(root)).not.toThrow(/target/);
   });
 
-  it('refuses a project folder reached through a symlink, whose mount targets could leave the checkout', () => {
+  it.each([
+    ['Hyper', PROJECT_DIR, 'hyper'],
+    ['Auto', PROJECTS.auto.directory, 'auto'],
+  ] as const)('refuses the %s project folder reached through a symlink', (_name, projectDirectory, project) => {
     const elsewhere = realpathSync(scratch({ 'package.json': '{}' }));
     const root = realpathSync(scratch({ 'package.json': '{}' }));
-    mkdirSync(join(root, dirname(PROJECT_DIR)), { recursive: true });
-    symlinkSync(elsewhere, join(root, PROJECT_DIR));
-    expect(() => hiddenEntries(root)).toThrow(/real folder/);
+    mkdirSync(join(root, dirname(projectDirectory)), { recursive: true });
+    symlinkSync(elsewhere, join(root, projectDirectory));
+    expect(() => hiddenEntries(root, project)).toThrow(/real folder/);
   });
 
-  it('runs Playwright from the project folder with the hoisted CLI', () => {
+  it('runs Hyper Playwright from its workspace with its workspace CLI', () => {
     const args = dockerRunArgs(parseRequest({ id, specs: [], extensionDir: 'output/control-e2e' }), container);
     expect(args.join(' ')).toContain(`--workdir /work/${PROJECT_DIR} `);
     expect(args).toContain(`HYPER_EXTENSION_PATH=/work/${PROJECT_DIR}/output/control-e2e`);
-    expect(args).toContain('/work/node_modules/@playwright/test/cli.js');
+    expect(args).toContain(`/work/${PROJECT_DIR}/node_modules/@playwright/test/cli.js`);
   });
 });
 
@@ -267,25 +299,19 @@ describe('e2e runner reads of checkout files', () => {
       .toEqual(['1765-huge']);
   });
 
-  it('never quotes the Playwright manifest in its error', () => {
-    const manifest = 'node_modules/@playwright/test/package.json';
-    const invalid = scratch({ [manifest]: `[default]\ntoken = ${SECRET}` });
-    expect(() => playwrightImage(invalid)).toThrow(/run npm install/);
-    expect(() => playwrightImage(invalid)).not.toThrow(new RegExp(SECRET));
-    const linked = scratch({ 'secret.json': `{"version":"${SECRET}"}`, 'node_modules/@playwright/test/.keep': '' });
-    symlinkSync(join(linked, 'secret.json'), join(linked, manifest));
-    expect(() => playwrightImage(linked)).toThrow(/run npm install/);
-    expect(() => playwrightImage(linked)).not.toThrow(new RegExp(SECRET));
-  });
-
-  it('runs only the image pinned by digest for the checkout\'s Playwright version', () => {
-    const manifest = 'node_modules/@playwright/test/package.json';
+  it('pairs each supported workspace with its digest-pinned Playwright image', () => {
     for (const [version, digest] of Object.entries(PINNED_IMAGES)) {
       expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
-      expect(playwrightImage(scratch({ [manifest]: `{"version":"${version}"}` })))
-        .toEqual({ version, image: `mcr.microsoft.com/playwright@${digest}` });
+      expect(version).toMatch(/^\d+\.\d+\.\d+$/);
     }
-    expect(() => playwrightImage(scratch({ [manifest]: '{"version":"1.0.0"}' }))).toThrow(/1\.0\.0 has no pinned image/);
+    expect(playwrightImage('hyper')).toEqual({
+      version: PROJECTS.hyper.playwrightVersion,
+      image: `mcr.microsoft.com/playwright@${PINNED_IMAGES[PROJECTS.hyper.playwrightVersion]}`,
+    });
+    expect(playwrightImage('auto')).toEqual({
+      version: PROJECTS.auto.playwrightVersion,
+      image: `mcr.microsoft.com/playwright@${PINNED_IMAGES[PROJECTS.auto.playwrightVersion]}`,
+    });
   });
 
   it('makes every character but printable ASCII and line breaks visible', () => {

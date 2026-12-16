@@ -75,6 +75,8 @@ npm run check    # type check and unit tests
 npm run test:e2e # builds, then runs the Playwright end-to-end tests
 ```
 
+From the workspace root, `pnpm run test:e2e:auto:sandboxed -- tests/e2e/files.spec.ts -g "adding an input file"` runs an Auto spec in the trusted, locked-down runner described in the root README.
+
 The project installs from the public npm registry (see `.npmrc`).
 
 The end-to-end tests load the built extension into Chromium and open the sidebar page as a tab.

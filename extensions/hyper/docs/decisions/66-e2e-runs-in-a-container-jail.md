@@ -1,17 +1,17 @@
 # 66. E2e runs in a container jail
 
-**Decision.** Agents run e2e specs with `pnpm run test:e2e:sandboxed`, which runs Playwright in the official Playwright Linux image, started by a trusted runner outside the agent sandbox.
+**Decision.** Agents run Hyper specs with `pnpm run test:e2e:sandboxed` and Auto specs with `pnpm run test:e2e:auto:sandboxed`; both run Playwright in the official Playwright Linux image, started by a trusted runner outside the agent sandbox.
 The runner, [scripts/e2e-runner/runner.ts](../../../../scripts/e2e-runner/runner.ts), runs only as `~/.hyper-e2e/runner.mts`.
 The user copies it there with a command from the README that refuses a link or a non-ASCII byte, reviews that copy and starts it in their own terminal.
 The agent asks for a run by writing a request file into `.e2e-queue/requests/`; the client, [scripts/e2e-runner/client.ts](../../../../scripts/e2e-runner/client.ts), then streams the job log and exits with its code.
-A request carries only specs, grep, repeat count, workers and an alternative build under `output/`, and the runner validates every field before mapping it onto fixed `docker` and `playwright` arguments, with no shell.
+A request carries a fixed project key (`hyper` or `auto`), specs, grep, repeat count, workers and an alternative build under `output/`; the runner validates every field before mapping it onto fixed `docker` and `playwright` arguments, with no shell.
 The container has no network, a read-only checkout, a read-only root filesystem, no capabilities, `no-new-privileges`, a memory cap and a non-root user: the user's own ids, or `1000:1000` where the host has none.
-The runner runs only images listed in its `PINNED_IMAGES` table, by the multi-platform digest of `mcr.microsoft.com/playwright:v<version>-noble`, and refuses a checkout whose `@playwright/test` version has no entry.
+The runner uses a trusted Playwright version for each supported workspace and runs only images listed in its `PINNED_IMAGES` table, by the multi-platform digest of `mcr.microsoft.com/playwright:v<version>-noble`.
 When Docker lists gVisor's `runsc` runtime, the runner runs every container under it; otherwise it says at startup and in each job log that the container shares the kernel of Docker's VM.
 Without gVisor, the runner refuses jobs while Docker's runc predates 1.2.8, 1.3.3 or 1.4.0-rc.3, the releases that fixed the November 2025 mount races (CVE-2025-31133, CVE-2025-52565 and CVE-2025-52881).
 On Linux without Docker Desktop, it also warns at startup while Docker runs as root with neither rootless mode nor user namespaces.
-The hidden entries at the checkout's top level and in the project folder `extensions/hyper`, except the project's `.wxt`, are covered: folders by an empty tmpfs the container user cannot write, and files by a runner-owned empty file, mounted read-only.
-Playwright runs from the project folder, with the CLI npm hoisted into the root `node_modules`, and the job is refused when the project folder is reached through a symlink, so no masking mount can land outside the checkout.
+The hidden entries at the checkout's top level and in the selected project folder (`extensions/hyper` or `extensions/auto`), except that project's `.wxt`, are covered: folders by an empty tmpfs the container user cannot write, and files by a runner-owned empty file, mounted read-only.
+Playwright runs from the selected project folder and uses that workspace's local CLI and extension-path environment variable; the job is refused when the project folder is reached through a symlink, so no masking mount can land outside the checkout.
 The runner records the checkout folder's device and inode at startup, and checks before each job and again after it that the checkout path is still that folder and no link.
 A job queued while it is not is rejected, and a job during which it changed has its artifacts deleted, fails, and makes the runner warn in its own terminal.
 On macOS, while Docker Desktop shares more of the Mac with its VM than the checkout and `~/.hyper-e2e/repos`, the runner asks at startup on its own terminal whether to serve anyway, serves nothing without a yes, and repeats the warning before each job.
@@ -50,7 +50,7 @@ The agent sandbox can usually write the checkout's parent folder, so it can swap
 Copying the checkout to a runner-owned snapshot would not close that, since a copy on the host follows the same paths and could copy a host secret into a readable folder; checking the folder's identity before and after each job keeps the mount narrow and catches a swap.
 The checkout is agent-writable, and the masking mounts for its hidden entries land inside it, which is the precondition of the runc mount races, so an unpatched runc is refused rather than just reported.
 A container can write symlinks and named pipes into its writable mount, and a link left there would point the user, or a later tool reading the artifacts, at a host file.
-The image tag would otherwise come from the root `node_modules/@playwright/test/package.json`, which the agent can edit, so it could pick any old official image or trigger a 2 GB pull per version until the disk fills; a tag can also be re-pointed by whoever controls the registry.
+The image version is fixed in the trusted project map rather than taken from an agent-editable package manifest, so the agent cannot pick an old official image or trigger a 2 GB pull per version until the disk fills; a tag can also be re-pointed by whoever controls the registry.
 A digest names exact bytes, and the table lives in `runner.ts`, so a new image runs only after the user reviews it through `update`.
 The default runtime, runc, shares one Linux kernel between every container, so a kernel or runc bug is a container escape; gVisor answers the container's system calls with its own user-space kernel, which removes most of that surface.
 It is used when present rather than required, since Docker Desktop offers no supported way to install it.
@@ -70,7 +70,7 @@ If the agent sandbox is ever granted write access to `~/.hyper-e2e`, agent code 
 Only hidden entries at the top level and in the project folder are covered, so a secret in a hidden file deeper in the checkout stays visible to test code.
 Covering them hides nothing from the agent itself, which can read the checkout in its sandbox; it keeps them from test code and from job artifacts.
 Limiting Docker Desktop's file sharing is the user's step, since the runner only reads Docker Desktop's settings and never changes them.
-Upgrading `@playwright/test` needs a new `PINNED_IMAGES` entry and an `update`, and the user should check its digest with `docker buildx imagetools inspect` before confirming.
+Upgrading either workspace's `@playwright/test` needs its trusted project version updated, a new `PINNED_IMAGES` entry and an `update`; the user should check the digest with `docker buildx imagetools inspect` before confirming.
 Without gVisor, an unpatched kernel or runc bug remains the main way out of the container, so Docker must be kept up to date.
 The default Docker Desktop file sharing now makes the runner ask before serving, until the user narrows it.
 On native Linux Docker, a checkout swapped in the instant between the check and the mount is caught only after the job, so its job log may already have shown a host file; Docker Desktop on macOS mounts through its own file sharing, which bounds what such a swap could reach.

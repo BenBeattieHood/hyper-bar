@@ -18,6 +18,7 @@
     "check": "pnpm --filter hyper-sidebar run --silent check && pnpm --filter auto run --silent check && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm --filter @hyper/site run --silent check && pnpm run --silent check:scripts",
     "dev:hyper": "pnpm --filter hyper-sidebar run dev",
     "dev:site": "pnpm --filter @hyper/site run dev",
+    "test:e2e:auto:sandboxed": "pnpm --filter auto run --silent test:e2e:sandboxed --",
     "index": "node scripts/generateIndex.ts",
     "test:e2e:sandboxed": "pnpm --filter hyper-sidebar run --silent test:e2e:sandboxed --",
     "verify": "pnpm --filter hyper-sidebar run verify && pnpm --filter auto run verify && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm run check:scripts && pnpm --filter @hyper/site run --silent check && pnpm run build:site"

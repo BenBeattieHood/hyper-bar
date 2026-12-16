@@ -44,7 +44,7 @@ it('seeds the demo profile through the real background and serves it to a page',
     url: '/sidepanel.html',
     windowId: DEMO_WINDOW_ID,
   });
-  await started;
+  const host = await started;
 
   let projection: HyperSidebarProjection | undefined;
   const client = createHyperModelClient<HyperSidebarProjection>({
@@ -67,16 +67,20 @@ it('seeds the demo profile through the real background and serves it to a page',
   }))).toEqual(demoProfile.spaces.map((space) => ({
     bookmarks: space.bookmarks.map(expectedOutline),
     tabList: space.tabs.map(expectedTabOutline),
-    tabs: demoFolderPages(space.tabs).map((page) => page.url),
+    tabs: [...demoFolderPages(space.tabs).map((page) => page.url), ...(space === demoProfile.spaces[0] ? ['chrome://newtab/'] : [])],
     title: space.title,
   })));
+  expect(host.snapshot().windows[0]?.tabs?.find((tab) => tab.active)).toMatchObject({ url: 'chrome://newtab/' });
   // The tab folders are the profile's own, so no space gathers its tabs by site, and nor will a new one.
   expect(preferences.autofolders).toBe(false);
   expect(deriveSpaces(bookmarkTree).map((space) => spaceUsesAutofolders(space, preferences))).toEqual(demoProfile.spaces.map(() => false));
   expect(window.timedMessage).toBeUndefined();
   expect(hyper.favourites.map((node) => node.url)).toEqual(demoProfile.favourites.map((page) => page.url));
   expect(hyper.globalBookmarks.map((node) => node.url)).toEqual(demoProfile.globalBookmarks.map((page) => page.url));
-  expect(tabs.map((tab) => tab.url).sort()).toEqual(demoProfile.spaces.flatMap((space) => demoFolderPages(space.tabs).map((page) => page.url)).sort());
+  expect(tabs.map((tab) => tab.url).sort()).toEqual([
+    'chrome://newtab/',
+    ...demoProfile.spaces.flatMap((space) => demoFolderPages(space.tabs).map((page) => page.url)),
+  ].sort());
   expect(window.activeSpaceId).toBe(hyper.spaces[0]!.id);
 
   client.dispose();
