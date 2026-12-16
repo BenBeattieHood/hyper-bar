@@ -90,7 +90,7 @@ export function TreeMotionItem({
   exitDisabled = false,
   lifted = false,
   ...props
-}: HTMLMotionProps<'li'> & {
+}: Omit<HTMLMotionProps<'li'>, 'key'> & {
   dragging?: boolean;
   exitDisabled?: boolean;
   /** A drag carries the row with the one it grabbed, so it closes. */
