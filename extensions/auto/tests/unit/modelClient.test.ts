@@ -37,7 +37,7 @@ describe('ModelClient', () => {
     const first = { ...emptyModel(), draft, revision: 1 };
 
     deliver(first);
-    deliver({ ...first, recorder: { status: 'recording', connectToken: 1 }, revision: 2 });
+    deliver({ ...first, recorder: { status: 'recording' }, revision: 2 });
     client.close();
 
     const [before, after] = received;

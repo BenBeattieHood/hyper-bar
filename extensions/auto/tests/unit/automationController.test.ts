@@ -143,6 +143,21 @@ describe('AutomationController recording', () => {
     record(code('await b();'));
     expect(draftCode()).toBe(code('await a();', 'await b();'));
   });
+
+  it('detaches the recorder when the last sidebar in its window disconnects', async () => {
+    let connected = true;
+    ({ store, driver, controller } = setUp(memoryStorage, { hasSidebar: () => connected }));
+    await controller.handle({ kind: 'draft.create', windowId: WINDOW }, client);
+    await vi.runAllTimersAsync();
+    expect(store.state.recorder.status).toBe('recording');
+
+    connected = false;
+    controller.sidebarDisconnected(WINDOW);
+    await vi.runAllTimersAsync();
+
+    expect(driver.recordingTabId).toBeUndefined();
+    expect(store.state.recorder.status).toBe('idle');
+  });
 });
 
 describe('AutomationController edit modes', () => {

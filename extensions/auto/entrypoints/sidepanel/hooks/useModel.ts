@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { browser, type Browser } from 'wxt/browser';
+import { browser } from 'wxt/browser';
 import type { IntentKind, IntentOf, IntentResult } from '../../lib/intents';
 import type { AutoProjection } from '../../lib/model';
 import { ModelClient } from '../../lib/modelClient';
-import { RECORDER_PORT_NAME } from '../../lib/protocol';
 
 export interface ModelApi {
   clientId?: string;
@@ -41,8 +40,6 @@ export function useModel(): ModelApi {
     };
   }, [windowId]);
 
-  useRecorderPort(projection, windowId);
-
   return useMemo(() => ({
     clientId: clientRef.current?.clientId,
     projection,
@@ -53,37 +50,4 @@ export function useModel(): ModelApi {
       return client.submit(intent);
     },
   }), [projection, windowId]);
-}
-
-/**
- * Playwright's recorder talks to a window over a port. Each time it asks for
- * one, by bumping the connect token, the sidebar of the draft's window opens a
- * fresh port and holds it while recording; the background reads it.
- */
-function useRecorderPort(projection: AutoProjection | undefined, windowId: number | undefined) {
-  const status = projection?.recorder.status;
-  const token = projection?.recorder.connectToken;
-  const active = projection?.draft !== undefined &&
-    projection.draft.windowId === windowId &&
-    (status === 'starting' || status === 'recording');
-  const portRef = useRef<Browser.runtime.Port | undefined>(undefined);
-  const seenTokenRef = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    if (token === undefined) return;
-    const previous = seenTokenRef.current;
-    seenTokenRef.current = token;
-    // Only a bump is a request; the recorder claims the first port that connects after it.
-    if (previous === undefined || previous === token || !active || status !== 'starting') return;
-    portRef.current?.disconnect();
-    portRef.current = browser.runtime.connect({ name: RECORDER_PORT_NAME });
-  }, [token, active, status]);
-
-  useEffect(() => {
-    if (active) return;
-    portRef.current?.disconnect();
-    portRef.current = undefined;
-  }, [active]);
-
-  useEffect(() => () => portRef.current?.disconnect(), []);
 }

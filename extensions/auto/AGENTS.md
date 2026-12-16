@@ -1,6 +1,6 @@
 # Auto agent guide
 
-Auto is a Chromium side-panel extension that records clicks on the current tab as Playwright code and plays them back, built with WXT (MV3), React 19, Monaco and [playwright-crx](https://github.com/ruifigueira/playwright-crx).
+Auto is a Chromium side-panel extension that records clicks on the current tab as Playwright-shaped code and plays it back through its own Chrome DevTools Protocol adapter, built with WXT (MV3), React 19 and Monaco.
 The user loads it unpacked from `output/chrome-mv3`.
 
 ## Layout
@@ -60,7 +60,7 @@ No test checks these, so check them yourself:
 - Test observable behaviour at the nearest layer: model rules in `modelChanges.test.ts`, intent handling and recording in `automationController.test.ts` with its fake driver, and only what needs a real browser in e2e.
   Run focused tests before the full `check` and `build`.
 - Rerun a failing e2e test alone with `--repeat-each=3` before treating it as a regression, then compare against a control worktree ([debugging](docs/debugging.md#telling-a-regression-from-flakiness)).
-- When recording, playback or the editor misbehave, read [docs/debugging.md](docs/debugging.md) before reading playwright-crx's source.
+- When recording, playback or the editor misbehave, read [docs/debugging.md](docs/debugging.md) first.
 - For maintenance passes, follow [docs/oil-and-grease.md](docs/oil-and-grease.md).
 - Commit at each suitable milestone, such as a feature or fix that passes `check`, its focused e2e specs and `build`.
   Commit only your own changes, one coherent change per commit, and leave unrelated uncommitted work alone.

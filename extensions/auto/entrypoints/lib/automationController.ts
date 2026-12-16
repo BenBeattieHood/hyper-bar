@@ -264,6 +264,16 @@ export class AutomationController {
     if (draft.mode === 'record' && this.store.state.recorder.status !== 'recording') this.reconcileRecording();
   }
 
+  /** A sidebar closed: stop its in-page recorder when no view remains in that window. */
+  sidebarDisconnected(windowId: number): void {
+    void this.queueRecordingWork(async () => {
+      const draft = this.store.state.draft;
+      if (this.environment.hasSidebar(windowId) || draft?.windowId !== windowId || draft.mode !== 'record') return;
+      await this.driver.stopRecording();
+      this.store.update((model) => resetRecorder(model));
+    });
+  }
+
   /** The user moved to another tab or page, which recording follows. */
   tabChanged(windowId: number): void {
     const draft = this.store.state.draft;
@@ -394,9 +404,6 @@ export class AutomationController {
       this.recorded = '';
       try {
         await this.driver.startRecording(tab.id, {
-          requestConnection: () => this.store.update((model) => setRecorder(model, {
-            connectToken: model.recorder.connectToken + 1,
-          })),
           onSource: (code) => this.receiveRecordedCode(code),
           onEnded: (reason) => this.store.update((model) => model.draft
             ? setRecorder(model, { status: 'idle', message: reason })

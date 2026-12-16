@@ -57,8 +57,8 @@ The extension follows a model-view-controller design.
 - The background service worker owns the model ([model.ts](entrypoints/lib/model.ts)) and is the single source of truth.
 - Views (the sidebar) render the model they receive and send typed intents ([intents.ts](entrypoints/lib/intents.ts)) back; they never change state themselves.
 - [automationController.ts](entrypoints/lib/automationController.ts) handles intents and keeps the Playwright recorder in step with the draft being edited.
-- [playwrightDriver.ts](entrypoints/lib/playwrightDriver.ts) wraps [playwright-crx](https://github.com/ruifigueira/playwright-crx), which drives tabs over `chrome.debugger`.
-- Automations store only a test's body; [testSource.ts](entrypoints/lib/testSource.ts) wraps it in the `test(...)` boilerplate the recorder expects, and unwraps what the recorder produces.
+- [playwrightDriver.ts](entrypoints/lib/playwrightDriver.ts) attaches to tabs with `chrome.debugger`, records page interactions with an injected event bridge and runs scripts through the local Playwright-shaped API in [pageAutomation.ts](entrypoints/lib/pageAutomation.ts).
+- Automations store only a test's body; [testSource.ts](entrypoints/lib/testSource.ts) keeps compatibility with older saved test wrappers and rejects unsupported `browser` calls.
 - [script.ts](entrypoints/lib/script.ts) runs a test body in an interpreter (sucrase, then sval), reporting the line that failed.
 - [codeMerge.ts](entrypoints/lib/codeMerge.ts) puts recorded actions at the record point and merges them with code the user typed at the same time.
 - [inputFiles.ts](entrypoints/lib/inputFiles.ts) and [csv.ts](entrypoints/lib/csv.ts) give input files their shape from an example CSV and read and write CSV.

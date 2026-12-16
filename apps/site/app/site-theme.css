@@ -474,6 +474,10 @@ a {
 }
 
 .demo-section {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 12px;
   padding-top: 58px;
 }
 

@@ -2,8 +2,6 @@ import type { AutoProjection } from './model';
 import { isRecord, parseIntent, type Intent } from './intents';
 
 export const MODEL_PORT_NAME = 'auto-model';
-/** The view opens this port only so the Playwright recorder has a window to talk to. */
-export const RECORDER_PORT_NAME = 'auto-recorder';
 export const PROTOCOL_VERSION = 1;
 export const PING_INTERVAL_MS = 20_000;
 

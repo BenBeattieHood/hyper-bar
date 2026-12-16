@@ -2,17 +2,17 @@
 
 # Auto file index
 
-Every file in the repository (115), grouped by folder, with its functions (357) and what each one is responsible for.
+Every file in the repository (115), grouped by folder, with its functions (426) and what each one is responsible for.
 Responsibilities come from the doc comments in the source.
 Nested entries (↳) are documented helpers or methods defined inside the function or class above them.
 Test files list the behaviour they cover instead of their functions.
 
 ## Folders
 
-- [Repository root](#repository-root) (11 files)
+- [Repository root](#repository-root) (8 files)
 - [assets](#assets) (1 files)
 - [docs](#docs) (3 files)
-- [docs/decisions](#docsdecisions) (20 files)
+- [docs/decisions](#docsdecisions) (21 files)
 - [entrypoints](#entrypoints) (1 files)
 - [entrypoints/lib](#entrypointslib) (25 files)
 - [entrypoints/sidepanel](#entrypointssidepanel) (5 files)
@@ -23,21 +23,15 @@ Test files list the behaviour they cover instead of their functions.
 - [scripts](#scripts) (2 files)
 - [tests/e2e](#testse2e) (7 files)
 - [tests/e2e/custom-new-tab](#testse2ecustom-new-tab) (2 files)
-- [tests/unit](#testsunit) (16 files)
+- [tests/unit](#testsunit) (18 files)
 
 ## Repository root
-
-### `.gitignore`
-
-### `.npmrc`
 
 ### `AGENTS.md`
 
 Auto agent guide
 
 ### `example.csv`
-
-### `package-lock.json`
 
 ### `package.json`
 
@@ -52,10 +46,6 @@ Auto
 ### `vitest.config.ts`
 
 ### `wxt.config.ts`
-
-| Function | Responsibility |
-| --- | --- |
-| `stubUnusedPlaywrightModules()` | playwright-crx keeps lazy requires for Playwright's desktop recorder window, WebDriver BiDi, and the test runner's `playwright` fixture (which requires the desktop `playwright-core`). An extension never reaches them, so they resolve to a stub. |
 
 ## assets
 
@@ -103,7 +93,7 @@ Auto docs
 
 ### `docs/decisions/07-the-sidebar-lends-the-recorder-its-port.md`
 
-7. The sidebar lends the recorder its port
+7. The sidebar lends the recorder its port (superseded)
 
 ### `docs/decisions/08-deleting-is-undone-not-confirmed.md`
 
@@ -153,6 +143,10 @@ Auto docs
 
 19. A running automation can be watched, paused and changed
 
+### `docs/decisions/20-auto-owns-its-cdp-recorder-and-driver.md`
+
+20. Auto owns its CDP recorder and driver
+
 ### `docs/decisions/README.md`
 
 Decisions
@@ -176,6 +170,7 @@ entrypoints/lib
 | `class AutomationController` | The background's controller: it turns intents into model changes, places what the Playwright recorder records at the draft's record point, and runs automations. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `AutomationController.handle(intent, client)` | Runs an intent's handler once the model has loaded, resolving with what the handler returns for the view. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `AutomationController.sidebarConnected(windowId)` | A sidebar opened: an unsaved draft resumes in that window if its own window has no sidebar. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `AutomationController.sidebarDisconnected(windowId)` | A sidebar closed: stop its in-page recorder when no view remains in that window. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `AutomationController.tabChanged(windowId)` | The user moved to another tab or page, which recording follows. |
 | `downloadText(fileName, text)` | Saves text as a file in the Downloads folder. The service worker has no object URLs, so the file is a data URL. |
 | `browserControllerEnvironment(hasSidebar)` | The controller's view of the real browser: a window's current tab and its page, fresh ids, the wall clock and downloads. |
@@ -197,12 +192,6 @@ entrypoints/lib
 | `commonLines(a, b)` | Pairs of indexes of equal items in the longest common subsequence of `a` and `b`, in order. |
 | `followLines(before, after)` | Where each line of `before` is in `after`, 0-based, or undefined for a line that went. Changed lines follow their text, ignoring indentation, so a line that was indented, wrapped in a block or moved keeps its place; a line edited where it stands takes the place of the line that replaced it. |
 | `mapBreakpoints(lines, before, after)` | Moves breakpoints with their lines from `before` to `after`, dropping those whose lines went; sorted, without repeats. |
-
-### `entrypoints/lib/connectGate.ts`
-
-| Function | Responsibility |
-| --- | --- |
-| `gateConnectListeners(event, admits)` | Restricts every listener added to `event` from now on to the ports `admits` accepts, and returns the original `addListener` for unrestricted listeners. |
 
 ### `entrypoints/lib/csv.ts`
 
@@ -418,21 +407,97 @@ Pure changes to the model. Each returns the same object when nothing changed.
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `ModelStore.update(change)` | Applies one change, persists whatever durable part it touched and notifies every view. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `ModelStore.flushed()` | Resolves once every change made so far is in storage. |
 
+### `entrypoints/lib/pageAutomation.ts`
+
+| Function | Responsibility |
+| --- | --- |
+| `matcher(value)` | Makes string or regular-expression matchers safe to send over CDP. |
+| `locateInPage(query, operation, argument)` | Resolves a serialisable Playwright locator query inside the inspected page. |
+| `literal(value)` | Serialises a value as source text for an inspected-page expression. |
+| `class Locator` | A locator whose query is resolved fresh for every operation, as Playwright locators are. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.locator(selector)` | Finds descendants with a CSS selector or a `text=` selector. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByRole(role, options)` | Finds elements with the given accessible role and optional accessible name. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByText(text, options)` | Finds the smallest element whose text matches. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByLabel(text, options)` | Finds a form control through its associated label. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByPlaceholder(text, options)` | Finds a form control by its placeholder. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByTestId(testId)` | Finds an element by its `data-testid` attribute. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByAltText(text, options)` | Finds an image or other element by its alternative text. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getByTitle(text, options)` | Finds an element by its title attribute. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.nth(index)` | Selects a match by its zero-based position; negative indices count from the end. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.first()` | Selects the first match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.last()` | Selects the last match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.filter(options)` | Narrows the locator to elements that also match the supplied text filter. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.count()` | Returns the current number of matching elements. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.isVisible()` | Whether the first match is visible. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.isEnabled()` | Whether the first match is enabled. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.isChecked()` | Whether the first match is checked. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.innerText()` | Returns the first match's rendered text, waiting for it to exist. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.textContent()` | Returns the first match's text content, waiting for it to exist. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.inputValue()` | Returns the first form control's current value. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.getAttribute(name)` | Returns an attribute from the first match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.focus()` | Focuses the first match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.blur()` | Blurs the first match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.fill(value)` | Replaces a form control's value and dispatches input/change events. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.clear()` | Clears a form control's value. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.check()` | Checks the first checkbox or radio button. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.uncheck()` | Unchecks the first checkbox. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.selectOption(value)` | Selects one or more options from the first select control. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.waitFor(options)` | Waits until the locator reaches the requested state. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.click(options)` | Clicks the first match at its centre using CDP input events. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.dblclick()` | Double-clicks the first match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.hover()` | Moves the pointer to the centre of the first match. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.type(text)` | Types text into the focused page element. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.press(key)` | Presses a key while the first match is focused. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Locator.allInnerTexts()` | Returns rendered text for every current match. |
+| `keyInfo(key)` | Maps common Playwright key names to the CDP keyboard fields. |
+| `dispatchKey(cdp, key)` | Dispatches a key chord, including its modifier flags, through CDP. |
+| `class Page` | A page attached to one tab through chrome.debugger. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.locator(selector)` | Finds descendants with a CSS selector or a `text=` selector. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByRole(role, options)` | Finds elements with the given accessible role and optional accessible name. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByText(text, options)` | Finds the smallest element whose text matches. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByLabel(text, options)` | Finds a form control through its associated label. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByPlaceholder(text, options)` | Finds a form control by its placeholder. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByTestId(testId)` | Finds an element by its `data-testid` attribute. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByAltText(text, options)` | Finds an image or other element by its alternative text. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.getByTitle(text, options)` | Finds an element by its title attribute. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.goto(url)` | Navigates the attached tab to a URL. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.url()` | Returns the current page URL. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.title()` | Returns the current page title. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.reload()` | Reloads the attached tab. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.goBack()` | Navigates to the previous history entry. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.goForward()` | Navigates to the next history entry. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.waitForTimeout(ms)` | Waits for the specified duration. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.waitForLoadState(_state)` | Waits for the current document to reach a requested load state. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.bringToFront()` | Brings the attached tab to the front. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.close()` | Closes the page through its owning browser context. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `Page.evaluate(pageFunction, argument)` | Evaluates a function or expression in the inspected page. |
+| `class BrowserContext` | Browser context for one automation run. Each new page is another attached browser tab. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `BrowserContext.newPage()` | Opens and attaches a new tab. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `BrowserContext.pages()` | Returns pages created in this context so far. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `BrowserContext.close()` | Detaches every page created for the automation. |
+| `expect(actual)` | Assertions understood by Auto's in-extension automation interpreter. |
+
 ### `entrypoints/lib/playwrightDriver.ts`
 
 | Function | Responsibility |
 | --- | --- |
-| `isRecorderWindowMessage(value)` | Whether `value` is a message Playwright's recorder posts to its window. |
-| `delay(ms)` | Resolves after `ms` milliseconds. |
-| `errorText(error)` | The message of a thrown value, for showing to the user. |
-| `class PlaywrightDriver` | Drives the current tab with Playwright over chrome.debugger. It records one tab at a time and plays one automation at a time. |
+| `isRecordedAction(value)` | Whether `value` is a well-formed action emitted by the in-page recorder. |
+| `codeString(value)` | A string as a JavaScript literal, for recorded source code. |
+| `recordedLocator(target)` | A readable, stable locator expression for the element the recorder observed. |
+| `chromeDebuggerCall(call)` | Wraps Chrome's callback-based extension debugger API in a Promise. |
+| `class DebuggerSession` | One attached tab and the commands/events it exposes. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `DebuggerSession.attach()` | Attaches to the tab and enables the CDP Page and Runtime domains. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `DebuggerSession.send(method, params)` | Sends a CDP command to the attached tab. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `DebuggerSession.evaluate(expression)` | Evaluates an expression in the inspected page and returns its value. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `DebuggerSession.close()` | Removes listeners and detaches from Chrome once. |
+| `errorText(error)` | The message of a thrown value, without terminal formatting. |
+| `class PlaywrightDriver` | Drives tabs directly over Chrome's DevTools Protocol. Recording is a small in-page event bridge; playback uses the Playwright-shaped API in pageAutomation.ts. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `get PlaywrightDriver.recordingTabId()` | The tab being recorded, if any. |
-| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.startRecording(tabId, hooks)` | Attaches the recorder to `tabId`, starting from an empty test, and reports the code it records through `hooks`. |
-| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.stopRecording()` | Ends the recording session, if any, and detaches the recorder from its tab. |
-| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.run(tabId, body, scope, debug)` | Runs an automation's test body on a tab with `page`, `context` and `expect` in scope besides `scope`, then hands the tab back to the user. A failure rejects with a `ScriptError` naming the line that was running. |
-| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.abortRun()` | Lets go of the running automation's tab, so that the Playwright action it is waiting on fails at once. |
-| &nbsp;&nbsp;&nbsp;&nbsp;↳ `get PlaywrightDriver.isRunning()` | Whether an automation is playing. |
-| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.receiveRecorderMessage(message)` | Passes the recorder's new code to the session's `onSource` hook, once the recorder holds this session's empty test. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.startRecording(tabId, hooks)` | Starts recording clicks and completed text-entry gestures in the selected tab. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.stopRecording()` | Stops recording and releases Chrome's debugger attachment. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.run(tabId, body, scope, debug)` | Runs the test body with `page`, `context` and `expect` in scope. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `PlaywrightDriver.abortRun()` | Detaches from every tab used by the current run, causing any pending operation to fail. |
+| &nbsp;&nbsp;&nbsp;&nbsp;↳ `get PlaywrightDriver.isRunning()` | Whether an automation run currently owns a debugger session. |
 
 ### `entrypoints/lib/protocol.ts`
 
@@ -692,7 +757,6 @@ entrypoints/sidepanel
 | Function | Responsibility |
 | --- | --- |
 | `useModel()` | Subscribes the view to the background model and gives it the one way to change it. |
-| `useRecorderPort(projection, windowId)` | Playwright's recorder talks to a window over a port. Each time it asks for one, by bumping the connect token, the sidebar of the draft's window opens a fresh port and holds it while recording; the background reads it. |
 
 ## entrypoints/sidepanel/lib
 
@@ -847,10 +911,6 @@ Covers: "AutomationController recording", "AutomationController edit modes", "Au
 
 Covers: "placeRecorded", "mapLine", "rebaseEdit".
 
-### `tests/unit/connectGate.test.ts`
-
-Covers: "gateConnectListeners".
-
 ### `tests/unit/flow.test.ts`
 
 Covers: "parseFlow", "flowchart edits", "record point", "stepTemplates", "variables".
@@ -875,13 +935,25 @@ Covers: "drafts", "input files", "breakpoints", "runs", "folders", "undoing a de
 
 Covers: "ModelClient".
 
+### `tests/unit/modelServer.test.ts`
+
+Covers: "does not resurrect a sidebar port that disconnects while the model is loading".
+
 ### `tests/unit/modelStore.test.ts`
 
 Covers: "ModelStore".
 
+### `tests/unit/pageAutomation.test.ts`
+
+Covers: "matches contained text instead of requiring an exact string", "supports inverted expectations without changing equality semantics".
+
 ### `tests/unit/parsing.test.ts`
 
 Covers: "parseIntent", "parseClientMessage", "isRecordableUrl", "unrecordableMessage and unplayableMessage", "webAddress", "startsWithGoto".
+
+### `tests/unit/playwrightDriver.test.ts`
+
+Covers: "recordedLocator", "PlaywrightDriver recording".
 
 ### `tests/unit/runMark.test.ts`
 

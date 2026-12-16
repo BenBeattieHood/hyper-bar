@@ -1,6 +1,6 @@
 /**
- * Automations store only the body of a Playwright test. The recorder works on whole test files, so the driver wraps
- * a body in this boilerplate on the way in and unwraps the recorder's files on the way out.
+ * Automations store only the body of a Playwright-shaped test. These helpers keep loading older saved test wrappers
+ * compatible; current recording and playback operate directly on the body.
  */
 
 const INDENT = '  ';

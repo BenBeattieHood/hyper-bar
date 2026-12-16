@@ -4,6 +4,7 @@
 
 Recording and runs:
 
+- Depending on playwright-crx for recording and tab control: its internal type imports were brittle in CI, while Auto only needs a bounded Playwright-shaped API; decision [20](20-auto-owns-its-cdp-recorder-and-driver.md) owns that implementation.
 - Playing automations with playwright-crx's player (`recorder.run`): it accepts only the recorder's own statements, so no variables, loops or files; `runBody` interprets the body instead ([12](12-automations-run-in-an-interpreter.md)).
 - Loading the recorder with the user's code, with an echo filter (`recorderCode`, `recentLoads`) for the older code it answers with: the echoes dropped recorded actions and the recorder cannot parse code it did not write; each session loads an empty test ([13](13-recording-continues-at-the-record-point.md)).
 - Pausing recording (the recorder's `standby` mode) while the user's code could not be played: the recorder now holds only its own output, so the user's code never blocks recording, and the editor reports what cannot run ([13](13-recording-continues-at-the-record-point.md)).

@@ -3,21 +3,15 @@
 Read this when recording, runs, the editor or the flowchart misbehave, or when an end-to-end run fails in a way the code does not explain.
 The rules themselves live in the [decisions](decisions/README.md).
 
-## Playwright-crx quirks
+## CDP recording and playback
 
-Auto depends on playwright-crx 0.15 internals; `entrypoints/lib/playwrightDriver.ts` is the only module that touches them.
-Recheck each of these after a version bump.
+`playwrightDriver.ts` attaches through `chrome.debugger`; `pageAutomation.ts` implements the Playwright-shaped operations available to scripts ([decision 20](decisions/20-auto-owns-its-cdp-recorder-and-driver.md)).
 
-- Only the recorder comes from playwright-crx's tooling; runs use its `Page` and `BrowserContext` from `app.attach(tabId)` inside Auto's interpreter ([decision 12](decisions/12-automations-run-in-an-interpreter.md)).
-- The recorder sends `setSources` repeatedly, including stale texts after a `recorder.load`.
-  Each session loads an empty test and ignores sources until one has an empty body (`synced` in `receiveRecorderMessage`), so a stale text from an earlier session never reaches the draft.
-- `recorder.show` returns before the page's recorder script knows it is recording, and a click in that gap is lost.
-  `waitForRecorderInPage` waits for the page's `x-pw-glass` overlay before recording counts as started.
-- The page recorder holds a click for about 200ms to see whether a second click makes a double click; a second click inside that window replaces the first.
-  Two quick clicks on one element record as a `dblclick`, so e2e tests pause between clicks they want recorded separately.
-- The recorder rewrites `browser.newPage()` as `context.newPage()` and appends it again, so `browserCallError` reports `browser` calls before the recorder or a run sees them.
-- The recorder's sidepanel window claims whichever runtime port connects next ([decision 7](decisions/07-the-sidebar-lends-the-recorder-its-port.md)).
-  A model port that stops receiving projections after recording starts usually means a port reached Playwright's listener past the gate in `connectGate.ts`.
+- Recording injects a small click and form-input listener into the inspected page and forwards actions over a CDP Runtime binding. If recording starts but actions do not appear, check that the debugger remains attached and that the page has not navigated to a browser-owned URL.
+- The recorder intentionally emits an existing page's actions only; it does not add a `page.goto` for the starting URL. Automations that need a fixed starting page should add `page.goto(...)` themselves.
+- Runs interpret the body with `page`, `context` and `expect` in scope ([decision 12](decisions/12-automations-run-in-an-interpreter.md)). The local API is intentionally smaller than Playwright: use locators, common form actions, keyboard/mouse actions, page navigation and the assertions implemented in `pageAutomation.ts`.
+- Monaco uses published `playwright-core` declarations for familiar authoring completions. Those declarations are broader than Auto's runtime API, so an editor completion does not guarantee that an operation is implemented.
+- `browser` calls are reported before a run; runs have only `page` and `context`, and `context.newPage()` is the supported way to open another tab.
 
 ## Interpreter limits
 

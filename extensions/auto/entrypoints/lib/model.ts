@@ -91,8 +91,6 @@ export type RecorderStatus =
 
 export interface RecorderState {
   status: RecorderStatus;
-  /** Bumped whenever the recorder needs a fresh connection from the view. */
-  connectToken: number;
   message?: string;
   tabId?: number;
   tabTitle?: string;
@@ -192,7 +190,7 @@ export function emptyModel(): AutoModel {
   return {
     automations: [],
     folders: [],
-    recorder: { status: 'idle', connectToken: 0 },
+    recorder: { status: 'idle' },
     runs: {},
   };
 }

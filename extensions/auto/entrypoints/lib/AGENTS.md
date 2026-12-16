@@ -9,8 +9,8 @@ Most of it runs in the service worker; the view imports only types and pure help
 | --- | --- |
 | Model | `model.ts` (types and the empty model), `modelChanges.ts` (every change, as a pure function), `modelStore.ts` (the live model, persistence and subscriptions) |
 | Intents | `intents.ts` (kinds, field specs, `parseIntent`), `automationController.ts` (one handler per kind, recording reconciliation, runs, the undo offer) |
-| Port to the view | `protocol.ts` (port names and messages), `modelServer.ts` (background side), `modelClient.ts` (view side), `identity.ts` (keeps the unchanged parts of each projection the same objects), `connectGate.ts` (keeps Playwright's connect listeners to recorder ports) |
-| Playwright | `playwrightDriver.ts` (the only module that touches playwright-crx: record and run), `testSource.ts` (wraps a test body into a test file and back), `codeMerge.ts` (places recorded code at the record point and merges typing) |
+| Port to the view | `protocol.ts` (port names and messages), `modelServer.ts` (background side), `modelClient.ts` (view side), `identity.ts` (keeps the unchanged parts of each projection the same objects) |
+| Browser automation | `playwrightDriver.ts` (recording bridge and debugger session), `pageAutomation.ts` (supported Playwright-shaped API over CDP), `testSource.ts` (saved-body compatibility and browser-call diagnostics), `codeMerge.ts` (places recorded code at the record point and merges typing) |
 | Running code | `script.ts` (diagnostics for what cannot run, and the interpreter with its line and pause hooks), `runSession.ts` (one run's debugger: its line, breakpoints, pausing, variables and stopping), `syntax.ts` (parses a test body with Babel and walks its statements) |
 | Files | `csv.ts` (parses and writes CSV), `inputFiles.ts` (input file shapes, reading a run's CSV, the run's file functions and their declarations), `identifiers.ts` (what makes a name usable, and names made from words such as a header) |
 | Tabs | `tabs.ts` (which pages can be recorded and why not, typed web addresses, the window's current tab, opening a page in it) |

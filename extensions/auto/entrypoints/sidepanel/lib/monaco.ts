@@ -1,8 +1,7 @@
 import * as monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker?worker';
-import playwrightTestTypes from '../../../node_modules/playwright-crx/src/types/test.d.ts?raw';
-import playwrightTypes from '../../../node_modules/playwright-crx/playwright/packages/playwright-core/types/types.d.ts?raw';
+import playwrightTypes from '../../../node_modules/playwright-core/types/types.d.ts?raw';
 import playwrightStructs from '../../../node_modules/playwright-core/types/structs.d.ts?raw';
 import { INPUT_OUTPUT_DECLARATIONS, inputFileDeclarations } from '../../lib/inputFiles';
 import type { InputFile } from '../../lib/model';
@@ -28,6 +27,34 @@ declare global {
   const context: BrowserContext;
   const expect: typeof playwrightExpect;
 }
+`;
+
+/** Types for the Playwright-shaped assertion API implemented by Auto in its extension context. */
+const playwrightTestTypes = `
+export type { Browser, BrowserContext, Page } from './types';
+type Expected = string | RegExp;
+interface LocatorAssertions {
+  not: LocatorAssertions;
+  toBeVisible(): Promise<void>;
+  toBeHidden(): Promise<void>;
+  toBeEnabled(): Promise<void>;
+  toBeDisabled(): Promise<void>;
+  toBeChecked(): Promise<void>;
+  toHaveText(expected: Expected | Expected[]): Promise<void>;
+  toContainText(expected: Expected): Promise<void>;
+  toHaveValue(expected: Expected): Promise<void>;
+  toHaveCount(expected: number): Promise<void>;
+}
+interface ValueAssertions {
+  not: ValueAssertions;
+  toBe(expected: unknown): Promise<void>;
+  toEqual(expected: unknown): Promise<void>;
+  toBeTruthy(): Promise<void>;
+  toBeFalsy(): Promise<void>;
+  toHaveTitle(expected: Expected): Promise<void>;
+  toHaveURL(expected: Expected): Promise<void>;
+}
+export declare function expect(actual: unknown): LocatorAssertions & ValueAssertions;
 `;
 
 /** Node and protocol types the Playwright declarations mention but a page never uses. */

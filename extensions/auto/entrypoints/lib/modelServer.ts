@@ -39,8 +39,12 @@ export class ModelServer {
       return;
     }
     let connection: Connection | undefined;
+    let disconnected = false;
     port.onDisconnect.addListener(() => {
-      if (connection) this.connections.delete(connection);
+      disconnected = true;
+      if (!connection) return;
+      this.connections.delete(connection);
+      if (!this.hasSidebar(connection.windowId)) this.controller.sidebarDisconnected(connection.windowId);
     });
     port.onMessage.addListener((raw: unknown) => {
       const message = parseClientMessage(raw);
@@ -53,7 +57,7 @@ export class ModelServer {
         const accepted: Connection = { port, clientId: message.clientId, windowId: message.windowId };
         connection = accepted;
         void this.store.ready.then(() => {
-          if (!this.connections.has(accepted) && connection === accepted) {
+          if (!disconnected && !this.connections.has(accepted) && connection === accepted) {
             this.connections.add(accepted);
             this.send(port, { type: 'projection', projection: this.store.projection() });
             this.controller.sidebarConnected(accepted.windowId);

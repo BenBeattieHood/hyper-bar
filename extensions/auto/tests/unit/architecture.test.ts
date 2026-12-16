@@ -92,8 +92,8 @@ describe('view browser access', () => {
     expectBudgets(
       countAcrossViews(/\b(?:browser|chrome)\.(?:tabs|windows|storage|debugger|sidePanel|scripting|runtime)\b/g),
       {
-        // The sidebar's own window, and the port the Playwright recorder talks to.
-        'entrypoints/sidepanel/hooks/useModel.ts': 2,
+        // The sidebar's own window and model port; the recorder has no view connection.
+        'entrypoints/sidepanel/hooks/useModel.ts': 1,
       },
       'Send an intent and let the background make the call.',
     );
@@ -129,9 +129,9 @@ describe('line budgets', () => {
   // These files have no unit tests, so growth there is where risk compounds; move logic into tested modules instead.
   it('holds untested wiring files to their exact length', () => {
     const budgets = {
-      'entrypoints/background.ts': 49,
+      'entrypoints/background.ts': 38,
       'entrypoints/sidepanel/App.tsx': 98,
-      'entrypoints/sidepanel/hooks/useModel.ts': 90,
+      'entrypoints/sidepanel/hooks/useModel.ts': 54,
     };
     const actual = new Map(Object.keys(budgets).map((file) => [file, readSource(file).split('\n').length]));
     expectBudgets(actual, budgets, 'Move logic into a tested module in entrypoints/lib or entrypoints/sidepanel/lib.');

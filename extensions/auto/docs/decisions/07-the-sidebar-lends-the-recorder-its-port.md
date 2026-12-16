@@ -1,4 +1,6 @@
-# 7. The sidebar lends the recorder its port
+# 7. The sidebar lends the recorder its port (superseded)
+
+**Superseded by [20](20-auto-owns-its-cdp-recorder-and-driver.md).** The native recorder no longer opens a recorder window or uses a separate runtime port.
 
 **Decision.** Playwright's recorder expects to talk to a window over a runtime port.
 When it asks for one, the background bumps `recorder.connectToken`, and the sidebar of the draft's window opens a fresh `auto-recorder` port (`useRecorderPort` in `entrypoints/sidepanel/hooks/useModel.ts`).

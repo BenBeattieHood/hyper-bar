@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import extensionIcon from '../../../extensions/hyper/public/icon/128.png';
 import './root.css';
 
 export const metadata: Metadata = {
@@ -7,7 +6,7 @@ export const metadata: Metadata = {
   title: 'Hyper | Calm, Searchable Browser Spaces',
   description: 'Tame tab clutter with vertical tabs, durable Spaces, bookmarks, and fast global search. Free, open source, and local to your browser.',
   icons: {
-    icon: extensionIcon.src,
+    icon: '/hyper-icon.svg',
   },
   alternates: {
     canonical: '/',
