@@ -8,7 +8,7 @@ import { BENCH_NOW, keystrokes, searchBenchmarkProfile, WINDOW_ID } from './sear
 
 /**
  * Profiles the background half of one Search keystroke on a large profile.
- * Run with `npm run bench:search`. Each typing bench sends every prefix of its
+ * Run with `pnpm run bench:search`. Each typing bench sends every prefix of its
  * query, as the view does, and clones each answer as the port would.
  */
 const profile = searchBenchmarkProfile();

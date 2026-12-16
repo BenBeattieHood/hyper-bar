@@ -1,19 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-type LockedPackage = { resolved?: string; link?: boolean };
+const lockfile = readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8');
 
-const lockfile = JSON.parse(
-  readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'),
-) as { packages: Record<string, LockedPackage> };
-
-// npm swaps registry.npmjs.org for each machine's configured registry, so a lockfile
-// that names a private mirror cannot install in CI, and one it cannot parse drops packages.
-test('every locked package resolves from the public npm registry', () => {
-  const elsewhere = Object.entries(lockfile.packages)
-    .filter(([, pkg]) => !pkg.link && pkg.resolved !== undefined)
-    .filter(([, pkg]) => !pkg.resolved!.startsWith('https://registry.npmjs.org/'))
-    .map(([path, pkg]) => `${path}: ${pkg.resolved}`);
+// pnpm normally records package integrity instead of registry URLs. Reject any
+// explicit URL that could bind a package to a private registry or mirror.
+test('every locked package URL uses the public npm registry', () => {
+  const urls = lockfile.match(/https?:\/\/[^\s)}]+/g) ?? [];
+  const elsewhere = urls.filter((url) => !url.startsWith('https://registry.npmjs.org/'));
 
   expect(elsewhere).toEqual([]);
 });

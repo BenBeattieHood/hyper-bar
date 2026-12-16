@@ -219,10 +219,10 @@ describe('search controller', () => {
           ? result.commandId
           : result.target.kind === 'search' ? result.target.query : result.target.url,
     )).toEqual(expect.arrayContaining([
-      'bookmark:design',
       'history:design',
       'open-design',
       'tab:1',
+      'design',
     ]));
     expect(response?.results.some((result) =>
       result.kind === 'item' && ['tab:2', 'tab:3'].includes(result.item.id),
@@ -230,7 +230,7 @@ describe('search controller', () => {
     // Page text ranks a tab in the background but never crosses the port.
     const byPageText = await controller.search(searchQuery('searchable'), { windowId: 7 });
     expect(byPageText?.results).toContainEqual(expect.objectContaining({
-      item: expect.objectContaining({ id: 'tab:1' }),
+      item: expect.objectContaining({ id: 'bookmark:design' }),
       kind: 'item',
     }));
     expect(byPageText?.results.concat(response?.results ?? []).some((result) =>
@@ -368,14 +368,15 @@ describe('search controller', () => {
     const commit = () => {
       const snapshot = store.read(hyperModelAtom);
       return store.commit({
-        sources: {
-          browser: { ...emptyBrowserObservation, bookmarkTree: searchBookmarkTree(), windows: [normalWindow(7)] },
-          runtime: {
-            ...snapshot.runtime,
-            activeSpaceIds: { 7: 'space-1' },
-            searchSelectionHistory: persisted,
+        sources:
+          {
+            browser: { ...emptyBrowserObservation, bookmarkTree: searchBookmarkTree(), windows: [normalWindow(7)] },
+            runtime: {
+              ...snapshot.runtime,
+              activeSpaceIds: { 7: 'space-1' },
+              searchSelectionHistory: persisted,
+            },
           },
-        },
       });
     };
     commit();

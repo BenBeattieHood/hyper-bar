@@ -23,7 +23,7 @@ WXT treats every top-level file in `entrypoints/` as an entrypoint, so new modul
 
 ## Commands
 
-- `npm run bench:search > logs/bench-search.log 2>&1`, from the root: times the background half of Search keystrokes on a large generated profile (`tests/bench/`).
+- `pnpm run bench:search > logs/bench-search.log 2>&1`, from the root: times the background half of Search keystrokes on a large generated profile (`tests/bench/`).
   Run it before and after changing search code.
 
 ## Rules
@@ -54,5 +54,5 @@ No test checks these, so check them yourself:
   Open the folder's `README.md` index and read only the needed section files.
 - Test observable behavior at the nearest layer; do not keep unit tests for removed or unreachable adapters.
 - Several e2e tests are timing-sensitive under four workers; rerun a failure alone with `--repeat-each=3` before treating it as a regression.
-- If it still fails, run it against a control: `git worktree add` the last commit without your change, symlink this checkout's root `node_modules` into the worktree's root, run `npm run build:e2e -w extensions/hyper` there, copy its `extensions/hyper/output/chrome-mv3-e2e` to `extensions/hyper/output/control-e2e` here, then run `npm run test:e2e:sandboxed` with `--extension output/control-e2e`.
+- If it still fails, run it against a control: `git worktree add` the last commit without your change, symlink this checkout's root `node_modules` into the worktree's root, run `pnpm --filter hyper-sidebar run build:e2e` there, copy its `extensions/hyper/output/chrome-mv3-e2e` to `extensions/hyper/output/control-e2e` here, then run `pnpm run test:e2e:sandboxed` with `--extension output/control-e2e`.
   A failure the control also shows predates your change.

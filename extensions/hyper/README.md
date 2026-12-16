@@ -180,27 +180,27 @@ Shared logic lives in `entrypoints/lib`, one module per concern; [its guide](ent
 From the repository root:
 
 ```sh
-npm install
-npm run dev:hyper
+pnpm install
+pnpm run dev:hyper
 ```
 
 WXT launches a Chromium profile with the extension installed.
 Click the Hyper toolbar icon to toggle the side panel.
 
 Development and production builds are separate.
-`npm run dev:hyper` writes `output/chrome-mv3-dev`, labels the extension **Hyper (Dev)**, and reloads it only while the WXT server is running.
+`pnpm run dev:hyper` writes `output/chrome-mv3-dev`, labels the extension **Hyper (Dev)**, and reloads it only while the WXT server is running.
 Use the WXT-launched profile for this build rather than loading that directory into a regular browser profile.
 
-Useful checks, run in this folder or from the root with `-w extensions/hyper`:
+Useful checks, run in this folder or from the root with `--filter hyper-sidebar`:
 
 ```sh
-npm run check     # TypeScript plus the unit suite, printing only failures
-npm run compile   # TypeScript only
-npm test          # Vitest unit suite, including the architecture ratchets in tests/architecture.test.ts
-npm run verify    # compile, unit tests, Chrome build, Firefox build
-npm run build:e2e # builds output/chrome-mv3-e2e only
-npm run test:e2e  # build:e2e, then Playwright against real Chromium (four workers)
-npm run test:e2e:sandboxed  # builds into output/e2e-run-<id>, then Playwright in a locked-down Linux container
+pnpm run check     # TypeScript plus the unit suite, printing only failures
+pnpm run compile   # TypeScript only
+pnpm test          # Vitest unit suite, including the architecture ratchets in tests/architecture.test.ts
+pnpm run verify    # compile, unit tests, Chrome build, Firefox build
+pnpm run build:e2e # builds output/chrome-mv3-e2e only
+pnpm run test:e2e  # build:e2e, then Playwright against real Chromium (four workers)
+pnpm run test:e2e:sandboxed  # builds into output/e2e-run-<id>, then Playwright in a locked-down Linux container
 ```
 
 End-to-end runs never rewrite `output/chrome-mv3`, so a browser that has loaded that folder keeps running its own build.
@@ -210,15 +210,15 @@ Agents run end-to-end tests in a container through a trusted runner; the [worksp
 
 To load a production build manually:
 
-1. Run `npm run build` from the repository root.
+1. Run `pnpm run build` from the repository root.
 2. Open `chrome://extensions` or `edge://extensions`.
 3. Enable Developer mode and choose **Load unpacked**.
 4. Select `extensions/hyper/output/chrome-mv3`.
-5. After each later `npm run build`, click **Reload** for Hyper on the extensions page; rebuilding files does not reload an unpacked extension's running service worker.
+5. After each later `pnpm run build`, click **Reload** for Hyper on the extensions page; rebuilding files does not reload an unpacked extension's running service worker.
 6. When a build changes content scripts or their manifest declaration, reload existing target tabs too.
    Static content scripts attach during page navigation and are not retroactively added to documents that were already open.
 
-If generated artifacts become inconsistent, run `npm run clean` before starting the desired build again.
+If generated artifacts become inconsistent, run `pnpm run clean` before starting the desired build again.
 
 ## Permissions
 

@@ -57,6 +57,6 @@ The page's scroll container carries `data-color-scheme`, so a site's dark rules 
 From the workspace root:
 
 ```sh
-npm run dev:site
-npm run build:site
+pnpm run dev:site
+pnpm run build:site
 ```

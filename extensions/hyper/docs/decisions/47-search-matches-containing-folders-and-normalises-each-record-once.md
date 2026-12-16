@@ -9,7 +9,7 @@ Search keeps its per-keystroke work proportional to change.
 `searchText.ts` lowercases and folds each record's text once, cached per record object, and each query once as a `SearchTerm`.
 The controller interns each window's projected records, so a new model revision reuses every record object that did not change, and with it the cached text, scores and index entries.
 When Search opens with nothing typed, the controller fills its text index in idle batches, so the first keystroke does not pay for the first build.
-The caches and batches are described in [model §8](../model/08-search.md), and `npm run bench:search` measures the background half of a keystroke on a large generated profile.
+The caches and batches are described in [model §8](../model/08-search.md), and `pnpm run bench:search` measures the background half of a keystroke on a large generated profile.
 
 **Why.** Users file pages in folders and remember the folder as part of the page's name, so "metrics dashboard" should find the Dashboard filed in Metrics.
 Keeping folder matches in their own tier keeps a direct title match first.

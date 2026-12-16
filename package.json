@@ -3,24 +3,23 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "workspaces": [
-    "extensions/hyper",
-    "packages/*",
-    "apps/*"
-  ],
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "postinstall": "npm run prepare:wxt --silent -w extensions/hyper",
-    "build": "npm run build --silent -w extensions/hyper",
-    "build:hyper": "npm run build --silent -w extensions/hyper",
-    "check": "npm run check --silent -w extensions/hyper && npm run check --silent -w @hyper/ui && npm run check --silent -w @hyper/fake-browser && npm run check --silent -w @hyper/site && npm run check:scripts --silent",
+    "postinstall": "pnpm --filter hyper-sidebar run --silent prepare:wxt",
+    "build": "pnpm --filter hyper-sidebar run --silent build",
+    "build:hyper": "pnpm --filter hyper-sidebar run --silent build",
+    "check": "pnpm --filter hyper-sidebar run --silent check && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm --filter @hyper/site run --silent check && pnpm run --silent check:scripts",
     "check:scripts": "tsc --noEmit -p tsconfig.json && vitest run --reporter=dot --silent=passed-only",
-    "dev:hyper": "npm run dev -w extensions/hyper",
+    "dev:hyper": "pnpm --filter hyper-sidebar run dev",
     "index": "node scripts/generateIndex.ts",
-    "bench:search": "npm run bench:search --silent -w extensions/hyper",
-    "test:e2e:sandboxed": "npm run test:e2e:sandboxed --silent -w extensions/hyper --",
-    "verify": "npm run verify -w extensions/hyper && npm run check --silent -w @hyper/ui && npm run check --silent -w @hyper/fake-browser && npm run check:scripts && npm run check --silent -w @hyper/site && npm run build:site",
-    "build:site": "npm run build --silent -w @hyper/site",
-    "dev:site": "npm run dev -w @hyper/site"
+    "bench:search": "pnpm --filter hyper-sidebar run --silent bench:search",
+    "test:e2e:sandboxed": "pnpm --filter hyper-sidebar run --silent test:e2e:sandboxed --",
+    "verify": "pnpm --filter hyper-sidebar run verify && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm run check:scripts && pnpm --filter @hyper/site run --silent check && pnpm run build:site",
+    "build:site": "pnpm --filter @hyper/site run --silent build",
+    "dev:site": "pnpm --filter @hyper/site run dev"
   },
   "devDependencies": {
     "@babel/parser": "^7.29.18",

@@ -1,6 +1,6 @@
 # 66. E2e runs in a container jail
 
-**Decision.** Agents run e2e specs with `npm run test:e2e:sandboxed`, which runs Playwright in the official Playwright Linux image, started by a trusted runner outside the agent sandbox.
+**Decision.** Agents run e2e specs with `pnpm run test:e2e:sandboxed`, which runs Playwright in the official Playwright Linux image, started by a trusted runner outside the agent sandbox.
 The runner, [scripts/e2e-runner/runner.ts](../../../../scripts/e2e-runner/runner.ts), runs only as `~/.hyper-e2e/runner.mts`.
 The user copies it there with a command from the README that refuses a link or a non-ASCII byte, reviews that copy and starts it in their own terminal.
 The agent asks for a run by writing a request file into `.e2e-queue/requests/`; the client, [scripts/e2e-runner/client.ts](../../../../scripts/e2e-runner/client.ts), then streams the job log and exits with its code.
@@ -28,7 +28,7 @@ Each container carries a label for its checkout and a name that includes it, so 
 Closing the runner's terminal, Ctrl+C, Ctrl+\ and `kill` all stop the running container before the runner exits.
 The runner finds `docker` and `diff` only through absolute `PATH` entries outside the checkout, by their real paths, and runs from `~/.hyper-e2e`, so a relative `PATH` entry such as `node_modules/.bin` cannot make it run a checkout file.
 The runner only reads the checkout and writes only under `~/.hyper-e2e`, which the agent sandbox can read but must not be able to write.
-`npm run test:e2e` and `test:e2e:quiet` still run Chromium natively, for the user's own terminal.
+`pnpm run test:e2e` and `test:e2e:quiet` still run Chromium natively, for the user's own terminal.
 
 **Why.** On macOS, Chromium registers a Mach rendezvous port with `bootstrap_check_in`, which needs the Seatbelt `mach-register` permission.
 VS Code's agent sandbox has no setting that grants it, and a sandboxed process cannot apply another Seatbelt profile, so Chromium can never start inside the agent sandbox.

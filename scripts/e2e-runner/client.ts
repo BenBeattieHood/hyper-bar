@@ -3,7 +3,7 @@
  * trusted runner (runner.ts), then streaming its log and exiting with its code.
  *
  * Specs and --extension are relative to the project folder (runner.ts PROJECT_DIR),
- * where `npm run test:e2e:sandboxed` runs it from. Without --extension it builds
+ * where `pnpm run test:e2e:sandboxed` runs it from. Without --extension it builds
  * the extension into a folder of its own first, and removes it afterwards.
  *
  *   node scripts/e2e-runner/client.ts [specs...] [-g <grep>] [--grep-invert <grep>]
@@ -203,7 +203,7 @@ function pruneStaleRunBuilds(outputDir: string): void {
 
 /** Builds the extension into output/<name> for this run alone, resolving to the build's exit code. */
 function buildForRun(projectDir: string, name: string): number {
-  const build = spawnSync('npm', ['run', 'build:e2e', '--silent'], {
+  const build = spawnSync('pnpm', ['run', 'build:e2e', '--silent'], {
     cwd: projectDir,
     stdio: 'inherit',
     env: { ...process.env, HYPER_E2E_OUT_DIR: name },
@@ -218,7 +218,7 @@ function buildForRun(projectDir: string, name: string): number {
  * rebuild the shared output/chrome-mv3-e2e under this one's browser.
  */
 async function main(argv: string[]): Promise<number> {
-  // The queue lives at the checkout root, whichever workspace npm ran this from.
+  // The queue lives at the checkout root, whichever workspace pnpm ran this from.
   const repo = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
   const id = `${Date.now()}-${randomBytes(4).toString('hex')}`;
   let request: E2eRequest;

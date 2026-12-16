@@ -1,6 +1,6 @@
 # Hyper workspace agent guide
 
-This repository is an npm workspaces monorepo.
+This repository is a pnpm workspaces monorepo.
 Its main product is Hyper, an Arc-inspired sidebar for tabs and bookmarks, built as a WXT browser extension (MV3) with React 19 and TypeScript.
 The user runs it in Edge, loaded unpacked from `extensions/hyper/output/chrome-mv3`.
 
@@ -16,27 +16,27 @@ The user runs it in Edge, loaded unpacked from `extensions/hyper/output/chrome-m
 | `.github/workflows/release.yml` | CI: checks every pull request, and on `main` publishes the extension and deploys the site; see [DEPLOYMENT.md](DEPLOYMENT.md). |
 | `scripts/generateIndex.ts` | Writes `INDEX.md`; `scripts/indexDescriptions.json` holds responsibilities for functions without a doc comment. |
 | `scripts/e2e-runner/` | The trusted runner and sandbox client for container e2e runs ([decision 66](extensions/hyper/docs/decisions/66-e2e-runs-in-a-container-jail.md)). |
-| `INDEX.md` | Generated index of every file and function with its responsibility. Regenerate with `npm run index`; never edit by hand. |
+| `INDEX.md` | Generated index of every file and function with its responsibility. Regenerate with `pnpm run index`; never edit by hand. |
 
 Run every command below from the repository root; each forwards to the workspace it names.
 
 ## Commands
 
-- `npm run check`: typecheck plus quiet unit tests for every workspace and the root scripts.
+- `pnpm run check`: typecheck plus quiet unit tests for every workspace and the root scripts.
   Run this first; it prints only failures.
-- `npm run build`: production build of the extension into `extensions/hyper/output/chrome-mv3`.
+- `pnpm run build`: production build of the extension into `extensions/hyper/output/chrome-mv3`.
   Always run it after changing extension code, then tell the user to Reload Hyper in `edge://extensions` and reload open tabs.
-- `npm run test:e2e:sandboxed -- tests/e2e/<file> -g "<title>" > logs/e2e-<name>.log 2>&1`: builds the extension into its own `extensions/hyper/output/e2e-run-<id>` folder, so concurrent runs cannot rebuild each other's, and runs Playwright with the line reporter in a locked-down Linux container.
+- `pnpm run test:e2e:sandboxed -- tests/e2e/<file> -g "<title>" > logs/e2e-<name>.log 2>&1`: builds the extension into its own `extensions/hyper/output/e2e-run-<id>` folder, so concurrent runs cannot rebuild each other's, and runs Playwright with the line reporter in a locked-down Linux container.
   Spec paths and `--extension output/<dir>` are relative to `extensions/hyper`.
   Read only the log tail.
   It also takes `--repeat-each <n>`, `-j <workers>` and `--grep-invert <text>`; failure artifacts are in the folder it prints last.
 - Chromium cannot launch inside the agent sandbox, so never ask to run e2e outside it.
   When you change the `@playwright/test` version, add its image digest to `PINNED_IMAGES` in `scripts/e2e-runner/runner.ts` (from the `Docker-Content-Digest` header of `https://mcr.microsoft.com/v2/playwright/manifests/v<version>-noble` requested with `Accept: application/vnd.oci.image.index.v1+json`), remove the old entry, and ask the user to install the change with the runner's `update` command.
   A trusted runner the user starts outside the sandbox runs the container; if the command says the runner is not running, or prints a security warning, stop and relay its message to the user.
-- `npm run build:site`: static export of the site into `apps/site/out`; `npm run dev:site` serves it with hot reload.
+- `pnpm run build:site`: static export of the site into `apps/site/out`; `pnpm run dev:site` serves it with hot reload.
   Run the build after changing the site, the fake browser or extension code the demo mounts.
-- `npm run verify`: compile, full unit tests, Chrome and Firefox builds, the root scripts' checks and the site build.
-- `npm run index`: regenerates `INDEX.md`. It lists any function with no description; give it a doc comment.
+- `pnpm run verify`: compile, full unit tests, Chrome and Firefox builds, the root scripts' checks and the site build.
+- `pnpm run index`: regenerates `INDEX.md`. It lists any function with no description; give it a doc comment.
 
 ## Help pages
 

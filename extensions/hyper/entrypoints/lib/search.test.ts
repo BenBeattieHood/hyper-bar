@@ -370,7 +370,7 @@ describe('SharedSearchIndex', () => {
     ];
 
     expect(rank(items, 'release', 'space-a', () => NOW))
-      .toEqual(['bookmark:visited', 'bookmark:quiet', 'history:other', 'history:visited']);
+      .toEqual(['bookmark:visited', 'bookmark:quiet', 'history:other']);
   });
 
   it('orders history by a blend of how well it matches and how recently it was visited', () => {
@@ -672,10 +672,6 @@ describe('SharedSearchIndex', () => {
         'bookmark:title',
         'history:title',
         'favourite:url',
-        'tab:current-url',
-        'tab:other-url',
-        'bookmark:url',
-        'history:url',
       ]);
     expect(queryIndex(index, items, 'githubnetba', 'space-a', commands)).toEqual([]);
     expect(queryIndex(index, items, 'gith', 'space-a', commands).map(resultId))
@@ -686,11 +682,7 @@ describe('SharedSearchIndex', () => {
         'bookmark:title',
         'history:title',
         'favourite:url',
-        'tab:current-url',
         'tab:weak-url',
-        'tab:other-url',
-        'bookmark:url',
-        'history:url',
       ]);
   });
 
@@ -753,6 +745,17 @@ describe('SharedSearchIndex', () => {
       commands: [{ detail: 'Hyper', icon: 'settings', id: 'settings', label: 'Open settings' }],
       items: [],
     }, 'opn setngs', 'space-a')).toEqual([{ kind: 'command', commandId: 'settings' }]);
+  });
+
+  it('deduplicates bookmark, tab, and history results to the topmost match', () => {
+    const url = 'https://docs.example.com/guide?from=search';
+    const items = [
+      searchIndexItem('bookmark:guide', 'Other bookmark title', 'bookmark', { url }),
+      searchIndexItem('tab:guide', 'Docs guide', 'tab', { url }),
+      searchIndexItem('history:guide', 'Docs guide archive', 'history', { url }),
+    ];
+
+    expect(rank(items, 'docs guide')).toEqual(['tab:guide']);
   });
 });
 describe('search tiers', () => {
@@ -997,5 +1000,19 @@ describe('recent search results', () => {
       'space-a',
     ).map((result) => result.kind === 'item' ? result.item.id : searchResultPreferenceId(result)))
       .toEqual(['navigate:search:two', 'navigate:search:one', 'bookmark:2']);
+  });
+
+  it('shows only the newest recent entry when bookmark and history share a page', () => {
+    const selections = remember([
+      ['docs history', searchResultPreferenceId({ kind: 'item', item: history })],
+      ['docs bookmark', searchResultPreferenceId({ kind: 'item', item: bookmark })],
+    ]);
+
+    expect(recentSearchResults(
+      { commandIds: new Set(), items: [history, bookmark] },
+      selections,
+      'space-a',
+    ).map((result) => result.kind === 'item' ? result.item.id : result.kind))
+      .toEqual(['bookmark:2']);
   });
 });

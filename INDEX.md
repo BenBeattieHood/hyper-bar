@@ -2,16 +2,16 @@
 
 # Hyper file index
 
-Every file in the repository (795), grouped by folder, with its functions (2061) and what each one is responsible for.
+Every file in the repository (799), grouped by folder, with its functions (2061) and what each one is responsible for.
 Responsibilities come from the doc comments in the source, or from `scripts/indexDescriptions.json` for functions without one.
 Nested entries (↳) are documented helpers or methods defined inside the function or class above them.
 Test files list the behaviour they cover instead of their functions.
 
 ## Folders
 
-- [Repository root](#repository-root) (8 files)
+- [Repository root](#repository-root) (10 files)
 - [.github/workflows](#githubworkflows) (1 files)
-- [apps/site](#appssite) (5 files)
+- [apps/site](#appssite) (7 files)
 - [apps/site/app](#appssiteapp) (7 files)
 - [apps/site/app/demo](#appssiteappdemo) (7 files)
 - [apps/site/app/demo/(browser)](#appssiteappdemobrowser) (2 files)
@@ -61,6 +61,8 @@ Test files list the behaviour they cover instead of their functions.
 
 ### `.gitignore`
 
+### `.npmrc`
+
 ### `AGENTS.md`
 
 Hyper workspace agent guide
@@ -69,9 +71,11 @@ Hyper workspace agent guide
 
 Production deployment
 
-### `package-lock.json`
-
 ### `package.json`
+
+### `pnpm-lock.yaml`
+
+### `pnpm-workspace.yaml`
 
 ### `README.md`
 
@@ -89,6 +93,8 @@ Hyper workspace
 
 ### `apps/site/extension-env.d.ts`
 
+### `apps/site/next-env.d.ts`
+
 ### `apps/site/next.config.ts`
 
 ### `apps/site/package.json`
@@ -98,6 +104,8 @@ Hyper workspace
 Hyper website and live demo
 
 ### `apps/site/tsconfig.json`
+
+### `apps/site/tsconfig.tsbuildinfo`
 
 ## apps/site/app
 
@@ -5500,7 +5508,7 @@ Writes INDEX.md: every file in the repository, its functions and what each one i
 
 ### `scripts/lockfile.test.ts`
 
-Covers: "every locked package resolves from the public npm registry".
+Covers: "every locked package URL uses the public npm registry".
 
 ## scripts/e2e-runner
 

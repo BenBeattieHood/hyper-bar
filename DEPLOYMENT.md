@@ -1,7 +1,7 @@
 # Production deployment
 
 Every pull request and every push to `main` runs [.github/workflows/release.yml](.github/workflows/release.yml).
-Its `check` job installs with `npm ci`, runs `npm run check` for every workspace, zips the extension and builds the website.
+Its `check` job installs with `pnpm install --frozen-lockfile`, runs `pnpm run check` for every workspace, zips the extension and builds the website.
 On `main`, once that job passes, the workflow then:
 
 1. uploads the versioned Chrome extension zip as a build artifact,
@@ -20,7 +20,7 @@ The website is a Render static site:
 - Service ID: `srv-dc3pd06q1p3s73bu5n10`
 - URL: https://hyper-bar-static.onrender.com
 - Branch: `main`
-- Build command: `npm ci && npm run build:site`
+- Build command: `pnpm install --frozen-lockfile && pnpm run build:site`
 - Publish directory: `apps/site/out`
 - Auto-deploy: off, because GitHub Actions triggers each deploy after the checks pass
 
@@ -28,7 +28,7 @@ The service's deploy hook is the `RENDER_DEPLOY_HOOK_URL` secret in the GitHub `
 
 ## Local site builds
 
-Run `npm run build:site` from the repository root, or `npm run build` from `apps/site`.
+Run `pnpm run build:site` from the repository root, or `pnpm run build` from `apps/site`.
 Both write the deployable static files to `apps/site/out`, whose entry points are `index.html` and `demo/index.html`.
 
 ## Browser stores

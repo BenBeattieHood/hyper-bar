@@ -13,14 +13,14 @@ This monorepo holds [Hyper](extensions/hyper/README.md), an Arc-inspired spatial
 ## Development
 
 ```sh
-npm install
-npm run dev:hyper   # WXT dev server with a Chromium profile that has Hyper installed
-npm run check       # TypeScript plus unit tests for every workspace, printing only failures
-npm run build       # production build into extensions/hyper/output/chrome-mv3
-npm run dev:site    # Next.js dev server for the website and its live demo
-npm run build:site  # static export of the website into apps/site/out
-npm run verify      # compile, unit tests, Chrome and Firefox builds, and the site build
-npm run index       # regenerate INDEX.md
+pnpm install
+pnpm run dev:hyper   # WXT dev server with a Chromium profile that has Hyper installed
+pnpm run check       # TypeScript plus unit tests for every workspace, printing only failures
+pnpm run build       # production build into extensions/hyper/output/chrome-mv3
+pnpm run dev:site    # Next.js dev server for the website and its live demo
+pnpm run build:site  # static export of the website into apps/site/out
+pnpm run verify      # compile, unit tests, Chrome and Firefox builds, and the site build
+pnpm run index       # regenerate INDEX.md
 ```
 
 [DEPLOYMENT.md](DEPLOYMENT.md) covers how merges to `main` publish the extension and deploy the site.
@@ -28,7 +28,7 @@ npm run index       # regenerate INDEX.md
 
 ## End-to-end tests for coding agents
 
-Chromium cannot start inside a coding agent's sandbox, and agent-written tests should not run with your privileges, so agents use `npm run test:e2e:sandboxed`.
+Chromium cannot start inside a coding agent's sandbox, and agent-written tests should not run with your privileges, so agents use `pnpm run test:e2e:sandboxed`.
 It hands the run to a trusted runner, which runs Playwright in the official Playwright image with no network, a read-only checkout and no capabilities ([decision 66](extensions/hyper/docs/decisions/66-e2e-runs-in-a-container-jail.md)).
 The container sees the hidden entries at the checkout's top level and in `extensions/hyper`, such as `.git` and `.env`, as empty, except `extensions/hyper/.wxt`, which its `tsconfig.json` extends.
 Hidden files deeper in the checkout stay visible, so keep secrets in those two folders or outside the checkout.
@@ -78,4 +78,4 @@ When `runner.ts` changes, the runner and the agent's runs warn until you install
 That command runs only the installed runner: it shows the diff with hidden characters made visible and installs exactly what you confirm.
 Restart the runner afterwards.
 Never grant an agent sandbox write access to `~/.hyper-e2e`.
-Treat a job's log and artifacts as written by untrusted code: read logs in an editor rather than printing them in a terminal, and open traces with a Playwright installed outside the checkout, never with `npx` inside it, whose `node_modules` the agent can change.
+Treat a job's log and artifacts as written by untrusted code: read logs in an editor rather than printing them in a terminal, and open traces with a Playwright installed outside the checkout, never with `pnpm dlx` inside it, whose `node_modules` the agent can change.

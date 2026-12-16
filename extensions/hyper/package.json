@@ -27,14 +27,14 @@
     "zip:firefox": "wxt zip -b firefox",
     "clean": "wxt clean",
     "compile": "tsc --noEmit",
-    "test:e2e": "npm run build:e2e && playwright test",
-    "test:e2e:quiet": "npm run build:e2e --silent && playwright test --reporter=line",
+    "test:e2e": "pnpm run build:e2e && playwright test",
+    "test:e2e:quiet": "pnpm run --silent build:e2e && playwright test --reporter=line",
     "test:e2e:sandboxed": "node ../../scripts/e2e-runner/client.ts",
     "test": "vitest run --pool=threads",
     "test:quiet": "vitest run --pool=threads --reporter=dot --silent=passed-only",
     "bench:search": "vitest bench --run tests/bench/search.bench.ts",
-    "check": "npm run compile --silent && npm run test:quiet --silent",
-    "verify": "npm run compile && npm test && npm run build && npm run build:firefox",
+    "check": "pnpm run --silent compile && pnpm run --silent test:quiet",
+    "verify": "pnpm run compile && pnpm test && pnpm run build && pnpm run build:firefox",
     "prepare:wxt": "wxt prepare"
   },
   "dependencies": {
@@ -42,7 +42,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@floating-ui/react": "^0.27.20",
-    "@hyper/ui": "*",
+    "@hyper/ui": "workspace:*",
     "flexsearch": "^0.8.212",
     "jotai": "^2.20.3",
     "lucide-react": "^1.30.0",
@@ -51,7 +51,7 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@hyper/fake-browser": "*",
+    "@hyper/fake-browser": "workspace:*",
     "@playwright/test": "^1.62.1",
     "@types/node": "^26.2.0",
     "@types/react": "^19.2.18",

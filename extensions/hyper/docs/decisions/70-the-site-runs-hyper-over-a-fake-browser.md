@@ -14,5 +14,5 @@ Over the fake, every feature the help screens show is the code that ships, and a
 A context per realm is needed because one global cannot tell `runtime.sendMessage` who sent a message or answer `windows.getCurrent` for each view.
 
 **Cost.** The fake must follow the extension: an API Hyper starts to use must be added to it, or the site fails where the browser would not.
-A unit test in the extension runs the background over the fake, so a missing call shows up in `npm run check`.
+A unit test in the extension runs the background over the fake, so a missing call shows up in `pnpm run check`.
 Each realm holds one `browser` global, so several views on one page need one iframe each.

@@ -1,0 +1,17 @@
+node_modules/
+**/node_modules/
+.wxt/
+**/.wxt/
+output/
+**/output/
+out/
+**/out/
+.next/
+**/.next/
+logs/
+test-results/
+**/test-results/
+.env
+.env.*
+!.env.example
+.DS_Store

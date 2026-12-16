@@ -12,7 +12,7 @@ What a containing folder matches, and how a keystroke avoids repeated work, is [
 
 **Why.** Fixed tiers with a bounded promotion could not express a result that is strong in several ways at once.
 A gentle exponential keeps the stated order for single matches while letting real multi-way matches rise.
-Building the indexes for a full history takes a few hundred milliseconds, while syncing warm ones costs a few milliseconds a keystroke (`npm run bench:search`).
+Building the indexes for a full history takes a few hundred milliseconds, while syncing warm ones costs a few milliseconds a keystroke (`pnpm run bench:search`).
 Filtering hits to the request's records keeps the rule that a request answers only from its own revision and window.
 
 **Cost.** The index holds text for records that may have left, until the next request removes them.

@@ -16,4 +16,4 @@ They read the host's `--ink` and `--surface-strong` theme variables.
 
 ## Checks
 
-`npm run check -w @hyper/ui` typechecks the package and runs its tests; the root `npm run check` includes it.
+`pnpm --filter @hyper/ui run check` typechecks the package and runs its tests; the root `pnpm run check` includes it.

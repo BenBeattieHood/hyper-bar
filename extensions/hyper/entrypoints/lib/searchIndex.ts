@@ -487,6 +487,7 @@ export function recentSearchResults(
   }
   const results: SharedSearchResult[] = [];
   const shown = new Set<string>();
+  const shownPageIdentities = new Set<string>();
   for (const { query, resultId } of recentSearchSelections(selectionHistory)) {
     if (results.length >= limit) break;
     const recent = { query, resultId };
@@ -517,6 +518,13 @@ export function recentSearchResults(
       ? `item:${result.item.id}`
       : searchResultPreferenceId(result);
     if (shown.has(shownAs)) continue;
+    if (result.kind === 'item' && result.item.kind !== 'folder') {
+      const identity = pageIdentity(result.item.url);
+      if (identity) {
+        if (shownPageIdentities.has(identity)) continue;
+        shownPageIdentities.add(identity);
+      }
+    }
     shown.add(shownAs);
     results.push(result);
   }
@@ -684,13 +692,23 @@ export class SharedSearchIndex {
       score += chosenScore(preferenceId, context);
       return { accuracy, recency: recordRecency(record, summary, now), record, score };
     });
-    return ranked
+    const shownPageIdentities = new Set<string>();
+    const uniqueRanked = ranked
       .sort((left, right) =>
         right.score - left.score ||
         right.accuracy - left.accuracy ||
         // Slight: recency only orders matches that are otherwise equally good.
         right.recency - left.recency ||
         titleCollator.compare(recordTitle(left.record), recordTitle(right.record)))
+      .filter(({ record }) => {
+        if (record.kind !== 'item' || record.item.kind === 'folder') return true;
+        const identity = searchItemText(record.item).identity;
+        if (!identity) return true;
+        if (shownPageIdentities.has(identity)) return false;
+        shownPageIdentities.add(identity);
+        return true;
+      });
+    return uniqueRanked
       .slice(0, limit)
       .map(({ record, score }) => ({
         result: record.kind === 'command'
