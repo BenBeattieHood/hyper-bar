@@ -2,7 +2,7 @@
 
 # Hyper file index
 
-Every file in the repository (799), grouped by folder, with its functions (2061) and what each one is responsible for.
+Every file in the repository (808), grouped by folder, with its functions (2062) and what each one is responsible for.
 Responsibilities come from the doc comments in the source, or from `scripts/indexDescriptions.json` for functions without one.
 Nested entries (↳) are documented helpers or methods defined inside the function or class above them.
 Test files list the behaviour they cover instead of their functions.
@@ -11,7 +11,7 @@ Test files list the behaviour they cover instead of their functions.
 
 - [Repository root](#repository-root) (10 files)
 - [.github/workflows](#githubworkflows) (1 files)
-- [apps/site](#appssite) (7 files)
+- [apps/site](#appssite) (8 files)
 - [apps/site/app](#appssiteapp) (7 files)
 - [apps/site/app/demo](#appssiteappdemo) (7 files)
 - [apps/site/app/demo/(browser)](#appssiteappdemobrowser) (2 files)
@@ -22,6 +22,7 @@ Test files list the behaviour they cover instead of their functions.
 - [apps/site/app/help/(topics)](#appssiteapphelptopics) (2 files)
 - [apps/site/app/help/(topics)/[topic]](#appssiteapphelptopicstopic) (1 files)
 - [apps/site/app/help/embed](#appssiteapphelpembed) (3 files)
+- [apps/site/public](#appssitepublic) (8 files)
 - [apps/site/public/media](#appssitepublicmedia) (1 files)
 - [extensions/companions](#extensionscompanions) (1 files)
 - [extensions/hyper](#extensionshyper) (10 files)
@@ -91,6 +92,8 @@ Hyper workspace
 
 ## apps/site
 
+### `apps/site/AGENTS.md`
+
 ### `apps/site/extension-env.d.ts`
 
 ### `apps/site/next-env.d.ts`
@@ -117,6 +120,7 @@ Hyper website and live demo
 | `useShortcutLabels()` | Hyper's keys for the visitor's platform; the prerendered page draws generic keys until it hydrates. |
 | `isTyping(target)` | Whether a key press belongs to a field the visitor is typing in. |
 | `Arrow({ down })` | React component. |
+| `InstallLink({ footer })` | The shared install link used in the site navigation and footer. |
 | `SectionHeading({ kicker, title, children })` | React component. |
 | `FeatureVisual({ kind, searchKey })` | React component. |
 | `ThemeControl({ theme, onToggle })` | React component. |
@@ -746,6 +750,24 @@ Hyper website and live demo
 | Function | Responsibility |
 | --- | --- |
 | `HelpEmbedPage()` | React component. |
+
+## apps/site/public
+
+### `apps/site/public/browser-brave-icon.svg`
+
+### `apps/site/public/browser-edge-icon.svg`
+
+### `apps/site/public/browser-firefox-icon.svg`
+
+### `apps/site/public/browser-google-chrome-icon.svg`
+
+### `apps/site/public/browser-opera-icon.svg`
+
+### `apps/site/public/browser-vivaldi-icon.svg`
+
+### `apps/site/public/hyper-icon.svg`
+
+### `apps/site/public/hyper-mark.svg`
 
 ## apps/site/public/media
 

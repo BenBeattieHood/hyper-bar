@@ -1,0 +1,6 @@
+{
+  "manifest_version": 3,
+  "name": "Custom New Tab fixture",
+  "version": "1.0",
+  "chrome_url_overrides": { "newtab": "newtab.html" }
+}

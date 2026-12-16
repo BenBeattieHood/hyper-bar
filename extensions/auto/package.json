@@ -1,0 +1,55 @@
+{
+  "name": "auto",
+  "description": "Record and replay automations on the current tab.",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt --port 3007",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "clean": "wxt clean",
+    "compile": "tsc --noEmit",
+    "test": "vitest run",
+    "test:quiet": "vitest run --reporter=dot --silent=passed-only",
+    "build:e2e": "AUTO_E2E_BUILD=1 wxt build",
+    "test:e2e": "npm run build:e2e && playwright test",
+    "test:e2e:quiet": "npm run build:e2e --silent && playwright test --reporter=line",
+    "check": "npm run compile --silent && npm run test:quiet --silent",
+    "verify": "npm run compile && npm test && npm run build",
+    "index": "node scripts/generateIndex.ts",
+    "postinstall": "wxt prepare",
+    "icons": "node scripts/icons.ts"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.29.17",
+    "@babel/traverse": "^7.29.17",
+    "@babel/types": "^7.29.17",
+    "@xyflow/react": "^13.0.3",
+    "diff-match-patch": "^1.0.5",
+    "lucide-react": "^1.87.0",
+    "monaco-editor": "^0.58.0",
+    "motion": "^14.14.0",
+    "playwright-crx": "^0.15.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sucrase": "^3.35.1",
+    "sval": "^0.6.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/babel__traverse": "^7.28.0",
+    "@types/diff-match-patch": "^1.0.36",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  },
+  "overrides": {
+    "dompurify": "^3.5.1"
+  }
+}

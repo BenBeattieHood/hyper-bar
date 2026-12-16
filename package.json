@@ -9,17 +9,17 @@
   },
   "scripts": {
     "postinstall": "pnpm --filter hyper-sidebar run --silent prepare:wxt",
-    "build": "pnpm --filter hyper-sidebar run --silent build",
-    "build:hyper": "pnpm --filter hyper-sidebar run --silent build",
-    "check": "pnpm --filter hyper-sidebar run --silent check && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm --filter @hyper/site run --silent check && pnpm run --silent check:scripts",
-    "check:scripts": "tsc --noEmit -p tsconfig.json && vitest run --reporter=dot --silent=passed-only",
-    "dev:hyper": "pnpm --filter hyper-sidebar run dev",
-    "index": "node scripts/generateIndex.ts",
     "bench:search": "pnpm --filter hyper-sidebar run --silent bench:search",
-    "test:e2e:sandboxed": "pnpm --filter hyper-sidebar run --silent test:e2e:sandboxed --",
-    "verify": "pnpm --filter hyper-sidebar run verify && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm run check:scripts && pnpm --filter @hyper/site run --silent check && pnpm run build:site",
+    "build:hyper": "pnpm --filter hyper-sidebar run --silent build",
     "build:site": "pnpm --filter @hyper/site run --silent build",
-    "dev:site": "pnpm --filter @hyper/site run dev"
+    "build": "pnpm --filter hyper-sidebar run --silent build",
+    "check:scripts": "tsc --noEmit -p tsconfig.json && vitest run --reporter=dot --silent=passed-only",
+    "check": "pnpm --filter hyper-sidebar run --silent check && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm --filter @hyper/site run --silent check && pnpm run --silent check:scripts",
+    "dev:hyper": "pnpm --filter hyper-sidebar run dev",
+    "dev:site": "pnpm --filter @hyper/site run dev",
+    "index": "node scripts/generateIndex.ts",
+    "test:e2e:sandboxed": "pnpm --filter hyper-sidebar run --silent test:e2e:sandboxed --",
+    "verify": "pnpm --filter hyper-sidebar run verify && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm run check:scripts && pnpm --filter @hyper/site run --silent check && pnpm run build:site"
   },
   "devDependencies": {
     "@babel/parser": "^7.29.18",

@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { BookOpen, Bookmark, Folder, Hash, Layers, PanelLeft, Search, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, BookOpen, Bookmark, Check, Folder, Hash, Layers, Moon, PanelLeft, Search, ShieldCheck, Sparkles, Sun } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import { searchHelp, helpSearchItemTarget } from 'hyper-sidebar/help/search';
-import { currentPlatform, helpKeyChoices, helpKeyLabel, helpPlainText, type ShortcutPlatform } from 'hyper-sidebar/help/topics';
+import { currentPlatform, helpKeyChoices, helpPlainText, type ShortcutPlatform } from 'hyper-sidebar/help/topics';
 import './site-theme.css';
 import HyperDemo from './HyperDemo';
 import { helpTargetHref } from './help/helpLinks';
@@ -14,17 +14,14 @@ import { resolveSiteTheme, SITE_THEME_KEY, type SiteTheme as Theme } from './sit
 const HYPER_STORE_URL = 'https://chromewebstore.google.com/detail/hyper/hmehbjpfbehoidnpnlpoabdgbfkdgbpk';
 const SOURCE_URL = 'https://github.com/BenBeattieHood/hyper-bar';
 const HELP_RESULT_LIMIT = 5;
-const SPACE_SHORTCUT_IDS = ['space1', 'space2', 'space3', 'space4', 'space5', 'space6', 'space7', 'space8', 'space9'] as const;
-
 /** A subscription that never fires, for a value that cannot change after the page loads. */
-const subscribeNever = () => () => {};
+const subscribeNever = () => () => { };
 
 /** Hyper's keys for the visitor's platform; the prerendered page draws generic keys until it hydrates. */
 function useShortcutLabels() {
   const platform = useSyncExternalStore<ShortcutPlatform>(subscribeNever, () => currentPlatform, () => 'other');
   return {
     search: helpKeyChoices({ shortcut: 'search' }, platform).labels[0],
-    spaces: helpKeyLabel({ shortcut: SPACE_SHORTCUT_IDS }, platform),
     platform,
   };
 }
@@ -33,33 +30,6 @@ function useShortcutLabels() {
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
-
-const tourSteps = [
-  {
-    label: 'Welcome to Hyper',
-    hint: 'Explore a working, isolated demo of the extension. It uses sample data only and never touches your real browser.',
-  },
-  {
-    label: 'Switch between Spaces',
-    hint: 'Choose a different Space in the sidebar to move between separate lines of work without losing your tabs.',
-  },
-  {
-    label: 'Keep tabs in view',
-    hint: 'The sidebar keeps full tab titles visible. Open, close, and rearrange tabs directly in the demo.',
-  },
-  {
-    label: 'Find anything',
-    hint: 'Open Hyper’s search in the sidebar to search tabs, bookmarks, Spaces, favourites, and recent history together.',
-  },
-  {
-    label: 'Your data stays yours',
-    hint: 'The demo runs locally in this page. The extension stores its data in your browser and uses its bookmark sync across devices.',
-  },
-  {
-    label: 'Explore freely',
-    hint: 'Try the controls in the browser frame. You can reset this guide any time; reloading the page resets the demo data.',
-  },
-];
 
 const comparisonRows: { feature: string; hyper: string; arc: string; zen: string }[] = [
   { feature: 'Vertical tabs with full titles', hyper: 'Yes', arc: 'Yes', zen: 'Yes' },
@@ -76,16 +46,27 @@ const comparisonRows: { feature: string; hyper: string; arc: string; zen: string
 ];
 
 const browsers = [
-  { name: 'Chrome', mark: 'C', className: 'browser-chrome', note: 'Full feature set' },
-  { name: 'Edge', mark: 'e', className: 'browser-edge', note: 'Full feature set' },
-  { name: 'Firefox', mark: 'F', className: 'browser-firefox', note: 'Firefox build available' },
-  { name: 'Brave', mark: 'B', className: 'browser-brave', note: 'Chromium-based' },
-  { name: 'Vivaldi', mark: 'V', className: 'browser-vivaldi', note: 'Chromium-based' },
-  { name: 'Opera', mark: 'O', className: 'browser-opera', note: 'Chromium-based' },
+  { name: 'Chrome', icon: '/browser-google-chrome-icon.svg' },
+  { name: 'Edge', icon: '/browser-edge-icon.svg' },
+  { name: 'Firefox', icon: '/browser-firefox-icon.svg' },
+  { name: 'Brave', icon: '/browser-brave-icon.svg' },
+  { name: 'Vivaldi', icon: '/browser-vivaldi-icon.svg' },
+  { name: 'Opera', icon: '/browser-opera-icon.svg' },
 ];
 
 function Arrow({ down = false }: { down?: boolean }) {
-  return <span aria-hidden="true">{down ? '↓' : '↗'}</span>;
+  const Icon = down ? ArrowDown : ArrowUpRight;
+  return <Icon size={13} strokeWidth={2} aria-hidden="true" />;
+}
+
+/** The shared install link used in the site navigation and footer. */
+function InstallLink({ footer = false }: { footer?: boolean }) {
+  return (
+    <a className={`nav-action${footer ? ' footer-install' : ''}`} href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">
+      <img className="install-link-icon" src="/hyper-mark.svg" alt="" aria-hidden="true" />
+      <span>Install</span>
+    </a>
+  );
 }
 
 function SectionHeading({ kicker, title, children }: { kicker: string; title: React.ReactNode; children: React.ReactNode }) {
@@ -225,7 +206,7 @@ const features = [
 function ThemeControl({ theme, onToggle }: { theme: Theme | null; onToggle: () => void }) {
   return (
     <button className="theme-control" type="button" onClick={onToggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-      <span className="theme-icon" aria-hidden="true"><span className="when-dark">☼</span><span className="when-light">☾</span></span>
+      <span className="theme-icon" aria-hidden="true"><Sun className="when-dark" size={15} strokeWidth={1.8} /><Moon className="when-light" size={15} strokeWidth={1.8} /></span>
       <span><span className="when-dark">Dark</span><span className="when-light">Light</span></span>
     </button>
   );
@@ -235,7 +216,6 @@ export default function HomePage() {
   const demoRef = useRef<HTMLElement | null>(null);
   const helpInputRef = useRef<HTMLInputElement | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
-  const [tourStep, setTourStep] = useState(0);
   const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
   const [helpQuery, setHelpQuery] = useState('');
   const shortcuts = useShortcutLabels();
@@ -301,7 +281,7 @@ export default function HomePage() {
   return (
     <div className="site-shell" id="top">
       <header className="site-nav" aria-label="Primary navigation">
-        <a className="brand" href="#top" aria-label="Hyper home"><span className="brand-mark">h</span><span>Hyper</span></a>
+        <a className="brand" href="#top" aria-label="Hyper home"><img className="brand-icon" src="/hyper-icon.svg" alt="" aria-hidden="true" /><span>Hyper</span></a>
         <nav aria-label="Site links">
           <a href="#demo">Demo</a>
           <a href="#features">Features</a>
@@ -311,7 +291,7 @@ export default function HomePage() {
         </nav>
         <div className="nav-actions">
           <ThemeControl theme={theme} onToggle={toggleTheme} />
-          <a className="nav-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Install <Arrow /></a>
+          <InstallLink />
         </div>
       </header>
 
@@ -322,53 +302,18 @@ export default function HomePage() {
 
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-glow" aria-hidden="true" />
-          <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Free &amp; open source · your data stays local</p>
-          <h1 id="hero-title">A million tabs, tamed into<br /><em>spaces that work.</em></h1>
+          <h1 id="hero-title"><span>Introducing</span><br /><em>a focused browsing</em></h1>
           <p className="hero-copy">
             Hyper brings tabs, bookmarks, and recent history into a calm, searchable sidebar. Organise your work into Spaces, then find anything again in a keystroke.
           </p>
-          <div className="hero-actions">
-            <button className="primary-action" type="button" onClick={scrollToDemo}>Try the live demo <Arrow down /></button>
-            <a className="secondary-action" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">View source <Arrow /></a>
-          </div>
-          <p className="hero-proof"><span>Keyboard-first</span><i /> <span>No account needed</span><i /> <span>Works across major browsers</span></p>
         </section>
 
         <section className="demo-section content-section" id="demo" ref={demoRef}>
-          <SectionHeading kicker="Try it right here" title={<>This is Hyper, <em>running live.</em></>}>
-            Explore a working sandbox powered by Hyper’s production sidebar. Follow the short guide or click around. Your real browser data is never involved.
-          </SectionHeading>
+          <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Live demo</p>
           <div className="demo-layout">
             <div className="demo-frame">
-              <div className="demo-frame-heading">
-                <span className="demo-live"><i /> Live demo</span>
-                <span>Sample data · resets on reload</span>
-              </div>
               <HyperDemo />
             </div>
-            <aside className="tour-card" aria-label="Demo walkthrough">
-              <div className="tour-card-top">
-                <span className="tour-kicker">Guided tour</span>
-                <button type="button" className="tour-reset" onClick={() => setTourStep(0)}>Reset</button>
-              </div>
-              <div className="tour-progress" aria-label={`Step ${tourStep + 1} of ${tourSteps.length}`}>
-                {tourSteps.map((step, index) => (
-                  <button key={step.label} type="button" aria-label={`Go to step ${index + 1}: ${step.label}`} aria-current={index === tourStep ? 'step' : undefined} onClick={() => setTourStep(index)} className={index <= tourStep ? 'complete' : ''} />
-                ))}
-              </div>
-              <span className="tour-step-number">0{tourStep + 1} <span>/ 0{tourSteps.length}</span></span>
-              <h3>{tourSteps[tourStep].label}</h3>
-              <p>{tourSteps[tourStep].hint}</p>
-              <div className="tour-actions">
-                {tourStep > 0 && <button className="tour-previous" type="button" onClick={() => setTourStep((step) => Math.max(0, step - 1))}>Back</button>}
-                <button className="tour-next" type="button" onClick={() => setTourStep((step) => (step + 1) % tourSteps.length)}>{tourStep === tourSteps.length - 1 ? 'Start again' : 'Next step'} <Arrow /></button>
-              </div>
-              <div className="tour-shortcuts">
-                <span>Useful shortcuts, in the sidebar</span>
-                <kbd>{shortcuts.search}</kbd><small>Search</small>
-                <kbd>{shortcuts.spaces}</kbd><small>Switch Space</small>
-              </div>
-            </aside>
           </div>
         </section>
 
@@ -433,9 +378,8 @@ export default function HomePage() {
           <div className="browser-grid">
             {browsers.map((browser) => (
               <div className="browser-card" key={browser.name}>
-                <span className={`browser-mark ${browser.className}`} aria-hidden="true">{browser.mark}</span>
-                <b>{browser.name}</b>
-                <small>{browser.note}</small>
+                <img className="browser-mark" src={browser.icon} alt={browser.name} />
+                <span className="eyebrow browser-name"><Check className="browser-check" aria-hidden="true" />{browser.name}</span>
               </div>
             ))}
           </div>
@@ -454,7 +398,7 @@ export default function HomePage() {
                   {[row.hyper, row.arc, row.zen].map((value, index) => (
                     <td key={`${row.feature}-${index}`} className={index === 0 ? 'hyper-column' : ''}>
                       <span className={`comparison-value ${value === 'Yes' ? 'is-yes' : value === 'No' ? 'is-no' : 'is-partial'}`}>
-                        <i aria-hidden="true">{value === 'Yes' ? '✓' : value === 'No' ? '×' : '·'}</i>{value}
+                        <i aria-hidden="true">{value === 'Yes' ? <Check size={12} strokeWidth={2.5} /> : value === 'No' ? '×' : '·'}</i>{value}
                       </span>
                     </td>
                   ))}
@@ -466,11 +410,11 @@ export default function HomePage() {
 
         <section className="install-section content-section" id="install">
           <div className="install-glow" aria-hidden="true" />
-          <span className="brand-mark install-mark" aria-hidden="true">h</span>
+          <img className="brand-icon install-mark" src="/hyper-icon.svg" alt="" aria-hidden="true" />
           <p className="eyebrow">Make room for focus</p>
           <h2>Ready to tame<br /><em>your tabs?</em></h2>
           <p>Free and open source. Your tabs, bookmarks, and Spaces stay in your browser and follow its own sync.</p>
-          <a className="primary-action" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Add to Chrome - it’s free <Arrow /></a>
+          <a className="primary-action install-cta" href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer"><img src="/hyper-mark.svg" alt="" aria-hidden="true" />Install Hyper - all browsers</a>
           <small>Also available for Edge, Firefox, Brave, Vivaldi, and Opera.</small>
         </section>
 
@@ -551,12 +495,11 @@ export default function HomePage() {
       </main>
 
       <footer className="site-footer">
-        <a className="brand" href="#top"><span className="brand-mark">h</span><span>Hyper</span></a>
+        <InstallLink footer />
         <p>Move through the web, your way.</p>
         <div className="footer-links">
           <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source <Arrow /></a>
           <a href="#help">Help</a>
-          <a href={HYPER_STORE_URL} target="_blank" rel="noopener noreferrer">Install</a>
         </div>
         <span className="copyright">© {new Date().getFullYear()} Ben Beattie-Hood</span>
       </footer>
