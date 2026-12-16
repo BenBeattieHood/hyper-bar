@@ -10,6 +10,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import {
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -20,6 +21,8 @@ import {
   Favicon,
   faviconAudioStateForTabs,
   faviconLoadingForTabs,
+  InlineItemTitle,
+  useTitleDoubleClick,
   type FaviconAudioStates,
 } from '@hyper/ui';
 import {
@@ -29,7 +32,7 @@ import {
 } from './FavouriteGroupList';
 import { FavouriteHoverLabel, useFavouriteHover } from './FavouriteHoverLabel';
 import { useFavouriteGroupPlacement } from '../hooks/useFavouriteGroupPlacement';
-import { InlineItemTitle, useTitleDoubleClick } from '@hyper/ui';
+import { useSidebarState } from '../hooks/useSidebarView';
 import {
   bestTabFaviconUrl,
   bookmarkableTabUrl,
@@ -53,7 +56,7 @@ import {
   type FavouriteBarSlot,
   type FavouriteGroup,
 } from '../lib/favouriteBar';
-import { useItemGesture } from '../lib/itemGesture';
+import { preventMiddleClickAutoscroll, useItemGesture } from '../lib/itemGesture';
 import {
   clipboardEntries,
   ItemActionsContext,
@@ -115,11 +118,8 @@ interface FavouritesGridProps extends FavouriteActions {
   tabs: readonly BrowserTab[];
   windowId: number | null;
   extensionOrigin: string;
-  /** Each tab's bookmark link, and what the model calls it. */
-  tabState: TabTileState;
   tabsByPageIdentity: TabIdentityIndex;
   dragging: boolean;
-  backgroundMusicTabIds: readonly number[];
   globalBookmarksOpen: boolean;
   /** The bookmarks button is about to open its panel for a drag held over it. */
   globalBookmarksArming?: boolean;
@@ -314,7 +314,7 @@ function FavouriteTile({
           if (node.url) onOpen(node.url, event.altKey);
         }}
         onAuxClick={tileAuxClick(closeFavourite, unpin)}
-        onMouseDownCapture={(event) => event.button === 1 && event.preventDefault()}
+        onMouseDownCapture={preventMiddleClickAutoscroll}
         onContextMenu={openMenu}
         aria-label={group ? `${groupLabel(group, 'items', isCurrent)}, pinned` : `${title}, pinned${openTabs.length ? `, open in ${openTabs.length} tab${openTabs.length === 1 ? '' : 's'}${isSleeping ? ', sleeping' : ''}` : openSpace ? `, open in ${openSpace.title}` : ''}`}
         aria-description={addressDescription(title, node.url)}
@@ -445,7 +445,7 @@ function RecentTabTile({
           else onFocusTab(tab);
         }}
         onAuxClick={tileAuxClick(() => onCloseTabs(tabIds), () => onDismiss(tabs))}
-        onMouseDownCapture={(event) => event.button === 1 && event.preventDefault()}
+        onMouseDownCapture={preventMiddleClickAutoscroll}
         onContextMenu={openMenu}
         aria-label={group ? groupLabel(group, 'recent tabs', active) : `${title}, recent tab${tab.active ? ', current' : ''}`}
         aria-description={group ? undefined : addressDescription(title, url)}
@@ -572,13 +572,19 @@ const slotKey = (slot: FavouriteBarSlot) => slot.kind === 'favourite'
 const slotGroup = (slot: FavouriteBarSlot | undefined) =>
   slot && slot.kind !== 'empty' ? slot.group : undefined;
 
+/** The grid's props with what it reads from the model: each tab's bookmark link and name, and the tabs playing background music. */
+interface GridState extends FavouritesGridProps {
+  backgroundMusicTabIds: readonly number[];
+  tabState: TabTileState;
+}
+
 /** The lowest favourite slot with no favourite in it, if any. */
 const firstFreeFavouriteSlot = (favourites: FavouritesGridProps['favourites']) =>
   Array.from({ length: MAX_FAVOURITES }, (_, index) => index).find((index) => !favourites[index]);
 
 /** What a grouped tile's list rows do, each as its tile would do for one item. */
 function useGroupRowActions(
-  props: FavouritesGridProps,
+  props: GridState,
   dismiss: (tabs: readonly OpenTab[]) => void,
 ): FavouriteGroupRowActions {
   const actions = useContext(ItemActionsContext);
@@ -641,7 +647,12 @@ function useGroupRowActions(
   };
 }
 
-export function FavouritesGrid(props: FavouritesGridProps) {
+export function FavouritesGrid(gridProps: FavouritesGridProps) {
+  const backgroundMusicTabIds = useSidebarState('backgroundMusicTabIds');
+  const tabBookmarkLinks = useSidebarState('tabBookmarkLinks');
+  const tabTitles = useSidebarState('tabTitles');
+  const tabState = useMemo(() => ({ tabBookmarkLinks, tabTitles }), [tabBookmarkLinks, tabTitles]);
+  const props: GridState = { ...gridProps, backgroundMusicTabIds, tabState };
   const [activeNodeId, setActiveNodeId] = useState<string>();
   useEffect(() => {
     if (!activeNodeId) return;

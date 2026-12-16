@@ -1,4 +1,5 @@
-import type { HyperModelSnapshot } from './model';
+import { runtimeMetadataAtom } from './model';
+import type { ModelReader } from './modelStore';
 import { SupersededTargetError } from './modelGuards';
 
 interface ChoosingClient {
@@ -10,8 +11,8 @@ export interface WindowSpaceChoiceDependencies {
   /** A lighter activation for views that do not show a space themselves. */
   activateFromSearch(spaceId: string, windowId: number): Promise<void>;
   hasParkedTabs(spaceId: string): Promise<boolean>;
-  model(): Pick<HyperModelSnapshot, 'runtime'>;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
+  model: ModelReader;
   switcher: {
     admit(windowId: number, spaceId: string): void;
     runIfLatest(windowId: number, spaceId: string, run: () => Promise<void>): Promise<void>;
@@ -33,7 +34,7 @@ export interface WindowSpaceChoiceDependencies {
  */
 export function createWindowSpaceChoice(dependencies: WindowSpaceChoiceDependencies) {
   const activeSpaceId = (windowId: number) =>
-    dependencies.model().runtime.activeSpaceIds[windowId];
+    dependencies.model.read(runtimeMetadataAtom).activeSpaceIds[windowId];
 
   /** Switches the window; an intent showing a page there asks for no blank tab. */
   const switchTo = (spaceId: string, client: ChoosingClient, blankTab?: boolean) =>
@@ -54,7 +55,7 @@ export function createWindowSpaceChoice(dependencies: WindowSpaceChoiceDependenc
   // The sidebar shows one space, so a tab it focuses in another takes the window there.
   const tabSpaceElsewhere = (tabId: number, client: ChoosingClient) => {
     if (client.role !== 'sidebar') return undefined;
-    const spaceId = dependencies.model().runtime.tabOwnerships[tabId]?.spaceId;
+    const spaceId = dependencies.model.read(runtimeMetadataAtom).tabOwnerships[tabId]?.spaceId;
     return spaceId !== undefined && spaceId !== activeSpaceId(client.windowId) ? spaceId : undefined;
   };
 

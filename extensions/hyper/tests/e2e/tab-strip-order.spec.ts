@@ -27,6 +27,9 @@ function withHyper(
       : `<!doctype html><title>${host}</title>`);
     await page.setViewportSize({ width: 720, height: 900 });
     await expect(page.locator('.space-pagination-dot')).toHaveCount(1);
+    // These tests are about keeping the strip in the list's order, and gather by site only when asked.
+    await saveHyperPreference(worker, 'syncTabStripOrder', true);
+    await saveHyperPreference(worker, 'autofolders', false);
     await new Promise((settle) => setTimeout(settle, 1_000));
     await run({ context, page, worker });
   }, { closeInitialPage: true });

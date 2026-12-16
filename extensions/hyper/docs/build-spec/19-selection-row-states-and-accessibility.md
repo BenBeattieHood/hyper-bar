@@ -19,6 +19,7 @@ Close remains compact but appears within the attached selected surface.
 Support Command/Ctrl toggle selection, Shift visible-range selection, and pointer marquee selection.
 Maintain separate selection scopes for tabs/tab folders, visible bookmarks/folders, favourites, and other sessions' tabs (`sessions`, [§20.2](20-drag-and-drop-contract.md)).
 Browser-driven active-tab changes update active state without clearing selection; explicit Hyper activation may clear it.
+A drag carries the selection when it starts on a selected row; otherwise it carries only the row it started on, and that row becomes the selection.
 
 Requirements:
 

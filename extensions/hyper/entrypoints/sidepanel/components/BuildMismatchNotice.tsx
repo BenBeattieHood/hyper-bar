@@ -1,3 +1,4 @@
+import { browser } from '../../lib/browser';
 import { useState, useSyncExternalStore } from 'react';
 import { hasBuildMismatch, subscribeBuildMismatch } from '../lib/buildMismatch';
 import './BuildMismatchNotice.css';

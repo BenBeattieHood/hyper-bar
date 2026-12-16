@@ -124,17 +124,15 @@ test('same-domain navigation preserves order and deduplication focuses its desti
     return copyId;
   };
 
-  // Headless Chromium focuses a middle-clicked tab, which reads as a page-opened link.
+  // A middle-click, ctrl/cmd-click or Open link in new tab opens its link beside the page without focusing it.
   await thirdPage.bringToFront();
   await waitForNewPage(context, () =>
     thirdPage.getByRole('link', { name: 'Open HTTP redirect' })
       .click({ button: 'middle' }));
-  await expect.poll(() => matchingOne()).toEqual({
-    activeTabId: thirdTabId,
-    matchingTabIds: [firstTabId],
-  });
+  await expect.poll(async () => (await matchingOne()).activeTabId).toBe(thirdTabId);
+  await dedupeAllowedCopy();
+  await expect.poll(async () => (await matchingOne()).activeTabId).toBe(thirdTabId);
 
-  // A ctrl/cmd-click, or Open link in new tab, opens its link beside the page without focusing it.
   await callChrome(worker, 'tabs.create', {
     active: false,
     openerTabId: thirdTabId,

@@ -1,3 +1,5 @@
+import { browser } from './browser';
+
 export interface SessionStorageArea {
   get(keys: string | string[] | null): Promise<Record<string, unknown>>;
   remove(keys: string | string[]): Promise<void>;

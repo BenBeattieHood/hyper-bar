@@ -18,6 +18,7 @@ Use these session values:
 - mirrored fallback `storage.session["tabSpaceId:<tabId>"]`
 - Chromium group mapping `storage.session["spaceGroupId:<windowId>:<spaceId>"]`
 - in-page sidebar issued tokens `storage.session.hyperInPageSidebarTokens`
+- page Search issued tokens `storage.session.hyperPageSearchTokens`
 - tabs seen split this browser session `storage.session.hyperSplitViewTabIds`, pruned to open tabs
 - colour Hyper last gave or saw on each group it owns, by group ID, `storage.session.spaceGroupColours` (`SYNCED_GROUP_COLOURS_KEY` in `spaceGroupColours.ts`); a group no longer wearing it was recoloured by the user
 - when each site was last offered media access, by origin, `storage.session.hyperMediaAccessOffers` (`mediaAccessOffers.ts`)

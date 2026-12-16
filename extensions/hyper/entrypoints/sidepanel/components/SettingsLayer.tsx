@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BookmarkFolderOption, Space } from '../../lib/bookmarks';
 import type { SettingsPreferences } from '../hooks/useSettingsPreferences';
-import type { TimedMessage } from '../../lib/timedMessages';
+import { useSidebarActions, useSidebarState } from '../hooks/useSidebarView';
 import { TimedMessageNotice } from './TimedMessageNotice';
 import type { BookmarkImportDestination } from './BookmarkImportPrompt';
 import { SettingsView } from './SettingsView';
@@ -22,7 +22,6 @@ export function SettingsLayer({
   setSettingsOpen,
   settingsOpen,
   spaces,
-  timedMessages,
   ...preferences
 }: SettingsPreferences & {
   bookmarkActionsDisabled: boolean;
@@ -33,12 +32,9 @@ export function SettingsLayer({
   setSettingsOpen(open: boolean): void;
   settingsOpen: boolean;
   spaces: Space[];
-  timedMessages: {
-    actOnTimedMessage(messageId: string): unknown;
-    dismissTimedMessage(messageId: string): unknown;
-    timedMessage?: TimedMessage;
-  };
 }) {
+  const { actOnTimedMessage, dismissTimedMessage } = useSidebarActions();
+  const timedMessage = useSidebarState('timedMessage');
   const importDestinations: BookmarkImportDestination[] = [
     ...spaces.flatMap((space) => space.rootId
       ? [{ rootId: space.rootId, label: space.title }]
@@ -81,9 +77,9 @@ export function SettingsLayer({
             </div>
             <div className="topbar-actions">
               <TimedMessageNotice
-                message={timedMessages.timedMessage}
-                onAct={(messageId) => void timedMessages.actOnTimedMessage(messageId)}
-                onDismiss={(messageId) => void timedMessages.dismissTimedMessage(messageId)}
+                message={timedMessage}
+                onAct={(messageId) => void actOnTimedMessage(messageId)}
+                onDismiss={(messageId) => void dismissTimedMessage(messageId)}
               />
             </div>
           </header>
@@ -92,6 +88,7 @@ export function SettingsLayer({
             importFolders={importFolders}
             importDestinations={importDestinations}
             bookmarkActionsDisabled={bookmarkActionsDisabled}
+            spaces={spaces}
             onImportFolder={(folderId, destinationRootId) =>
               void importBookmarkFolder(folderId, destinationRootId)}
           />

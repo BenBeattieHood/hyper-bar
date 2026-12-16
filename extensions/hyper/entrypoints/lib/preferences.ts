@@ -19,7 +19,10 @@ export interface HyperPreferences {
   /** The share of the combined workspace's height given to Bookmarks. */
   bookmarkPanelPercent: number;
   combineTabsAndBookmarks: boolean;
+  /** Whether new spaces start with autofolders; each space keeps its own choice once set. */
   autofolders: boolean;
+  /** How hard Hyper works to keep one tab per page: not at all, as offers, or by preventing copies. */
+  deduplication: DeduplicationLevel;
   /** Shows one favourites-bar tile per domain, listing that domain's favourites and tabs. */
   groupFavouritesByDomain: boolean;
   inPageSidebar: boolean;
@@ -33,6 +36,9 @@ export interface HyperPreferences {
   /** How long every timed message stays up, in whole seconds. */
   timedMessageSeconds: number;
 }
+
+export const DEDUPLICATION_LEVELS = ['none', 'balanced', 'max'] as const;
+export type DeduplicationLevel = typeof DEDUPLICATION_LEVELS[number];
 
 export const BOOKMARK_PANEL_MIN_PERCENT = 20;
 export const BOOKMARK_PANEL_MAX_PERCENT = 80;
@@ -51,6 +57,7 @@ export const defaultHyperPreferences: HyperPreferences = {
   bookmarkPanelPercent: 50,
   combineTabsAndBookmarks: false,
   autofolders: true,
+  deduplication: 'balanced',
   groupFavouritesByDomain: true,
   inPageSidebar: false,
   inPageSidebarWidth: IN_PAGE_SIDEBAR_DEFAULT_WIDTH,
@@ -67,6 +74,9 @@ function isPreferenceKey(key: unknown): key is keyof HyperPreferences {
 }
 
 const readBoolean = (value: unknown) => typeof value === 'boolean' ? value : undefined;
+/** A stored deduplication level, or undefined when it is not one Hyper knows. */
+const readDeduplication = (value: unknown) =>
+  DEDUPLICATION_LEVELS.includes(value as DeduplicationLevel) ? value as DeduplicationLevel : undefined;
 const readNumber = (bound: (value: number) => number) => (value: unknown) =>
   isFiniteNumber(value) ? bound(value) : undefined;
 
@@ -76,6 +86,7 @@ const preferenceReaders: {
   autofolders: readBoolean,
   bookmarkPanelPercent: readNumber(clampBookmarkPanelPercent),
   combineTabsAndBookmarks: readBoolean,
+  deduplication: readDeduplication,
   groupFavouritesByDomain: readBoolean,
   inPageSidebar: readBoolean,
   inPageSidebarWidth: readNumber(clampInPageSidebarWidth),

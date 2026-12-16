@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { isSpaceTabsFolder, visibleBookmarkTitle } from './bookmarks';
 import { bookmarkById } from './bookmarkStorage';
 import type { RemadeBookmarks, UndoSeries } from './timedMessages';

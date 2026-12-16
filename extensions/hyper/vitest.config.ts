@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       'entrypoints/**/*.test.ts',
       'entrypoints/**/*.test.tsx',
+      'demo/**/*.test.ts',
       'tests/architecture.test.ts',
       'wxt.config.test.ts',
     ],

@@ -1,8 +1,8 @@
 # 46. A page open in another space is offered, not deduped
 
-**Decision.** When the user opens a page that a tab in another space already shows, Hyper lets the page open and offers the other tab with an opt-in timed message, "Already open in [space].
-Switch instead?".
+**Decision.** When the user opens a page that a tab in another space already shows, Hyper lets the page open and offers the other tab with an opt-in timed message, "Link open in [space]. Switch?".
 The tick switches to that space and tab, then silently takes the user's tab back: closed if the page opened it as a new tab, otherwise sent back in history.
+This is the Balanced level of Deduplication; at Max Hyper switches at once with an undo, and at None it offers nothing ([decision 73](73-deduplication-has-three-levels.md)).
 The full contract is [build-spec §13.6](../build-spec/13-opening-reuse-and-deduplication.md).
 
 `crossSpaceDuplicates.ts` owns the offer and is called from `tabNavigationIngress.ts` after a navigation is routed and same-space dedupe has passed on it, so one navigation gets at most one offer and same-space dedupe always wins.

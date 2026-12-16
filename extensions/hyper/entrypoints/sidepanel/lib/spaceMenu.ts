@@ -3,12 +3,10 @@ import type { MouseEvent } from 'react';
 import type { BookmarkNode, BrowserTab, Space } from '../../lib/bookmarks';
 import { isBlankTabPage, isTabUnloaded } from '../../lib/tabs';
 import { menuGroups, type ContextMenuEntry } from '../components/ContextMenu';
-import type { useBrowserState } from '../hooks/useBrowserState';
+import type { SidebarApi } from './sidebarView';
 import { closeTabsLabel, countedTabsLabel, type ItemActions } from './itemActions';
 import { errorMessage, type Notify } from './notify';
 import { tabUrl } from '../../lib/urlIdentity';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
 
 /** How many of this window's tabs in a space its menu acts on, counted as the background chooses them. */
 export interface SpaceTabCounts {
@@ -91,7 +89,7 @@ export function spaceMenuEntries(counts: SpaceTabCounts, actions: SpaceMenuActio
 
 export interface SpaceMenuDependencies {
   browserState: Pick<
-    BrowserStateApi,
+    SidebarApi,
     'closeSpaceTabs' | 'currentWindowId' | 'reloadSpaceTabs' | 'setSpaceArchived' | 'tabSpaceIds' | 'tabs'
   >;
   /** Copies the space and asks for the copy's name, handing focus back to `returnFocus` after. */

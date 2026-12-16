@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { withNamedAsyncLock } from './async';
 import { deriveSpaces, tabBackingSpaceId, tabBackingToken } from './bookmarks';
 import {

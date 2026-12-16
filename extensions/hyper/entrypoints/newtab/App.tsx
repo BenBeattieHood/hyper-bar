@@ -1,3 +1,4 @@
+import { browser } from '../lib/browser';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CommandBar } from '../sidepanel/components/CommandBar';
 import { reportBuildMismatch } from '../sidepanel/lib/buildMismatch';
@@ -12,6 +13,12 @@ import {
   mediaCommandActions,
   type MediaCommandHandlers,
 } from '../lib/mediaCommands';
+import {
+  settingCommandAction,
+  settingCommandActions,
+  type SettingCommandHandlers,
+} from '../lib/hyperSettings';
+import { helpSearchItemTarget } from '../lib/helpSearch';
 import type { HyperActionKind } from '../lib/modelActions';
 import {
   createHyperModelClient,
@@ -277,6 +284,8 @@ export default function App() {
     destinationSpaceId?: string,
     options: { newTab?: boolean } = {},
   ) => {
+    const help = helpSearchItemTarget(item);
+    if (help) return submitIntentAndClose('openHelp', { ...help, ...(options.newTab ? { newTab: true } : {}) });
     if (options.newTab && item.url) return submitIntentAndClose('navigateTab', { kind: 'url', newTab: true, url: item.url });
     const destination = destinationSpaceId
       ? item.openSpaces?.find((space) => space.id === destinationSpaceId)
@@ -295,31 +304,61 @@ export default function App() {
     'Those tabs could not be closed.',
   ).catch(reportFailure('Those tabs could not be closed.'));
 
+  const runtimeBrowser = browser as unknown as {
+    sidePanel?: { open?: (options: { windowId: number }) => Promise<void> };
+    sidebarAction?: { open?: () => Promise<void> };
+  };
+  const sidebarWindowId = searchOverlaySource?.windowId ?? data.currentTab?.windowId;
+  const canOpenSidebar = Boolean(
+    (runtimeBrowser.sidePanel?.open && sidebarWindowId !== undefined) || runtimeBrowser.sidebarAction?.open,
+  );
+  // Called synchronously from the pick: the browser opens the sidebar only within the user's gesture.
+  const openSidebar = (): Promise<void> => {
+    if (runtimeBrowser.sidePanel?.open && sidebarWindowId !== undefined) {
+      return runtimeBrowser.sidePanel.open({ windowId: sidebarWindowId });
+    }
+    if (runtimeBrowser.sidebarAction?.open) return runtimeBrowser.sidebarAction.open();
+    return Promise.reject(new Error('The sidebar could not be opened.'));
+  };
   const switchSpace = async (spaceId: string) => {
     await submitIntent('selectSpace', { spaceId }).catch(reportFailure('That space could not be opened.'));
   };
   const mediaHandlers: MediaCommandHandlers = {
-    // A new tab page that switches to the music closes, as it does for a tab result.
-    focus: (tabId) => submitIntent('activateTab', { tabId }),
+    // A new tab page that switches to its window's music closes, as it does for
+    // a tab result. One that switches to another window's stays, to be returned to.
+    focus: (target) => target === 'remote'
+      ? submitIntent('controlRemoteNowPlaying', { action: 'focus' })
+      : submitIntent('activateTab', { tabId: target }),
     onError: reportError,
-    setMuted: (tabId, muted) => submitIntentSettled(
-      'setTabMuted',
-      { muted, tabId },
-      `This tab could not be ${muted ? 'muted' : 'unmuted'}.`,
-    ),
-    setPlayback: (tabId, state) =>
-      submitIntentSettled('setTabMediaPlayback', { state, tabId }, 'Playback could not be changed.'),
+    setMuted: (target, muted) => {
+      const failure = `This tab could not be ${muted ? 'muted' : 'unmuted'}.`;
+      return target === 'remote'
+        ? submitIntentSettled('controlRemoteNowPlaying', { action: 'setMuted', muted }, failure)
+        : submitIntentSettled('setTabMuted', { muted, tabId: target }, failure);
+    },
+    setPlayback: (target, state) => target === 'remote'
+      ? submitIntentSettled('controlRemoteNowPlaying', { action: 'setPlayback', state }, 'Playback could not be changed.')
+      : submitIntentSettled('setTabMediaPlayback', { state, tabId: target }, 'Playback could not be changed.'),
+  };
+  const settingHandlers: SettingCommandHandlers = {
+    onDone: reportError,
+    onError: reportError,
+    setPreference: (key, value) =>
+      submitIntentSettled('setPreference', { key, value }, 'That setting could not be changed.'),
+    ...(canOpenSidebar ? {
+      showSetting: async (setting) => {
+        await openSidebar();
+        await submitIntentSettled('showSettings', { setting }, 'Settings could not be opened.');
+        closeSearchOverlay();
+      },
+    } satisfies Pick<SettingCommandHandlers, 'showSetting'> : {}),
   };
   const resolveCommand = (command: SearchCommand): CommandAction | undefined =>
     command.id.startsWith('space:')
       ? { ...command, run: () => switchSpace(command.id.slice('space:'.length)) }
-      : command.id === 'open-hyper'
-        ? { ...command, run: () => submitIntent('openSidebar', {})
-            .then(closeSearchOverlay)
-            .catch(reportFailure('The sidebar could not be opened.')) }
-        : mediaCommandAction(command, mediaHandlers);
+      : mediaCommandAction(command, mediaHandlers) ?? settingCommandAction(command, settingHandlers);
   const commands: CommandAction[] = [
-    ...(!searchOverlaySource && data.commandCapabilities.openSidebar ? [{
+    ...(canOpenSidebar ? [{
       id: 'open-hyper',
       label: 'Open Hyper sidebar',
       detail: 'Hyper',
@@ -328,7 +367,7 @@ export default function App() {
       shortcut: shortcutLabel('openHyper'),
       run: async () => {
         try {
-          await submitIntent('openSidebar', {});
+          await openSidebar();
           closeSearchOverlay();
         } catch (error) {
           reportFailure('The sidebar could not be opened.')(error);
@@ -348,6 +387,7 @@ export default function App() {
       mediaControlAvailable: data.mediaControlAvailable,
       mediaRetainedTabId: data.mediaRetainedTabId,
       mediaTarget: data.mediaTarget,
+      ...(data.remoteNowPlaying ? { remoteNowPlaying: data.remoteNowPlaying } : {}),
       tabs: data.tabs,
       windowId: data.windowId,
     }, mediaHandlers) : []),
@@ -358,6 +398,7 @@ export default function App() {
       submitIntent: submitSettledBrowserCommand,
       tabs: data.tabs,
     }) : []),
+    ...(!searchOverlaySource ? settingCommandActions(data.preferences, settingHandlers) : []),
   ];
 
   return (
@@ -384,7 +425,7 @@ export default function App() {
       }}
     >
       <div className="newtab-command">
-        <div className="newtab-brand" role="img" aria-label="Hyper" />
+        <div className="newtab-brand" role="img" aria-label="Hyper"><span className="hyper-mark-ink" /></div>
         <CommandBar
           activeSpaceId={activeSpaceId}
           commands={commands}

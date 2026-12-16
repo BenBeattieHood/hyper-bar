@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import type { Browser } from 'wxt/browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   autoTabFolderIdentity,
   projectAutoTabFolders,
@@ -17,9 +18,19 @@ const tab = (id: number, url: string): Browser.tabs.Tab => testTab({
 });
 
 describe('autoTabFolderIdentity', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('normalises the common www hostname prefix', () => {
     expect(autoTabFolderIdentity(tab(1, 'https://www.example.com/a')))
       .toEqual({ key: 'host:example.com', title: 'example.com' });
+  });
+
+  it('gathers Hyper\'s own pages under Hyper rather than the extension ID', () => {
+    vi.stubGlobal('browser', { runtime: { getURL: (path: string) => `chrome-extension://hyperid/${path}` } });
+    expect(autoTabFolderIdentity(tab(1, 'chrome-extension://hyperid/help.html#spaces')))
+      .toEqual({ key: 'hyper', title: 'Hyper' });
+    expect(autoTabFolderIdentity(tab(2, 'chrome-extension://otherid/options.html')))
+      .toEqual({ key: 'host:otherid', title: 'otherid' });
   });
 
   it('groups hostless browser URLs by protocol', () => {

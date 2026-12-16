@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import type { BookmarkNode, BrowserTab } from './bookmarks';
 import { ensureSpaceTabsFolder } from './bookmarkStorage';
 import { treeIds } from './bookmarkUndo';

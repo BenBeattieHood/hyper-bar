@@ -1,7 +1,9 @@
+import { browser } from '../../lib/browser';
 import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
+  CircleHelp,
   Copy,
   ExternalLink,
   FolderClosed,
@@ -36,6 +38,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactElement,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import {
@@ -62,6 +66,7 @@ import {
 import type { SearchQueryMessage } from '../../lib/modelProtocol';
 import { itemTooltip } from '../lib/itemTooltip';
 import { listen } from '../lib/listen';
+import { scrollIntoOwnView } from '../lib/sidebarPlacement';
 import {
   contextMenuAnchor,
   isMenuKey,
@@ -71,7 +76,7 @@ import {
   type ContextMenuAnchor,
   type ContextMenuEntry,
 } from './ContextMenu';
-import { accessibleFaviconSource, Favicon } from '@hyper/ui';
+import { accessibleFaviconSource, browserHasFaviconService, Favicon } from '@hyper/ui';
 import './CommandBar.css';
 
 interface CommandBarProps {
@@ -103,6 +108,8 @@ interface CommandBarProps {
   /** Removes a pick from the recent results and from what ranks later searches. */
   onForgetSearchSelection: (resultId: string) => void | Promise<unknown>;
   onRecordSearchSelection: (query: string, resultId: string) => void | Promise<unknown>;
+  /** Puts the results list somewhere other than under the field, such as a layer over the sidebar. */
+  placeResults?: (results: ReactElement) => ReactNode;
   /** Makes a command the background contributed runnable here, if this host can run it. */
   resolveCommand?: (command: SearchCommand) => CommandAction | undefined;
 }
@@ -210,10 +217,10 @@ function HighlightedUrl({ url, query }: { url: string; query: string }) {
 
 function historyIconSources(item: SearchItem): string[] {
   if (!item.url) return [];
-  const extensionRoot = (globalThis as typeof globalThis & {
-    browser?: { runtime?: { getURL?: (path: string) => string } };
-  }).browser?.runtime?.getURL?.('/') ?? `${location.origin}/`;
-  const tabSource = accessibleFaviconSource(item.faviconUrl, extensionRoot);
+  const extensionRoot = browser.runtime?.getURL?.('/') ?? `${location.origin}/`;
+  const faviconService = browserHasFaviconService(extensionRoot);
+  const tabSource = accessibleFaviconSource(item.faviconUrl, extensionRoot, item.url, faviconService);
+  if (!faviconService) return tabSource ? [tabSource] : [];
   const cachedSource = new URL(
     `_favicon/?pageUrl=${encodeURIComponent(item.url)}&size=16`,
     extensionRoot,
@@ -265,6 +272,7 @@ function HistoryResultIcon({ item }: { item: SearchItem }) {
 
 function SearchResultIcon({ item }: { item: SearchItem }) {
   if (item.kind === 'history') return <HistoryResultIcon item={item} />;
+  if (item.kind === 'help') return <CircleHelp size={16} aria-hidden="true" />;
   if (item.url) return <Favicon url={item.url} title={item.title} />;
   if (item.kind === 'folder') return <FolderClosed size={16} aria-hidden="true" />;
   return <Bookmark size={16} aria-hidden="true" />;
@@ -334,6 +342,7 @@ export function CommandBar({
   onNavigate,
   onForgetSearchSelection,
   onRecordSearchSelection,
+  placeResults = (results) => results,
   resolveCommand,
 }: CommandBarProps) {
   const internalInputRef = useRef<HTMLInputElement>(null);
@@ -489,9 +498,8 @@ export function CommandBar({
   useEffect(() => {
     if (!selectedResultDomId) return;
     const frame = requestAnimationFrame(() => {
-      resultsRef.current
-        ?.querySelector<HTMLElement>(`#${CSS.escape(selectedResultDomId)}`)
-        ?.scrollIntoView({ block: 'nearest' });
+      const result = resultsRef.current?.querySelector<HTMLElement>(`#${CSS.escape(selectedResultDomId)}`);
+      if (result) scrollIntoOwnView(result, { block: 'nearest' });
     });
     return () => cancelAnimationFrame(frame);
   }, [selectedResultDomId]);
@@ -523,9 +531,7 @@ export function CommandBar({
   useEffect(() => {
     if (enterPendingFor === undefined || enterWaits) return;
     setEnterPendingFor(undefined);
-    if (enterPendingFor.query === trimmedQuery) {
-      void activate(results[boundedIndex], undefined, enterPendingFor.newTab);
-    }
+    if (enterPendingFor.query === trimmedQuery) void activate(results[boundedIndex], undefined, enterPendingFor.newTab);
   });
 
   const refocusInput = () => requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -572,7 +578,7 @@ export function CommandBar({
   const groupStart = (index: number) => index > 0 && !results[index]?.recent && Boolean(results[index - 1]?.recent);
 
   const resultMenu = (result: ItemResult): ContextMenuEntry[] => menuGroups([
-    result.item.url ? [{
+    result.item.url || result.item.kind === 'help' ? [{
       icon: ExternalLink,
       id: 'open-new-tab',
       label: 'Open in new tab',
@@ -616,6 +622,7 @@ export function CommandBar({
       }}
     >
       <div className={`command-bar-input${underway === undefined ? '' : ' is-underway'}`}>
+        <span className="command-bar-border" aria-hidden="true" />
         {variant !== 'sidebar' && <Search size={18} aria-hidden="true" />}
         {underway !== undefined ? <>
           <div className="command-bar-underway">{underway}</div>
@@ -681,11 +688,9 @@ export function CommandBar({
               forgetRecent(selectedResult);
             } else if (event.key === 'Enter') {
               event.preventDefault();
-              if (enterWaits) {
-                setEnterPendingFor({ query: trimmedQuery, newTab: opensInNewTab(event) });
-              } else {
-                activate(results[boundedIndex], undefined, opensInNewTab(event));
-              }
+              const newTab = opensInNewTab(event);
+              if (enterWaits) setEnterPendingFor({ query: trimmedQuery, newTab });
+              else activate(results[boundedIndex], undefined, newTab);
             } else if (event.key === 'Escape' && onClose) {
               event.preventDefault();
               onClose('dismiss');
@@ -716,7 +721,7 @@ export function CommandBar({
           </button>
         )}
       </div>
-      {resultsVisible && <div
+      {resultsVisible && placeResults(<div
           ref={resultsRef}
           id="command-bar-results"
           className="command-bar-results"
@@ -920,7 +925,7 @@ export function CommandBar({
             {pending || historyLoading ? 'Searching...' : 'No matching commands or pages'}
           </div>
         )}
-        </div>}
+        </div>)}
       {menu}
     </section>
   );

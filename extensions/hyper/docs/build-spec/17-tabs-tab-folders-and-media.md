@@ -17,9 +17,13 @@ Put bookmark-sync controls after space indicators.
 Keep static and update states mutually exclusive.
 
 Marked, user-created tab folders shared across windows are always available.
-The `autofolders` preference stores the Use Autofolders toggle:
+Autofolders are chosen space by space, in Settings' Autofolders menu, which has a checkbox per space and one called "[New space]".
+A space folder's title metadata holds its choice (`spaceBookmarkAutofolders` in `bookmarks.ts`); a space without one follows the `autofolders` preference, which is the "[New space]" choice (`spaceUsesAutofolders`).
+Changing "[New space]" first writes the old choice into every space still following it, so only spaces made afterwards take the new one (`spaceAutofolders.ts`, under the mutation queue).
+A duplicated space keeps its source's choice, as it keeps the rest of its title metadata.
+In a space with autofolders on:
 
-- when on, top-level tabs render inside unsaved domain folders placed where each domain's first top-level tab sits; tabs inside manual folders are untouched;
+- top-level tabs render inside unsaved domain folders placed where each domain's first top-level tab sits; tabs inside manual folders are untouched;
 - a top-level split view folder (§17.1) renders in the autofolder of its first pane, the tab the other was dropped on, whatever the other pane's domain;
 - autofolders are a display projection over the real tab tree, so dragging a tab into a manual folder moves its backing there, and dropping a tab on or into an autofolder moves it back to the top level, where its autofolder renders it.
 
@@ -58,7 +62,7 @@ Report `commandCapabilities.splitViewTabs` as 2 when `createSplit` and `unsplit`
 
 The browser's tab strip shows each space's tabs in the order of its Tabs list: the space's tab tree depth first, gathered into autofolders when they are on.
 The model is the authority, and the strip is rendered from it ([decision 31](../decisions/31-the-tab-strip-follows-the-model.md)).
-Settings > Tabs/Bookmarks > Re-arrange browser tab bar (`syncTabStripOrder`, on by default) turns this off and back on ([decision 55](../decisions/55-tab-strip-sync-can-be-switched-off.md)).
+Settings > Tabs/Bookmarks > Re-arrange browser tab bar (`syncTabStripOrder`, off by default) turns this off and back on ([decision 55](../decisions/55-tab-strip-sync-can-be-switched-off.md)).
 With it off, Hyper neither reorders the strip, including when a space is shown, nor takes strip moves into the tree, and a multi-tab drag in the list moves backed tabs through the tree as a single-tab drag does.
 Turning it back on puts the strip in the list's order.
 
@@ -77,13 +81,18 @@ Turning it back on puts the strip in the list's order.
 
 ## 17.3 Now Playing
 
-Show compact current-window media controls in the footer.
+Show compact media controls in the footer.
+They show the window's own media, or, while the window has none, another normal window's: media still playing before paused media, then the most recently used.
+Another window's media is shown by its title, icon and state only, and its controls act on it there.
 The source button is independently focusable and draggable; play/pause or mute is a separate control and cannot begin drag or focus the source.
 
 Inspect `audio`/`video` in all frames through Hyper's own page script, or, where that script is not running, by scripting the page when Hyper holds the optional `scripting` permission and access to the site.
 Provide Play/Pause for media found either way, and Mute/Unmute through the tab API where neither reaches the page.
 Prefer playing media, otherwise resumable paused media with progress.
 Retain a paused controlled source until navigation, window departure, access loss, or invalid media removes it.
+When the media falls silent without a paused player, as between tracks of a playlist, keep Now Playing for five seconds after the browser reports the tab silent, or ten seconds on a music site, greyed out with its controls disabled and play/pause still shown as it was, and hide it only if nothing has resumed by then.
+While it is kept, the music tab stays out of the recent tiles, so a gap between tracks never puts it there.
+A closed media tab hides it at once.
 
 Chrome does not run Hyper's page script in pages that were already open when Hyper was installed or reloaded, so Now Playing can only mute them.
 While it can only mute the page it shows, offer "Fix play/pause?"
@@ -97,4 +106,7 @@ Search offers the same controls as music commands ([§21](21-search-new-tab-and-
 
 When the media tab is already focused, change the source action to a Back control that returns to the previously visible eligible tab.
 After returning, show the media source again.
+The source button of another window's media brings that window to the front, in the media tab's space, with the media tab active.
+That window's Back then returns to the tab the user switched from, bringing its window to the front, and takes precedence over a Back within the window.
+The return lapses once the media tab leaves the front of its window or either tab closes.
 Transition between media favicon and Back with the established reduced-motion-aware 3D rotation.

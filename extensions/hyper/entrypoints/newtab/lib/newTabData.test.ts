@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it } from 'vitest';
 
 import type { HyperSidebarProjection } from '../../lib/modelPort';
@@ -15,7 +16,6 @@ function projection(
       'mediaControlAvailable' | 'mediaRetainedTabId' | 'mediaTarget'
     >;
     spaces?: Array<{ id: string; title: string }>;
-    tabOwnerships?: Record<number, { spaceId: string }>;
     tabs?: Browser.tabs.Tab[];
   } = {},
 ): HyperSidebarProjection {
@@ -34,8 +34,6 @@ function projection(
       incognito: false,
       mediaControlAvailable: false,
       tabDispositions: {},
-      tabOwnerships: overrides.tabOwnerships ?? {},
-      tabs: overrides.tabs ?? [],
       windowId: 7,
       ...overrides.media,
     },

@@ -2,6 +2,7 @@ import { Check, Copy, Undo2, X, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion, type MotionProps } from 'motion/react';
 import { useState, type CSSProperties } from 'react';
 import type { TimedMessage, TimedMessageKind } from '../../lib/timedMessages';
+import { preventMiddleClickAutoscroll } from '../lib/itemGesture';
 
 /** Each kind of message has one button, and its icon says what pressing it does (build spec §27). */
 const buttons: Record<TimedMessageKind, { icon: LucideIcon; label: string }> = {
@@ -48,10 +49,7 @@ export function TimedMessageNotice({ message, ...actions }: NoticeActions & { me
           className={`countdown-notice is-${message.tone}`}
           data-kind={message.kind}
           {...noticeMotion(reduceMotion)}
-          onMouseDown={(event) => {
-            // Keeps the browser's middle-click autoscroll from starting.
-            if (event.button === 1) event.preventDefault();
-          }}
+          onMouseDown={preventMiddleClickAutoscroll}
           onAuxClick={(event) => {
             if (event.button !== 1) return;
             event.preventDefault();

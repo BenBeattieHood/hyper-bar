@@ -1,5 +1,8 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { showPageSearchOverlayMessageType } from './pageShortcut';
 import { showSidebarDestination } from './sidebarDestination';
+import type { TabFrameTokens } from './tabFrameTokens';
 
 type SidebarDestination = 'tabs' | 'search';
 
@@ -99,14 +102,20 @@ export function createSidebarOpener() {
     return resolveFocusedNormalWindow().then((windowId) =>
       openHyperInWindow(windowId, destination));
   };
-  const openPageSearchOverlay = async (sourceTab: Browser.tabs.Tab): Promise<void> => {
+  /** Asks the content script of `sourceTab` to show page Search, issuing the token its frame must carry. */
+  const openPageSearchOverlay = async (
+    sourceTab: Browser.tabs.Tab,
+    tokens: Pick<TabFrameTokens, 'issue'>,
+  ): Promise<void> => {
     if (sourceTab.id === undefined || sourceTab.windowId === undefined) {
       throw new Error('The page requesting Search could not be identified.');
     }
+    const token = await tokens.issue(sourceTab.id);
     await browser.tabs.sendMessage(sourceTab.id, {
       type: showPageSearchOverlayMessageType,
       sourceTabId: sourceTab.id,
       sourceWindowId: sourceTab.windowId,
+      token,
     }, {
       frameId: 0,
     });
@@ -136,7 +145,6 @@ export function createSidebarOpener() {
     },
     lastFocusedNormalWindowId: () => lastFocusedNormalWindowId,
     openHyper,
-    openHyperInWindow,
     openPageSearchOverlay,
     registerActionClick,
   };

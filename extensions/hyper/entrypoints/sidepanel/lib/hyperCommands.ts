@@ -1,17 +1,22 @@
 import type { BrowserTab, Space } from '../../lib/bookmarks';
 import type { CommandAction, CommandIcon } from '../../lib/commandBar';
+import { settingCommandActions } from '../../lib/hyperSettings';
 import { mediaCommandActions } from '../../lib/mediaCommands';
 import { shortcutLabel, spaceShortcutId, SHORTCUTS, type ShortcutId } from '../../lib/shortcuts';
-import type { useBrowserState } from '../hooks/useBrowserState';
-import type { SidebarShortcutActions } from '../hooks/useSidebarShortcuts';
+import type { SidebarApi } from './sidebarView';
+import type { SidebarCommandActions, SidebarShortcutActions } from '../hooks/useSidebarShortcuts';
 
 type CommandBrowserState = Pick<
-  ReturnType<typeof useBrowserState>,
+  SidebarApi,
+  | 'controlRemoteNowPlaying'
   | 'currentWindowId'
   | 'favouritesFolderId'
   | 'mediaControlAvailable'
   | 'mediaRetainedTabId'
   | 'mediaTarget'
+  | 'preferences'
+  | 'remoteNowPlaying'
+  | 'setPreference'
   | 'setTabMediaPlayback'
   | 'setTabMuted'
   | 'tabs'
@@ -43,13 +48,13 @@ export function hyperCommandActions({
   spaces,
 }: {
   /** The sidebar shortcuts, so a Search row and its key run the same thing. */
-  actions: SidebarShortcutActions;
+  actions: SidebarCommandActions;
   activeSpace: Space;
   activeWindowTab: BrowserTab | undefined;
   browserState: CommandBrowserState;
   focusAudibleTab(tab: BrowserTab): Promise<void>;
   selectSpace(spaceId: string): Promise<boolean>;
-  showNotice(message: string): void;
+  showNotice(message: string, tone?: 'error' | 'info'): void;
   spaces: Space[];
 }): CommandAction[] {
   const { favouritesFolderId } = browserState;
@@ -90,17 +95,32 @@ export function hyperCommandActions({
       mediaControlAvailable: browserState.mediaControlAvailable,
       mediaRetainedTabId: browserState.mediaRetainedTabId,
       mediaTarget: browserState.mediaTarget,
+      ...(browserState.remoteNowPlaying ? { remoteNowPlaying: browserState.remoteNowPlaying } : {}),
       tabs: browserState.tabs,
       windowId: browserState.currentWindowId,
     }, {
-      focus: async (tabId) => {
-        const tab = browserState.tabs.find((candidate) => candidate.id === tabId);
+      focus: async (target) => {
+        if (target === 'remote') {
+          await browserState.controlRemoteNowPlaying({ action: 'focus' });
+          return;
+        }
+        const tab = browserState.tabs.find((candidate) => candidate.id === target);
         if (!tab) throw new Error('The audio tab has closed.');
         await focusAudibleTab(tab);
       },
       onError: showNotice,
-      setMuted: browserState.setTabMuted,
-      setPlayback: browserState.setTabMediaPlayback,
+      setMuted: (target, muted) => target === 'remote'
+        ? browserState.controlRemoteNowPlaying({ action: 'setMuted', muted })
+        : browserState.setTabMuted(target, muted),
+      setPlayback: (target, state) => target === 'remote'
+        ? browserState.controlRemoteNowPlaying({ action: 'setPlayback', state })
+        : browserState.setTabMediaPlayback(target, state),
+    }),
+    ...settingCommandActions(browserState.preferences, {
+      onDone: (message) => showNotice(message, 'info'),
+      onError: showNotice,
+      setPreference: browserState.setPreference,
+      showSetting: actions.showSetting,
     }),
   ];
 }

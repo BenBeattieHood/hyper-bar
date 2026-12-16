@@ -10,7 +10,7 @@ Sidebar, Search and shared browser command actions send typed intents, whose kin
 Every kind needs both a handler and a view caller: a handler without a caller is parallel authority waiting to rot, and a caller without a handler is a dead path.
 `tests/architecture.test.ts` (`intent inventory`) enforces both and counts kinds, handlers and callers, so this document keeps no count.
 
-Handler files: `BK` `bookmarkIntentHandlers.ts`, `C` `browserCommandIntentHandlers.ts`, `M` `mediaController.ts`, `SD` `sharedDrag.ts`, `SP` `spaceIntentHandlers.ts`, `SV` `splitViewController.ts`, `T` `tabIntentHandlers.ts`, `TM` `timedMessages.ts`, `W` `workspaceIntentHandlers.ts`, all in `entrypoints/lib/`.
+Handler files: `BK` `bookmarkIntentHandlers.ts`, `C` `browserCommandIntentHandlers.ts`, `M` `mediaController.ts`, `RN` `remoteNowPlaying.ts`, `SD` `sharedDrag.ts`, `SP` `spaceIntentHandlers.ts`, `SV` `splitViewController.ts`, `T` `tabIntentHandlers.ts`, `TM` `timedMessages.ts`, `W` `workspaceIntentHandlers.ts`, all in `entrypoints/lib/`.
 Callers: `S` sidebar, `N` normal newtab, `PS` page-search newtab, `SC` shared `browserCommandActions` in S and N.
 Targets: `b` bookmark, `s` space, `t` tab, `w` client/destination window, `-` none; parenthesized targets are conditional.
 Targets feed the ledger; they do not mean all browser calls are individually fenced ([§6](06-serialization-causation-and-failures.md)).
@@ -21,6 +21,7 @@ Targets feed the ledger; they do not mean all browser calls are individually fen
 | `activateTab` | `{tabId}` focuses local tab, switches space, and N closes handed-off newtab; `{operation:'remote',source:{kind:'tab',tabId} or {kind:'bookmark',bookmarkId},spaceId}` resolves remote focus. | local t,w,(replaced t); remote source b/t,s,w | T | S,N,PS,SC |
 | `closeSpaceTabs` | `{spaceId}` closes the space's unpinned tabs in the client's window, undoably ([build-spec §12.5](../build-spec/12-spaces-windows-and-activation.md)). | s,w | SP | S |
 | `closeTabs` | `{tabIds:number[],folderTitle?,condition?:'other-unpinned',keepTabId?,windowId?}` closes named tabs, undoably, naming the folder when `folderTitle` says the user closed one ([build-spec §27](../build-spec/27-timed-messages.md)); conditional form rechecks safe others; sidebar-only `{condition:'page-in-space',source,spaceId}` closes the source's page wherever that space has it open. | all t,(keep t,w); in-space source b/t,s,w, extended by the closed t | T | S,SC |
+| `controlRemoteNowPlaying` | `{action:'focus'}`, `{action:'return'}`, `{action:'setMuted',muted}` or `{action:'setPlayback',state}` acts on another window's Now Playing, which the worker resolves at admission; `focus` brings its window forward in the media tab's space and remembers the client's active tab, and `return` goes back to that tab from the media's window ([decision 64](../decisions/64-another-windows-now-playing-is-named-by-role.md)). PS may not `return`. | w, extended by the resolved t,w | RN | S,N,PS |
 | `copyBookmark` | `{bookmarkId,parentId,index?,skipExisting?,favouriteSlot?}` copies and optionally slots or rolls copy back. | b source,parent | BK | S |
 | `createBookmark` | `{parentId,tabId?,index?,favouriteSlot?}` bookmarks tab/current page and optionally slots. | b parent,t or w | BK | S |
 | `createBookmarkFolder` | `{parentId}` creates visible folder. | b parent | BK | S |
@@ -42,7 +43,6 @@ Targets feed the ledger; they do not mean all browser calls are individually fen
 | `navigateTab` | `{kind:'search',query,tabId?,newTab?}` uses default engine, settling `unsupported` when the browser has none; `{kind:'url',url,tabId?,newTab?}` navigates/opens. In place it runs at once, not behind the mutation queue. | new w; existing t,w | T | S,N,PS |
 | `navigateTabHistory` | `{direction:'back' or 'forward',tabId}` calls native history navigation. | t | C | SC |
 | `openBookmark` | `{url,active?,destinationSpaceId?,forceNew?,reuse?:'browser' or 'window'}` reuses or routes; defaults active true, forceNew false, reuse window. | (s),w | W | S |
-| `openSidebar` | `{}` opens the native Hyper sidebar in the client window, preserving the initiating user gesture. | w | C | N,PS |
 | `openFavourite` | `{url,activeSpaceId?,forceNew?}` finds/reuses or opens favourite. | (s),w | BK | S |
 | `forgetSearchSelection` | `{resultId}` drops a pick from recents and ranking. | - | T | S,N,PS |
 | `recordSearchSelection` | `{query,resultId}` persists bounded ranking choice. | - | T | S,N,PS |

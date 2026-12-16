@@ -1,14 +1,16 @@
 import { Search, Settings, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { useState, type Dispatch, type ReactElement, type RefObject, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
 import {
   type BookmarkNode,
   type Space,
 } from '../../lib/bookmarks';
 import type { CommandAction } from '../../lib/commandBar';
+import { helpSearchItemTarget } from '../../lib/helpSearch';
 import type { SearchItem } from '../../lib/search';
 import { shortcutButtonProps } from '../../lib/shortcuts';
-import type { useBrowserState } from '../hooks/useBrowserState';
+import { useSidebarActions, useSidebarState } from '../hooks/useSidebarView';
 import type { ItemActions } from '../lib/itemActions';
 import { CommandBar } from './CommandBar';
 import { InlineSpaceTitle } from './InlineSpaceTitle';
@@ -17,11 +19,8 @@ import { fadeMotion } from './WorkspaceMotion';
 import { errorMessage, type Notify } from '../lib/notify';
 import { expandFolders } from '../lib/folderReveal';
 
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
-
 export function SidebarTopbar({
   activeSpace,
-  browserState,
   clearSelectedTabsAfter,
   commandActions,
   itemMenu,
@@ -40,7 +39,6 @@ export function SidebarTopbar({
   spaceColours,
 }: {
   activeSpace: Space;
-  browserState: BrowserStateApi;
   clearSelectedTabsAfter<Result>(operation: Promise<Result>): Promise<Result>;
   commandActions: CommandAction[];
   itemMenu: ItemActions['searchMenu'];
@@ -59,14 +57,31 @@ export function SidebarTopbar({
   showNotice: Notify;
   spaceColours: Record<string, string>;
 }) {
+  const { actOnTimedMessage, closeTabsInSpace, deleteHistory, dismissTimedMessage, focusTab, forgetSearchSelection, openBookmark, openHelp, recordSearchSelection, search, searchInNewTab, updateBookmark } = useSidebarActions();
+  const modelRevision = useSidebarState('modelRevision');
+  const tabs = useSidebarState('tabs');
+  const timedMessage = useSidebarState('timedMessage');
+  const [resultsLayer, setResultsLayer] = useState<HTMLDivElement | null>(null);
+  // The results cover the sidebar's body edge to edge, rather than hanging from the field.
+  const placeResults = (results: ReactElement) => resultsLayer && createPortal(
+    <motion.div className="search-results-content" {...fadeMotion(reduceMotion, { duration: 0.14 })}>
+      {results}
+    </motion.div>,
+    resultsLayer,
+  );
   const activateSearchItem = async (
     item: SearchItem,
     destinationSpaceId?: string,
     options: { newTab?: boolean } = {},
   ) => {
     if (!activeSpace) return;
+    const help = helpSearchItemTarget(item);
+    if (help) {
+      await clearSelectedTabsAfter(openHelp(help, options.newTab));
+      return;
+    }
     if (options.newTab && item.url) {
-      await clearSelectedTabsAfter(browserState.openBookmark(item.url, {
+      await clearSelectedTabsAfter(openBookmark(item.url, {
         destinationSpaceId: destinationSpaceId ?? activeSpace.id,
         forceNew: true,
       }));
@@ -76,13 +91,13 @@ export function SidebarTopbar({
     const tabId = item.kind !== 'tab' ? undefined : destinationSpaceId
       ? item.openSpaces?.find((space) => space.id === destinationSpaceId)?.tabId ?? item.tabId
       : item.tabId;
-    const tab = browserState.tabs.find((candidate) => candidate.id !== undefined && candidate.id === tabId);
+    const tab = tabs.find((candidate) => candidate.id !== undefined && candidate.id === tabId);
     if (tab) {
-      await clearSelectedTabsAfter(browserState.focusTab(tab));
+      await clearSelectedTabsAfter(focusTab(tab));
       return;
     }
     if (item.url && (destinationSpaceId || item.kind === 'tab')) {
-      await clearSelectedTabsAfter(browserState.openBookmark(item.url, {
+      await clearSelectedTabsAfter(openBookmark(item.url, {
         destinationSpaceId: destinationSpaceId ?? activeSpace.id,
       }));
       return;
@@ -113,135 +128,140 @@ export function SidebarTopbar({
       return;
     }
     if (item.url) {
-      await clearSelectedTabsAfter(browserState.openBookmark(item.url, {
+      await clearSelectedTabsAfter(openBookmark(item.url, {
         destinationSpaceId: item.spaceId ?? activeSpace.id,
       }));
     }
   };
 
   return (
-    <header
-      className={`topbar${searchOpen ? ' has-search' : ''}`}
-      aria-hidden={settingsOpen || undefined}
-      inert={settingsOpen || undefined}
-    >
-      {!searchOpen && (
-        <div className="topbar-space-title">
-          <InlineSpaceTitle
-            key={activeSpace.id}
-            title={activeSpace.title}
-            onSave={(title) => browserState.updateBookmark(activeSpace.id, title)}
-            onError={showNotice}
+    <>
+      <header
+        className={`topbar${searchOpen ? ' has-search' : ''}`}
+        aria-hidden={settingsOpen || undefined}
+        inert={settingsOpen || undefined}
+      >
+        {!searchOpen && (
+          <div className="topbar-space-title">
+            <InlineSpaceTitle
+              key={activeSpace.id}
+              title={activeSpace.title}
+              onSave={(title) => updateBookmark(activeSpace.id, title)}
+              onError={showNotice}
+            />
+          </div>
+        )}
+        <div className={`topbar-actions${searchOpen ? ' is-search-open' : ''}`}>
+          <TimedMessageNotice
+            message={timedMessage}
+            onAct={(messageId) => void actOnTimedMessage(messageId)}
+            onDismiss={(messageId) => void dismissTimedMessage(messageId)}
           />
-        </div>
-      )}
-      <div className={`topbar-actions${searchOpen ? ' is-search-open' : ''}`}>
-        <TimedMessageNotice
-          message={browserState.timedMessage}
-          onAct={(messageId) => void browserState.actOnTimedMessage(messageId)}
-          onDismiss={(messageId) => void browserState.dismissTimedMessage(messageId)}
-        />
-        <button
-          type="button"
-          className="icon-button settings-button"
-          onClick={() => {
-            setSearchOpen(false);
-            setSettingsOpen((open) => !open);
-          }}
-          aria-label={settingsOpen ? 'Close settings' : 'Open settings'}
-          aria-pressed={settingsOpen}
-          {...shortcutButtonProps('settings')}
-        >
-          <Settings size={18} aria-hidden="true" />
-        </button>
-        <div className={`search-command-shell${searchOpen ? ' is-open' : ''}`}>
-          <AnimatePresence initial={false}>
-            {searchOpen && (
-              <motion.div
-                key="search-command-content"
-                className="search-command-content"
-                {...fadeMotion(reduceMotion, { duration: 0.14 })}
-              >
-                <CommandBar
-                  activeSpaceId={activeSpace.id}
-                  commands={commandActions}
-                  inputRef={searchRef}
-                  spaceColours={spaceColours}
-                  modelRevision={browserState.modelRevision}
-                  search={browserState.search}
-                  onClose={(reason) => {
-                    setSearchOpen(false);
-                    if (reason === 'dismiss') requestAnimationFrame(() => searchTriggerRef.current?.focus());
-                  }}
-                  onActivateItem={(item, destinationSpaceId, options) =>
-                    activateSearchItem(item, destinationSpaceId, options).catch((error: unknown) => {
-                      showNotice(errorMessage(error, 'That result could not be opened'));
-                    })}
-                  onCloseInSpace={(tabId, spaceId) =>
-                    void browserState.closeTabsInSpace({ kind: 'tab', tabId }, spaceId).catch((error: unknown) => {
-                      showNotice(errorMessage(error, 'The tabs could not be closed'));
-                    })}
-                  itemMenu={itemMenu}
-                  onDeleteHistory={async (url) => {
-                    try {
-                      await browserState.deleteHistory(url);
-                    } catch (error) {
-                      showNotice(errorMessage(error, 'That history entry could not be deleted'));
-                      throw error;
-                    }
-                  }}
-                  onForgetSearchSelection={(resultId) =>
-                    browserState.forgetSearchSelection(resultId)}
-                  onRecordSearchSelection={(query, resultId) =>
-                    browserState.recordSearchSelection(query, resultId)}
-                  onNavigate={async (target, options) => {
-                    try {
-                      if (target.kind === 'url') {
-                        await clearSelectedTabsAfter(browserState.openBookmark(target.url, {
-                          destinationSpaceId: activeSpace.id,
-                          forceNew: options?.newTab,
-                        }));
-                        return;
-                      }
-                      await clearSelectedTabsAfter(browserState.searchInNewTab(target.query));
-                    } catch (error) {
-                      showNotice(errorMessage(error, 'That search could not be opened'));
-                    }
-                  }}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
           <button
-            ref={searchTriggerRef}
             type="button"
-            className="search-command-action"
+            className="icon-button settings-button"
             onClick={() => {
-              setSettingsOpen(false);
-              if (searchOpen) {
-                setSearchOpen(false);
-                requestAnimationFrame(() => searchTriggerRef.current?.focus());
-              } else {
-                setSearchOpen(true);
-              }
+              setSearchOpen(false);
+              setSettingsOpen((open) => !open);
             }}
-            aria-label={searchOpen ? 'Close command bar' : 'Search tabs and history'}
-            aria-expanded={searchOpen}
-            {...(searchOpen ? { title: 'Close' } : shortcutButtonProps('search'))}
+            aria-label={settingsOpen ? 'Close settings' : 'Open settings'}
+            aria-pressed={settingsOpen}
+            {...shortcutButtonProps('settings')}
           >
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={searchOpen ? 'close' : 'search'}
-                {...fadeMotion(reduceMotion, { duration: 0.14 })}
-              >
-                {searchOpen
-                  ? <X size={15} aria-hidden="true" />
-                  : <Search size={18} aria-hidden="true" />}
-              </motion.span>
-            </AnimatePresence>
+            <Settings size={18} aria-hidden="true" />
           </button>
+          <div className={`search-command-shell${searchOpen ? ' is-open' : ''}`}>
+            <span className="command-bar-border" aria-hidden="true" />
+            <AnimatePresence initial={false}>
+              {searchOpen && (
+                <motion.div
+                  key="search-command-content"
+                  className="search-command-content"
+                  {...fadeMotion(reduceMotion, { duration: 0.14 })}
+                >
+                  <CommandBar
+                    activeSpaceId={activeSpace.id}
+                    commands={commandActions}
+                    inputRef={searchRef}
+                    spaceColours={spaceColours}
+                    modelRevision={modelRevision}
+                    search={search}
+                    onClose={(reason) => {
+                      setSearchOpen(false);
+                      if (reason === 'dismiss') requestAnimationFrame(() => searchTriggerRef.current?.focus());
+                    }}
+                    onActivateItem={(item, destinationSpaceId, options) =>
+                      activateSearchItem(item, destinationSpaceId, options).catch((error: unknown) => {
+                        showNotice(errorMessage(error, 'That result could not be opened'));
+                      })}
+                    onCloseInSpace={(tabId, spaceId) =>
+                      void closeTabsInSpace({ kind: 'tab', tabId }, spaceId).catch((error: unknown) => {
+                        showNotice(errorMessage(error, 'The tabs could not be closed'));
+                      })}
+                    itemMenu={itemMenu}
+                    onDeleteHistory={async (url) => {
+                      try {
+                        await deleteHistory(url);
+                      } catch (error) {
+                        showNotice(errorMessage(error, 'That history entry could not be deleted'));
+                        throw error;
+                      }
+                    }}
+                    onForgetSearchSelection={(resultId) =>
+                      forgetSearchSelection(resultId)}
+                    onRecordSearchSelection={(query, resultId) =>
+                      recordSearchSelection(query, resultId)}
+                    placeResults={placeResults}
+                    onNavigate={async (target, options) => {
+                      try {
+                        if (target.kind === 'url') {
+                          await clearSelectedTabsAfter(openBookmark(target.url, {
+                            destinationSpaceId: activeSpace.id,
+                            forceNew: options?.newTab,
+                          }));
+                          return;
+                        }
+                        await clearSelectedTabsAfter(searchInNewTab(target.query));
+                      } catch (error) {
+                        showNotice(errorMessage(error, 'That search could not be opened'));
+                      }
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <button
+              ref={searchTriggerRef}
+              type="button"
+              className="search-command-action"
+              onClick={() => {
+                setSettingsOpen(false);
+                if (searchOpen) {
+                  setSearchOpen(false);
+                  requestAnimationFrame(() => searchTriggerRef.current?.focus());
+                } else {
+                  setSearchOpen(true);
+                }
+              }}
+              aria-label={searchOpen ? 'Close command bar' : 'Search tabs and history'}
+              aria-expanded={searchOpen}
+              {...(searchOpen ? { title: 'Close' } : shortcutButtonProps('search'))}
+            >
+              <AnimatePresence initial={false} mode="popLayout">
+                <motion.span
+                  key={searchOpen ? 'close' : 'search'}
+                  {...fadeMotion(reduceMotion, { duration: 0.14 })}
+                >
+                  {searchOpen
+                    ? <X size={15} aria-hidden="true" />
+                    : <Search size={18} aria-hidden="true" />}
+                </motion.span>
+              </AnimatePresence>
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <div ref={setResultsLayer} className="search-results-layer" />
+    </>
   );
 }

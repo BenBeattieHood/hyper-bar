@@ -1,3 +1,4 @@
+import { browser } from '../lib/browser';
 import {
   clampInPageSidebarWidth,
   IN_PAGE_SIDEBAR_DEFAULT_WIDTH,
@@ -19,7 +20,11 @@ const PAGE_MARGIN = 48;
 const KEY_STEP = 16;
 const resizeKeys = new Set(['ArrowLeft', 'ArrowRight', 'End', 'Home']);
 
-/** Pins a shadow host over the whole page; page rules outrank :host unless important. */
+/**
+ * Pins a shadow host over the whole page; page rules outrank :host unless important.
+ * The page cannot fade, filter, clip or move what is pinned here, though it can still
+ * cover the host or style its ancestors, which visibleInputGate.ts answers.
+ */
 export const pinnedHostCss = (zIndex: number) => `
     all: initial;
     position: fixed !important;
@@ -27,7 +32,18 @@ export const pinnedHostCss = (zIndex: number) => `
     z-index: ${zIndex} !important;
     display: block !important;
     margin: 0 !important;
-    padding: 0 !important;`;
+    padding: 0 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    filter: none !important;
+    clip-path: none !important;
+    mask: none !important;
+    mix-blend-mode: normal !important;
+    zoom: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    rotate: none !important;
+    scale: none !important;`;
 
 /** A page element whose closed shadow root holds Hyper's own styled UI. */
 export function createShadowHost(id: string, css: string) {
@@ -140,9 +156,10 @@ const styles = `
   /* The frame would otherwise swallow the pointer whenever a drag crosses it. */
   :host([data-resizing='true']) .panel iframe { pointer-events: none; }
   .edge {
+    /* Beside the frame, not over it, or the frame would count as covered; see visibleInputGate.ts. */
     position: absolute;
     top: 0;
-    right: -4px;
+    right: -8px;
     bottom: 0;
     z-index: 1;
     width: 8px;
@@ -152,7 +169,7 @@ const styles = `
   .edge::after {
     content: '';
     position: absolute;
-    inset: 0 3px;
+    inset: 0 6px 0 0;
     background: transparent;
     transition: background 120ms ease;
   }

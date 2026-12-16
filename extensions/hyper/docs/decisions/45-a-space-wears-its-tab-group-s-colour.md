@@ -22,5 +22,5 @@ Earlier versions' `hyper.colour` is removed from space folder titles by the colo
 Edge's palette is what Hyper matches; it differs from Chromium's, so the colour names in the API do not always match the hues they suggest.
 The dark palette follows the colour scheme, not the browser's own theme, so a light browser theme on a dark system shows the dark tones.
 When the user recolours a space's groups differently in two windows between passes, the first window's choice wins.
-A recolour the browser refuses, as it does during a tab drag, is retried on the next model change.
+A recolour the browser refuses, as it does during a tab drag, is retried shortly, as nothing the pass reads may change ([decision 60](60-the-model-is-a-graph-of-atoms.md)).
 Yellow and orange are light enough that the active space's label, which is drawn in its colour, has low contrast on the light theme, as the group title does in the tab strip.

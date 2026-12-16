@@ -1,22 +1,37 @@
 import { createCoalescedAsyncRunner } from './async';
-import { hyperModelAtom, tabContentInputAtom, type HyperModelStore } from './model';
-import { contentSnapshotsAtom, contentVersionsAtom } from './modelRuntimeInputs';
+import { browserTabsAtom, runtimeMetadataAtom, type BrowserObservation, type RuntimeMetadata } from './model';
+import type { TabContentSignals } from './modelSignals';
+import { identityModelAtom, type ModelReader, type ModelWriter } from './modelStore';
 import { tabContentRefreshIds, type TabContentSnapshots } from './tabContent';
 import { captureTabContents } from './tabContentCapture';
 
+interface CaptureInputs {
+  pageTextSearch: boolean;
+  tabContentVersions: RuntimeMetadata['tabContentVersions'];
+  tabs: BrowserObservation['tabs'];
+}
+
+/** What capturing page text reads from the model, and so what it runs on. */
+const captureInputsAtom = identityModelAtom((get): CaptureInputs => {
+  const { preferences, tabContentVersions } = get(runtimeMetadataAtom);
+  return {
+    pageTextSearch: preferences.pageTextSearch,
+    tabContentVersions,
+    tabs: get(browserTabsAtom),
+  };
+});
+
 export interface TabContentControllerDependencies {
+  /** The page-text signal this controller alone writes. */
+  content: ModelWriter<TabContentSignals>;
+  model: ModelReader;
   reconcile(): Promise<unknown>;
-  store: HyperModelStore;
 }
 
 export interface TabContentController {
   markNavigation(tabId: number): void;
   removeTab(tabId: number): void;
   refresh(): Promise<void>;
-  runtimeSignals(): {
-    contentSnapshots: TabContentSnapshots;
-    contentVersions: Readonly<Record<number, number>>;
-  };
 }
 
 /**
@@ -27,83 +42,80 @@ export interface TabContentController {
 export function createTabContentController(
   dependencies: TabContentControllerDependencies,
 ): TabContentController {
-  let capturedSnapshots: TabContentSnapshots = {};
-  const contentVersions = new Map<number, number>();
+  const { content, model } = dependencies;
+  const signals = () => content.get();
+  const setSnapshots = (contentSnapshots: TabContentSnapshots) =>
+    content.set({ ...signals(), contentSnapshots });
   // A tab is asked once per navigation version and load status, so a capture sent
   // before the new page's script was listening is retried once the page loads.
   const attemptedCaptures = new Map<number, string>();
 
   const clearSnapshots = () => {
-    capturedSnapshots = {};
+    setSnapshots({});
     attemptedCaptures.clear();
   };
 
-  const publishSignals = () => {
-    dependencies.store.set(contentSnapshotsAtom, capturedSnapshots);
-    dependencies.store.set(contentVersionsAtom, Object.fromEntries(contentVersions));
-  };
-
   const refresh = createCoalescedAsyncRunner(async () => {
-    const snapshot = dependencies.store.get(hyperModelAtom);
-    if (!snapshot.runtime.preferences.pageTextSearch) {
-      if (Object.keys(capturedSnapshots).length > 0 || attemptedCaptures.size > 0) {
+    const { pageTextSearch, tabContentVersions, tabs } = model.read(captureInputsAtom);
+    if (!pageTextSearch) {
+      if (Object.keys(signals().contentSnapshots).length > 0 || attemptedCaptures.size > 0) {
         clearSnapshots();
-        publishSignals();
         await dependencies.reconcile();
       }
       return;
     }
-    const { tabContentVersions } = snapshot.runtime;
-    const attemptKeys = new Map(snapshot.browser.tabs.flatMap((tab) => tab.id === undefined
+    const attemptKeys = new Map(tabs.flatMap((tab) => tab.id === undefined
       ? []
       : [[tab.id, `${tabContentVersions[tab.id] ?? 0}:${tab.status ?? ''}`] as const]));
     const refreshIds = tabContentRefreshIds(
-      snapshot.browser.tabs,
+      tabs,
       tabContentVersions,
-      capturedSnapshots,
+      signals().contentSnapshots,
     ).filter((tabId) => attemptedCaptures.get(tabId) !== attemptKeys.get(tabId));
     if (refreshIds.length === 0) return;
 
     for (const tabId of refreshIds) attemptedCaptures.set(tabId, attemptKeys.get(tabId) ?? '');
     const nextSnapshots = await captureTabContents(
-      snapshot.browser.tabs,
+      tabs,
       tabContentVersions,
       new Set(refreshIds),
     );
     if (Object.keys(nextSnapshots).length === 0) return;
-    capturedSnapshots = { ...capturedSnapshots, ...nextSnapshots };
-    publishSignals();
+    setSnapshots({ ...signals().contentSnapshots, ...nextSnapshots });
     await dependencies.reconcile();
   });
 
-  dependencies.store.sub(tabContentInputAtom, () => {
+  model.react(captureInputsAtom, () => {
     void refresh().catch((error) => {
       console.error('Unable to refresh page-content search.', error);
     });
   });
 
   const forgetTab = (tabId: number) => {
-    const nextSnapshots = { ...capturedSnapshots };
-    delete nextSnapshots[tabId];
-    capturedSnapshots = nextSnapshots;
+    if (tabId in signals().contentSnapshots) {
+      const nextSnapshots = { ...signals().contentSnapshots };
+      delete nextSnapshots[tabId];
+      setSnapshots(nextSnapshots);
+    }
     attemptedCaptures.delete(tabId);
   };
 
   return {
     markNavigation(tabId) {
-      contentVersions.set(tabId, (contentVersions.get(tabId) ?? 0) + 1);
+      const { contentVersions } = signals();
+      content.set({
+        ...signals(),
+        contentVersions: { ...contentVersions, [tabId]: (contentVersions[tabId] ?? 0) + 1 },
+      });
       forgetTab(tabId);
-      publishSignals();
     },
     removeTab(tabId) {
       forgetTab(tabId);
-      contentVersions.delete(tabId);
-      publishSignals();
+      if (!(tabId in signals().contentVersions)) return;
+      const contentVersions = { ...signals().contentVersions };
+      delete contentVersions[tabId];
+      content.set({ ...signals(), contentVersions });
     },
     refresh,
-    runtimeSignals: () => ({
-      contentSnapshots: dependencies.store.get(contentSnapshotsAtom),
-      contentVersions: dependencies.store.get(contentVersionsAtom),
-    }),
   };
 }

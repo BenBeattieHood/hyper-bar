@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { serializeBookmarkTitle, type BookmarkNode } from './bookmarks';
 import {
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
-  createHyperModelStore,
-  type HyperModelSnapshot,
 } from './model';
+import { sharedDragSource } from './modelSignals';
 import type { HyperModelPortClient } from './modelPort';
 import { parseMoveTabsPayload, parseShareDragPayload } from './modelIntentPayloads';
 import { createSharedDragController, projectSharedDrag } from './sharedDrag';
@@ -14,7 +14,7 @@ import { testTab } from './testFixtures';
 const sidebar = (windowId: number, clientId = `sidebar-${windowId}`): HyperModelPortClient =>
   ({ clientId, role: 'sidebar', windowId });
 
-const snapshot = {
+const sources = {
   browser: {
     ...emptyBrowserObservation,
     bookmarkTree: [{
@@ -30,22 +30,21 @@ const snapshot = {
     ],
   },
   runtime: emptyRuntimeMetadata,
-} as unknown as HyperModelSnapshot;
+};
 
 const controller = () => {
-  const reconcile = vi.fn(async () => undefined);
-  const store = createHyperModelStore();
-  return { reconcile, shared: createSharedDragController({ readSnapshot: () => snapshot, reconcile, store }), store };
+  const store = createHyperModel(sources);
+  return { shared: createSharedDragController({ model: store, offered: store.writer(sharedDragSource) }), signal: () => store.read(sharedDragSource) };
 };
 
 describe('shared drags', () => {
   it('keeps a drag a sidebar offers, showing other windows only what they already have', async () => {
-    const { shared } = controller();
+    const { shared, signal } = controller();
     const offer = { items: [{ kind: 'tab', tabId: 7 }, { kind: 'tree', nodeId: 'docs' }], operation: 'offer', token: 't1' };
 
     await shared.handlers.shareDrag!.run(offer, sidebar(1));
 
-    const { sharedDrag } = shared.runtimeSignals();
+    const sharedDrag = signal();
     expect(sharedDrag).toEqual({ items: offer.items, sourceWindowId: 1, token: 't1' });
     expect(projectSharedDrag(sharedDrag, 2)).toEqual({
       items: [{ kind: 'tab' }, { kind: 'tree', nodeId: 'docs' }],
@@ -58,7 +57,7 @@ describe('shared drags', () => {
   });
 
   it('refuses a tab the sidebar\'s window does not show, or a bookmark that is gone', async () => {
-    const { shared } = controller();
+    const { shared, signal } = controller();
     const run = (items: unknown[], client = sidebar(1)) =>
       shared.handlers.shareDrag!.run({ items, operation: 'offer', token: 't1' }, client);
 
@@ -67,25 +66,24 @@ describe('shared drags', () => {
     await expect(run([{ kind: 'favourite', nodeId: 'gone' }])).rejects.toThrow('no longer exists');
     await expect(run([{ kind: 'tab', tabId: 7 }], { ...sidebar(1), role: 'newtab' }))
       .rejects.toThrow('Only a sidebar');
-    expect(shared.runtimeSignals().sharedDrag).toBeNull();
+    expect(signal()).toBeNull();
   });
 
   it('stops showing a withdrawn drag but still lets the drop that raced it take its tabs', async () => {
-    const { reconcile, shared } = controller();
+    const { shared, signal } = controller();
     await shared.handlers.shareDrag!.run(
       { items: [{ kind: 'tab', tabId: 7 }], operation: 'offer', token: 't1' },
       sidebar(1),
     );
 
     await shared.handlers.shareDrag!.run({ operation: 'withdraw', token: 't1' }, sidebar(1, 'someone-else'));
-    expect(shared.runtimeSignals().sharedDrag).not.toBeNull();
+    expect(signal()).not.toBeNull();
     await shared.handlers.shareDrag!.run({ operation: 'withdraw', token: 't1' }, sidebar(1));
-    expect(shared.runtimeSignals().sharedDrag).toBeNull();
+    expect(signal()).toBeNull();
     expect(shared.tabIds('t1', 2)).toEqual([7]);
 
     shared.release('sidebar-1');
     expect(shared.tabIds('t1', 2)).toBeUndefined();
-    expect(reconcile).toHaveBeenCalledTimes(1);
     expect(shared.handlers.shareDrag!.targets({ operation: 'withdraw', token: 't1' }, sidebar(1))).toEqual([]);
   });
 

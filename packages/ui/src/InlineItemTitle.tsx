@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 
+/** The error's message, else `fallback` for errors that carry none. */
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
@@ -35,6 +36,7 @@ export function useTitleDoubleClick() {
 }
 
 interface InlineItemTitleProps {
+  /** A blank title is saved rather than cancelled, for items that fall back to their page's title. */
   allowBlank?: boolean;
   title: string;
   className: string;
@@ -104,7 +106,7 @@ export function InlineItemTitle({
       onTouchStart={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
-        event.stopPropagation();
+          event.stopPropagation();
         if (event.key === 'Enter') {
           event.preventDefault();
           event.currentTarget.blur();

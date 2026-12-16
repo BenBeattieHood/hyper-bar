@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { bookmarkById } from './bookmarkStorage';
 import {
   deriveSpaces,

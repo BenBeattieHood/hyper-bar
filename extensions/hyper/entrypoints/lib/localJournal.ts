@@ -1,3 +1,5 @@
+import { browser } from './browser';
+
 /**
  * A list kept under one `storage.local` key. Loading and saving keep only
  * entries that parse, the latest entry for each key, then whatever `retain`

@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import {
   bookmarkableTabUrl,
   visibleBookmarkTitle,
@@ -18,14 +19,15 @@ import { addToMapList } from './collections';
 import { tabDisplayTitle } from './tabs';
 import { pageIdentity, tabPageIdentity, tabUrl } from './urlIdentity';
 
-export type SearchItemKind = 'bookmark' | 'folder' | 'history' | 'tab';
+export type SearchItemKind = 'bookmark' | 'folder' | 'help' | 'history' | 'tab';
 export type SearchItemSource =
   | 'favourite'
   | 'bookmark'
   | 'current-space'
   | 'tab'
   | 'other-space'
-  | 'history';
+  | 'history'
+  | 'help';
 
 export interface SearchItem {
   id: string;

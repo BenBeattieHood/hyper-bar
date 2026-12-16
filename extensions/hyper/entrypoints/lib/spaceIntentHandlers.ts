@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import type { BrowserTab } from './bookmarks';
 import {
   closedTabsSeries,
@@ -13,9 +14,11 @@ import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import {
   parseDuplicateSpacePayload,
   parseSetSpaceArchivedPayload,
+  parseSetSpaceAutofoldersPayload,
   parseSpaceTabsPayload,
   type SetSpaceArchivedPayload,
 } from './modelIntentPayloads';
+import { setNewSpaceAutofolders, setSpaceAutofolders } from './spaceAutofolders';
 import { duplicateSpace } from './spaceDuplication';
 import type { SpaceTabRestore } from './spaceTabRestore';
 import { loadTabOwnerships, tabsOwnedBySpace } from './tabOwnership';
@@ -26,7 +29,7 @@ import { getWindowActiveSpaceId } from './windowState';
 
 type SpaceIntentKind = Extract<
   HyperActionKind,
-  'closeSpaceTabs' | 'duplicateSpace' | 'reloadSpaceTabs' | 'setSpaceArchived'
+  'closeSpaceTabs' | 'duplicateSpace' | 'reloadSpaceTabs' | 'setSpaceArchived' | 'setSpaceAutofolders'
 >;
 
 export interface SpaceIntentHandlerDependencies {
@@ -166,6 +169,13 @@ export function createSpaceIntentHandlers(
       // Queues its own steps: archiving switches windows between them, which queues too.
       run: (payload) => dependencies.setSpaceArchived(payload),
       targets: ({ spaceId }, client) => [spaceTarget(spaceId), windowTarget(client.windowId)],
+    }),
+    setSpaceAutofolders: intentHandler({
+      parse: parseSetSpaceAutofoldersPayload,
+      run: ({ enabled, spaceId }) => queueMutation(() => spaceId
+        ? setSpaceAutofolders(spaceId, enabled)
+        : setNewSpaceAutofolders(enabled)),
+      targets: ({ spaceId }) => spaceId ? [spaceTarget(spaceId)] : [],
     }),
   };
 }

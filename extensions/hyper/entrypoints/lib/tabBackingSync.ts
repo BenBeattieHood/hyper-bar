@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import {
   ensureTabBackingBookmark,
   removeTabBackingBookmark,
@@ -45,44 +47,50 @@ const ownedBacking = (ownership: TabOwnership | undefined): TabBackingLocation |
       }
     : undefined;
 
+/**
+ * Where a tab's backing belongs, so the list takes the tab's place in the
+ * strip: a link's tab just after its page or that page's earlier links, past
+ * which the browser opens it, and any other tab between the backed tabs
+ * either side of it. With no backed tab after it, as for a new tab at the
+ * strip's end, it goes last. `ignoredTabIds` are left out as neighbours.
+ */
+export async function tabBackingPlaceInStrip(
+  tab: Browser.tabs.Tab,
+  spaceId: string,
+  tabBackingLocations: ReadonlyMap<number, Pick<TabBackingLocation, 'backingId'>>,
+  ignoredTabIds: ReadonlySet<number> = new Set(),
+): Promise<TabBackingPlace | undefined> {
+  const windowTabs = await browser.tabs.query({ windowId: tab.windowId });
+  const current = windowTabs.find((candidate) => candidate.id === tab.id);
+  if (!current) return undefined;
+  const ownerships = await loadTabOwnerships(windowTabs);
+  const backingOf = (candidate: Browser.tabs.Tab) =>
+    tabBackingLocations.get(candidate.id!)?.backingId ?? ownerships[candidate.id!]?.backingId;
+  const spaceTabs = windowTabs
+    .filter((candidate) => candidate.id !== undefined && candidate.id !== tab.id &&
+      !ignoredTabIds.has(candidate.id) &&
+      candidate.pinned === current.pinned && ownerships[candidate.id]?.spaceId === spaceId)
+    .sort((left, right) => left.index - right.index);
+  const preceding = spaceTabs.filter((candidate) => candidate.index < current.index).reverse();
+  const openerTabId = current.openerTabId;
+  for (const candidate of openerTabId === undefined ? [] : preceding) {
+    if (candidate.id !== openerTabId && candidate.openerTabId !== openerTabId) break;
+    const backingId = backingOf(candidate);
+    if (backingId) return { after: backingId };
+  }
+  const next = spaceTabs.filter((candidate) => candidate.index > current.index)
+    .map(backingOf).find((backingId) => backingId !== undefined);
+  if (!next) return undefined;
+  const previous = preceding.map(backingOf).find((backingId) => backingId !== undefined);
+  return previous ? { previous, next } : { next };
+}
+
 /** Keeps each live tab's backing bookmark in step with its page, and releases it when the tab goes. */
 export function createTabBackingSync(dependencies: TabBackingSyncDependencies) {
   const { generations, persistTabOwnership, removedTabs, tabBackingLocations } = dependencies;
 
-  /**
-   * Where a tab's new backing goes, so the list takes the tab's place in the
-   * strip: a link's tab just after its page or that page's earlier links, past
-   * which the browser opens it, and any other tab between the backed tabs
-   * either side of it. With no backed tab after it, as for a new tab at the
-   * strip's end, it goes last.
-   */
-  const newBackingPlace = async (
-    tab: Browser.tabs.Tab,
-    spaceId: string,
-  ): Promise<TabBackingPlace | undefined> => {
-    const windowTabs = await browser.tabs.query({ windowId: tab.windowId });
-    const current = windowTabs.find((candidate) => candidate.id === tab.id);
-    if (!current) return undefined;
-    const ownerships = await loadTabOwnerships(windowTabs);
-    const backingOf = (candidate: Browser.tabs.Tab) =>
-      tabBackingLocations.get(candidate.id!)?.backingId ?? ownerships[candidate.id!]?.backingId;
-    const spaceTabs = windowTabs
-      .filter((candidate) => candidate.id !== undefined && candidate.id !== tab.id &&
-        candidate.pinned === current.pinned && ownerships[candidate.id]?.spaceId === spaceId)
-      .sort((left, right) => left.index - right.index);
-    const preceding = spaceTabs.filter((candidate) => candidate.index < current.index).reverse();
-    const openerTabId = current.openerTabId;
-    for (const candidate of openerTabId === undefined ? [] : preceding) {
-      if (candidate.id !== openerTabId && candidate.openerTabId !== openerTabId) break;
-      const backingId = backingOf(candidate);
-      if (backingId) return { after: backingId };
-    }
-    const next = spaceTabs.filter((candidate) => candidate.index > current.index)
-      .map(backingOf).find((backingId) => backingId !== undefined);
-    if (!next) return undefined;
-    const previous = preceding.map(backingOf).find((backingId) => backingId !== undefined);
-    return previous ? { previous, next } : { next };
-  };
+  const newBackingPlace = (tab: Browser.tabs.Tab, spaceId: string) =>
+    tabBackingPlaceInStrip(tab, spaceId, tabBackingLocations);
 
   const syncTabBacking = async (tab: Browser.tabs.Tab, spaceId: string) => {
     if (tab.id === undefined) return;
@@ -209,11 +217,29 @@ export function createTabBackingSync(dependencies: TabBackingSyncDependencies) {
     });
   };
 
+  /**
+   * Hands a tab's backing to the tab the browser swapped in for it, as
+   * discarding a tab does, at once in memory and then in storage by the
+   * returned mutation. Left with the old ID, the backing would look claimed to
+   * the page that carries on, yet unclaimed to a restore that then reopens it.
+   */
+  const tabReplaced = (addedTabId: number, removedTabId: number): (() => Promise<void>) => {
+    const location = tabBackingLocations.get(removedTabId);
+    tabBackingLocations.delete(removedTabId);
+    if (location && !tabBackingLocations.has(addedTabId)) tabBackingLocations.set(addedTabId, location);
+    return async () => {
+      const ownership = await getTabOwnership(removedTabId);
+      // The browser has dropped the old tab's own value already, so only its cached copy is left to clear.
+      await removeTabSpaceId(removedTabId).catch(() => undefined);
+      if (ownership && !await getTabOwnership(addedTabId)) await persistTabOwnership(addedTabId, ownership);
+    };
+  };
+
   /** Whether a removed tab's backing is still waiting for its release. */
   const backingClosing = async (backing: { backingId: string; backingToken?: string }) =>
     (await Promise.all(closingBackings.values())).some((location) =>
       location?.backingId === backing.backingId ||
       (backing.backingToken !== undefined && location?.backingToken === backing.backingToken));
 
-  return { backingClosing, syncSameDomainNavigation, syncTabBacking, tabRemoved };
+  return { backingClosing, syncSameDomainNavigation, syncTabBacking, tabRemoved, tabReplaced };
 }

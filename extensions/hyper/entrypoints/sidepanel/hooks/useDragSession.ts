@@ -5,12 +5,11 @@ import {
   useSensors,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { BookmarkNode } from '../../lib/bookmarks';
 import type { SpaceDragPreview } from '../components/SpacePagination';
 import { copyModifierHeld, draggedFolderNodeId } from '../lib/drag';
-import { dragData } from '../lib/dragDetection';
+import { dragData, keyboardDragCoordinates } from '../lib/dragDetection';
 import {
   dragSelectionId,
   isSelectableDragItem,
@@ -25,30 +24,30 @@ import { expandFolders } from '../lib/folderReveal';
 import { NativeDragSensor, PointerOnlyMouseSensor, type NativeDragSensorOptions } from '../lib/nativeDrag';
 import { sharedDragToken } from '../lib/sharedDragDrops';
 import type { DragItemData, SelectableDragItem, TreeDropIndicator } from '../types';
-import type { useBrowserState } from './useBrowserState';
 import { useExternalDrag } from './useExternalDrag';
 import { useHoldTimer } from './useHoldTimer';
 import { useSharedDrag } from './useSharedDrag';
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 
 const TREE_AUTO_EXPAND_DELAY = 2_300;
 
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
-
 export function useDragSession({
-  browserState,
   clearViewSwitchTimer,
   collapsedIds,
   favouriteSlots,
   nodeMap,
   setCollapsedIds,
 }: {
-  browserState: BrowserStateApi;
   clearViewSwitchTimer(): void;
   collapsedIds: ReadonlySet<string>;
   favouriteSlots: readonly (BookmarkNode | undefined)[];
   nodeMap: ReadonlyMap<string, BookmarkNode>;
   setCollapsedIds: Dispatch<SetStateAction<Set<string>>>;
 }) {
+  const sidebar = {
+    ...useSidebarActions(),
+    sharedDrag: useSidebarState('sharedDrag'),
+  };
   const [activeDrag, setActiveDrag] = useState<DragItemData>();
   const activeDragRef = useRef<DragItemData | undefined>(undefined);
   const [spaceDragPreview, setSpaceDragPreview] = useState<SpaceDragPreview>();
@@ -128,10 +127,10 @@ export function useDragSession({
     dragging: () => Boolean(activeDragRef.current),
     favouriteSlots,
     nodes: nodeMap,
-    offer: browserState.offerDrag,
+    offer: sidebar.offerDrag,
     outgoingItems: () => activeDragItemsRef.current,
-    shared: browserState.sharedDrag,
-    withdraw: browserState.withdrawDrag,
+    shared: sidebar.sharedDrag,
+    withdraw: sidebar.withdrawDrag,
   });
   const externalDrag = useExternalDrag({ dragging: () => Boolean(activeDragRef.current) });
   const { accept: acceptExternal } = externalDrag;
@@ -146,7 +145,7 @@ export function useDragSession({
       activationConstraint: { delay: 180, tolerance: 8 },
     }),
     useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
+      coordinateGetter: keyboardDragCoordinates,
       // Enter opens a row, so only Space picks one up.
       keyboardCodes: { cancel: ['Escape'], end: ['Space', 'Enter'], start: ['Space'] },
     }),
@@ -158,19 +157,19 @@ export function useDragSession({
     const activatorEvent = event.activatorEvent as MouseEvent | KeyboardEvent;
     const modifierActive = copyModifierHeld(activatorEvent);
     const source = dragData(event.active.data.current);
-    const selectedItems = sharedDragToken(event.active.id) !== undefined
+    const shared = sharedDragToken(event.active.id) !== undefined;
+    const sourceSelected = isSelectableDragItem(source) && dragSelectionRef.current.items.some((item) =>
+      dragSelectionId(item) === dragSelectionId(source));
+    const selectedItems = shared
       ? sharedDrag.incoming?.items ?? []
       : isSelectableDragItem(source)
-        ? topLevelDragSelection(
-            dragSelectionRef.current.items.some((item) =>
-              dragSelectionId(item) === dragSelectionId(source))
-              ? dragSelectionRef.current.items
-              : [source],
-          )
+        ? topLevelDragSelection(sourceSelected ? dragSelectionRef.current.items : [source])
         : [];
     activeDragItemsRef.current = selectedItems;
     setActiveDragItems(selectedItems);
     if (!isSelectableDragItem(source)) commitDragSelection({ items: [] });
+    // A keyboard pickup, or a native drag the browser gave a row that slid under the press, carries a row the selection left out.
+    else if (!shared && !sourceSelected) commitDragSelection(replaceDragSelection([source]));
     const folderId = draggedFolderNodeId(source);
     const expandedFolderId = folderId && !collapsedIds.has(folderId)
       ? folderId

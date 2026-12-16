@@ -1,8 +1,16 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { createSerialAsyncRunner } from './async';
 import { shownSpaces } from './bookmarks';
+import { helpScopeQuery, helpSearchItemTarget, isHelpQuestion, searchHelp } from './helpSearch';
+import { settingCommands } from './hyperSettings';
 import { windowMediaCommands } from './mediaCommands';
-import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
-import { historySearchItemsAtom } from './modelRuntimeInputs';
+import {
+  hyperModelAtom,
+  runtimeMetadataAtom,
+  type HyperModelSnapshot,
+} from './model';
+import type { ModelReader, ModelWriter } from './modelStore';
 import type { HyperModelPortClient, SearchOutcome } from './modelPort';
 import type { SearchQueryMessage } from './modelProtocol';
 import { buildSearchItems, type SearchItem } from './search';
@@ -41,11 +49,13 @@ interface LocalStorageArea {
 export interface SearchControllerDependencies {
   extensionOrigin?(): string;
   history?: HistoryApi;
+  /** The history signal this controller alone writes. */
+  historyItems: ModelWriter<readonly SearchItem[]>;
   reconcile(): Promise<unknown>;
   /** Runs a task on a later turn; tests may run it at once. */
   later?(task: () => void): void;
+  model: ModelReader;
   selectionStorage?: LocalStorageArea;
-  store: HyperModelStore;
 }
 
 export interface SearchController {
@@ -56,12 +66,48 @@ export interface SearchController {
   handleHistoryVisited(entry: Browser.history.HistoryItem): Promise<void>;
   initialize(): Promise<void>;
   recordSelection(query: string, resultId: string): Promise<void>;
-  runtimeSignals(): { historySearchItems: readonly SearchItem[] };
   search(
     request: SearchQueryMessage,
     client: Pick<HyperModelPortClient, 'windowId'> & Partial<Pick<HyperModelPortClient, 'role'>>,
   ): Promise<SearchOutcome | undefined>;
   updateHistoryTitleFromTab(tab: Browser.tabs.Tab): Promise<void>;
+}
+
+/** How many help answers ordinary Search offers. */
+const HELP_ANSWER_LIMIT = 3;
+
+/**
+ * Ordinary Search wants every word to match, so a question finds nothing there.
+ * Help answers lead when the query reads as a question, and follow the web
+ * search when nothing else matched, so Enter still searches the web.
+ */
+function withHelpAnswers(results: SharedSearchResult[], query: string, limit?: number): SharedSearchResult[] {
+  const question = isHelpQuestion(query);
+  if (!question && results.some((result) => result.kind !== 'navigate')) return results;
+  const answers = searchHelp(query, HELP_ANSWER_LIMIT);
+  if (answers.length === 0) return results;
+  const helpTopic = (item: SearchItem) => helpSearchItemTarget(item)?.topic;
+  const answered = new Set(answers.map(helpTopic));
+  const others = results.filter((result) =>
+    result.kind !== 'item' || result.item.kind !== 'help' || !answered.has(helpTopic(result.item)));
+  const room = limit === undefined ? others.length : Math.max(0, limit - answers.length);
+  const kept = others.filter((result, index) => result.kind === 'navigate' || index < room);
+  const help = answers.map((item): SharedSearchResult => ({ item, kind: 'item' }));
+  return question ? [...help, ...kept] : [...kept, ...help];
+}
+
+/** Keeps Search's history in step with the browser's, reporting any change it cannot apply. */
+export function followBrowserHistory(controller: SearchController, reportError: (error: unknown) => void): void {
+  const follow = <Change,>(update: (change: Change) => Promise<unknown>) =>
+    (change: Change) => void update(change).catch(reportError);
+  browser.history.onVisited.addListener(follow(controller.handleHistoryVisited));
+  browser.history.onVisitRemoved.addListener(follow(controller.handleHistoryRemoved));
+  const historyWithTitleChanges = browser.history as typeof browser.history & {
+    onTitleChanged?: {
+      addListener: (listener: (changed: { url: string; title: string }) => void) => void;
+    };
+  };
+  historyWithTitleChanges.onTitleChanged?.addListener(follow(controller.handleHistoryTitleChanged));
 }
 
 const RECENT_SEARCH_LIMIT = 10;
@@ -143,7 +189,7 @@ export function createSearchController(
   };
   const queueHistoryMutation = createSerialAsyncRunner();
   const queueSelectionMutation = createSerialAsyncRunner();
-  let historyItems: readonly SearchItem[] = [];
+  const { historyItems, model } = dependencies;
   let initialization: Promise<void> | undefined;
   // Keystrokes against one snapshot reuse its projected records, and a new
   // revision reuses each record that did not change.
@@ -167,7 +213,7 @@ export function createSearchController(
   };
   const updateSelections = (update: (current: SearchSelectionHistory) => SearchSelectionHistory) =>
     queueSelectionMutation(async () => {
-      const current = dependencies.store.get(hyperModelAtom).runtime.searchSelectionHistory;
+      const current = model.read(runtimeMetadataAtom).searchSelectionHistory;
       const selectionHistory = update(current);
       if (selectionHistory === current) return;
       await selectionStorage.set({ [SEARCH_SELECTION_HISTORY_KEY]: selectionHistory });
@@ -191,10 +237,10 @@ export function createSearchController(
   ): Promise<void> => {
     await initialize();
     await queueHistoryMutation(async () => {
-      const next = update(historyItems);
-      if (next === historyItems) return;
-      historyItems = next;
-      dependencies.store.set(historySearchItemsAtom, historyItems);
+      const current = historyItems.get();
+      const next = update(current);
+      if (next === current) return;
+      historyItems.set(next);
       await dependencies.reconcile();
     });
   };
@@ -206,12 +252,10 @@ export function createSearchController(
         startTime: historySearchStartTime(),
         text: '',
       }).then(
-        (entries) => { historyItems = historyItemsFor(entries); },
-        () => { historyItems = []; },
-      ).then(() => {
-        dependencies.store.set(historySearchItemsAtom, historyItems);
-        return dependencies.reconcile();
-      }).then(() => undefined);
+        (entries) => { historyItems.set(historyItemsFor(entries)); },
+        () => { historyItems.set([]); },
+      ).then(() => dependencies.reconcile())
+        .then(() => undefined);
       initialization = loading;
     }
     return initialization ?? Promise.resolve();
@@ -240,14 +284,20 @@ export function createSearchController(
     async recordSelection(query, resultId) {
       await updateSelections((current) => recordSearchSelection(current, query, resultId));
     },
-    runtimeSignals: () => ({ historySearchItems: dependencies.store.get(historySearchItemsAtom) }),
     async search(request, client) {
       await initialize();
-      const snapshot = dependencies.store.get(hyperModelAtom);
+      const snapshot = model.read(hyperModelAtom);
       const records = recordsFor(snapshot, client.windowId);
       if (!records) return undefined;
+      const helpQuery = helpScopeQuery(request.query);
+      if (helpQuery !== undefined) {
+        // One letter is too little to rank, so every page stays listed while the question is typed.
+        const question = helpQuery.trim().length < 2 ? '' : helpQuery;
+        const results = searchHelp(question, request.limit).map((item): SharedSearchResult => ({ item, kind: 'item' }));
+        return { results, revision: snapshot.revision };
+      }
       // In-page Search holds no projection, so the background offers it the
-      // space switches and music commands its window's sidebar would.
+      // space switches, music and setting commands its window's sidebar would.
       const contributedCommands = new Map<string, SearchCommand>(client.role === 'page-search'
         ? [
             ...shownSpaces(snapshot.hyper.spaces).map((space): SearchCommand => ({
@@ -258,13 +308,7 @@ export function createSearchController(
               label: `Switch to ${space.title}`,
             })),
             ...windowMediaCommands(snapshot, client.windowId),
-            ...(snapshot.runtime.commandCapabilities.openSidebar ? [{
-              detail: 'Hyper',
-              icon: 'space' as const,
-              id: 'open-hyper',
-              keywords: ['show sidebar'],
-              label: 'Open Hyper sidebar',
-            }] : []),
+            ...settingCommands(snapshot.runtime.preferences),
           ].map((command) => [command.id, command])
         : []);
       const commands = [...request.commands, ...contributedCommands.values()];
@@ -290,8 +334,9 @@ export function createSearchController(
         request.includeFolders,
         snapshot.runtime.searchSelectionHistory,
       );
+      const answered = request.query.trim() ? withHelpAnswers(results, request.query, request.limit) : results;
       return {
-        results: results.map((result) => {
+        results: answered.map((result) => {
           const command = result.kind === 'command' ? contributedCommands.get(result.commandId) : undefined;
           return command ? { ...result, command } : withoutPageText(result);
         }),

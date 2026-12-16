@@ -1,7 +1,8 @@
 import { expect, test, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { callChrome } from './helpers/chrome';
 import { routeLinkPage, withHyper } from './helpers/extension';
-import { answerNotice } from './helpers/sidebar';
+import { saveHyperPreference } from './fixtures/preferences';
+import { answerNotice, backedTabOrder } from './helpers/sidebar';
 import { createTab, navigationState, pageAtUrl, tabOwnershipSummary, tabsUnder } from './helpers/tabs';
 
 const ORIGINAL = 'https://dedupe.test/one';
@@ -70,6 +71,50 @@ test('a page opening a tab already open closes it, and the cross reopens it', as
         { active: false, id: original, url: ORIGINAL },
         expect.objectContaining({ active: true, url: ORIGINAL }),
       ]);
+    await page.waitForTimeout(1_500);
+    expect((await allTabUrls(worker)).length).toBe(3);
+    await expect(page.locator('.topbar .countdown-notice')).toHaveCount(0);
+  });
+});
+
+test('once a dedupe can no longer be cancelled, the kept tab takes the closed one\'s place', async () => {
+  await withDuplicateLink(async ({ original, page, source, sourceTab, worker }) => {
+    await saveHyperPreference(worker, 'timedMessageSeconds', 3);
+    await expect.poll(() => backedTabOrder(page, [original, sourceTab])).toEqual([original, sourceTab]);
+
+    // The new tab opens just after the page linking to it, so that is where the original goes.
+    await source.click('#new');
+    await expect(page.locator('.topbar .countdown-notice').getByRole('status')).toHaveText('Deduplicated tab');
+    await expect(page.locator('.topbar .countdown-notice')).toHaveCount(0, { timeout: 6_000 });
+
+    await expect.poll(() => backedTabOrder(page, [original, sourceTab])).toEqual([sourceTab, original]);
+  });
+});
+
+test('at Max a link opened in the background is prevented, and Undo opens it after all, still behind', async () => {
+  await withDuplicateLink(async ({ original, page, source, sourceTab, worker }) => {
+    await saveHyperPreference(worker, 'deduplication', 'max');
+    await source.click('#same', { modifiers: ['ControlOrMeta'] });
+
+    await expect.poll(() => navigationState(worker, [original, sourceTab])).toMatchObject({ activeTabId: original });
+    await expect.poll(async () => (await allTabUrls(worker)).length).toBe(2);
+    await answerNotice(page, 'Duplicate prevented', 'Undo', 'lucide-undo-2');
+
+    await expect.poll(async () => (await allTabUrls(worker)).filter((tab) => tab.url === ORIGINAL))
+      .toEqual([
+        { active: false, id: original, url: ORIGINAL },
+        expect.objectContaining({ active: false, url: ORIGINAL }),
+      ]);
+    await expect.poll(async () => (await navigationState(worker, [sourceTab])).activeTabId).toBe(sourceTab);
+  });
+});
+
+test('at None a page opening a tab already open keeps both, offering nothing', async () => {
+  await withDuplicateLink(async ({ page, source, worker }) => {
+    await saveHyperPreference(worker, 'deduplication', 'none');
+    await source.click('#new');
+
+    await expect.poll(async () => (await allTabUrls(worker)).length).toBe(3);
     await page.waitForTimeout(1_500);
     expect((await allTabUrls(worker)).length).toBe(3);
     await expect(page.locator('.topbar .countdown-notice')).toHaveCount(0);

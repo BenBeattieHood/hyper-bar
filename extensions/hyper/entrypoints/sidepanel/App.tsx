@@ -1,3 +1,4 @@
+import { browser } from '../lib/browser';
 import { dragSelectionId } from './lib/dragSelection';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { OtherSessions } from './components/OtherSessions';
@@ -5,7 +6,7 @@ import { DragItemPreview } from './components/DragItemPreview';
 import { DragStandIns } from './components/DragStandIns';
 import { centerOverlayOnPointer, dragCollisionDetection } from './lib/dragDetection';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
+import { useMemo, useRef, type ComponentProps, type CSSProperties } from 'react';
 import { BookmarkTree } from './components/BookmarkTree';
 import { BookmarkEditor } from './components/BookmarkEditor';
 import { SpaceDeletePrompt, useSpaceDeletion } from './components/SpaceDeletePrompt';
@@ -24,7 +25,8 @@ import {
   workspaceSlideVariants,
 } from './components/WorkspaceMotion';
 import { TabListActions, WorkspaceViewToolbar } from './components/WorkspaceViewToolbar';
-import { useBrowserState } from './hooks/useBrowserState';
+import { SidebarRoot } from './hooks/useSidebarRoot';
+import { SidebarViewProvider, useSidebarActions, useSidebarState } from './hooks/useSidebarView';
 import { groupColourStyle } from './lib/groupColour';
 import { createSpaceIndicatorActions } from './lib/spaceIndicatorActions';
 import { createSpaceMenuOpener } from './lib/spaceMenu';
@@ -33,7 +35,7 @@ import { useBookmarkPanelSplit } from './hooks/useBookmarkPanelSplit';
 import { useItemActions } from './hooks/useItemActions';
 import { useActiveTabReveal } from './hooks/useActiveTabReveal';
 import { useDragSession } from './hooks/useDragSession';
-import { useFolderCollapse } from './hooks/useFolderCollapse';
+import { useCollapsedIds, useFolderCollapse } from './hooks/useFolderCollapse';
 import { useGlobalBookmarkTree } from './hooks/useGlobalBookmarkTree';
 import { useWorkspaceOverlay } from './hooks/useWorkspaceOverlay';
 import { useSpaceArchivePanel } from './hooks/useSpaceArchivePanel';
@@ -63,17 +65,46 @@ import { recentOpenTabs } from '../lib/tabs';
 import { browserCommandActions } from '../lib/browserCommands';
 import type { CommandAction } from '../lib/commandBar';
 import { flattenVisibleTree } from './lib/drag';
-import { toggleFolder } from './lib/folderReveal';
 import { errorMessage, type Notify } from './lib/notify';
 import { dragPresentation } from './lib/dragPresentation';
 import { createDropActions } from './lib/dropActions';
 import { createFavouriteBarActions } from './lib/favouriteBarActions';
 import { hyperCommandActions } from './lib/hyperCommands';
-import { extensionOrigin as readExtensionOrigin } from './lib/extensionOrigin';
 
-export function SidebarApp({ browserState }: { browserState: ReturnType<typeof useBrowserState> }) {
+/** The sidebar, with its own view of the model made once and connected while it is mounted. */
+export default function App() {
+  return <SidebarViewProvider><SidebarRoot><Sidebar /></SidebarRoot></SidebarViewProvider>;
+}
+
+function Sidebar() {
+  // Only the fields this component, or the plain helpers it hands `browserState` to, read.
+  const browserState = {
+    ...useSidebarActions(),
+    activeGroupId: useSidebarState('activeGroupId'),
+    activeSpaceId: useSidebarState('activeSpaceId'),
+    bookmarkTree: useSidebarState('bookmarkTree'),
+    commandCapabilities: useSidebarState('commandCapabilities'),
+    currentWindowFocused: useSidebarState('currentWindowFocused'),
+    currentWindowId: useSidebarState('currentWindowId'),
+    favouriteIds: useSidebarState('favouriteIds'),
+    favouritesFolderId: useSidebarState('favouritesFolderId'),
+    installationId: useSidebarState('installationId'),
+    isBackingOperationPending: useSidebarState('isBackingOperationPending'),
+    isLoading: useSidebarState('isLoading'),
+    mediaControlAvailable: useSidebarState('mediaControlAvailable'),
+    mediaRetainedTabId: useSidebarState('mediaRetainedTabId'),
+    mediaTarget: useSidebarState('mediaTarget'),
+    preferences: useSidebarState('preferences'),
+    recentlyClosedTabs: useSidebarState('recentlyClosedTabs'),
+    remoteSpacePresence: useSidebarState('remoteSpacePresence'),
+    spaceColours: useSidebarState('spaceColours'),
+    spaceGroupIds: useSidebarState('spaceGroupIds'),
+    spacesFolderId: useSidebarState('spacesFolderId'),
+    tabSpaceIds: useSidebarState('tabSpaceIds'),
+    tabs: useSidebarState('tabs'),
+  };
   const reduceMotion = useReducedMotion();
-  const shellRef = useRef<HTMLDivElement>(null); const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const {
     armWorkspaceView,
     bookmarksOpen,
@@ -92,12 +123,11 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     sidebarSide,
     wideWorkspace,
     workspaceTransitionKind,
-  } = useWorkspaceLayout({ dragging: () => Boolean(activeDragRef.current), shellRef });
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
-  const toggleCollapsedId = (id: string) => setCollapsedIds((current) => toggleFolder(current, id));
+  } = useWorkspaceLayout({ dragging: () => Boolean(activeDragRef.current) });
+  const { collapsedIds, setCollapsedIds, toggleCollapsedId } = useCollapsedIds();
   const searchRef = useRef<HTMLInputElement>(null);
   const showNotice: Notify = (message, tone = 'error') => void browserState.showMessage(message, tone);
-  const settingsPreferences = useSettingsPreferences({ ...browserState, onNotice: showNotice });
+  const settingsPreferences = useSettingsPreferences({ onNotice: showNotice });
   const { combineTabsAndBookmarks, favouriteGrouping, tabFolders } = settingsPreferences;
   const bookmarkPanelSplit = useBookmarkPanelSplit(browserState.preferences.bookmarkPanelPercent, (percent) => void browserState.setPreference('bookmarkPanelPercent', percent));
 
@@ -115,7 +145,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
   // Archived spaces leave the pagination, and everything that picks a space, for their own list.
   const [spaces, archivedSpaces] = useMemo(() => [shownSpaces(allSpaces), archivedSpacesOf(allSpaces)], [allSpaces]);
   const dragSession = useDragSession({
-    browserState,
     clearViewSwitchTimer,
     collapsedIds,
     favouriteSlots,
@@ -159,7 +188,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     tabsSlideIntent,
   } = useSpaceNavigation({
     activeSpace,
-    browserState,
     clearSelectedTabs,
     setWorkspaceTransitionKind,
     showNotice,
@@ -222,9 +250,8 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     audioStateByTabId,
     focusAudibleTab,
     mediaControls,
-    mediaReturnTab,
-    toggleAudibleTabMuted,
-  } = useNowPlaying({ activeWindowTab, browserState, clearSelectedTabsAfter, showNotice });
+    nowPlaying,
+  } = useNowPlaying({ activeWindowTab, clearSelectedTabsAfter, showNotice });
   const {
     audioStateByPageIdentity,
     localSpaceIdsByPageIdentity,
@@ -233,8 +260,8 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     spaceIdsByPageIdentity,
     tabBackingsByTabId,
     tabsByPageIdentity,
-  } = useWorkspaceIndexes({ audioStateByTabId, browserState, nodeMap, spaces, visibleTree });
-  const extensionOrigin = readExtensionOrigin();
+  } = useWorkspaceIndexes({ audioStateByTabId, nodeMap, spaces, visibleTree });
+  const extensionOrigin = browser.runtime?.getURL?.('') ?? `${location.origin}/`;
   const recentTabs = useMemo(
     () => recentOpenTabs(
       browserState.tabs,
@@ -260,6 +287,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
   };
   const {
     activeSpaceTabsByPageIdentity,
+    autofolders,
     autoTabFolderTree,
     matchingBookmarksByTabId,
     matchingTabsByBookmarkId,
@@ -276,8 +304,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     tabsByNodeId,
   } = useTabTree({
     activeSpace,
-    autofolders: tabFolders.enabled,
-    browserState,
     collapsedIds,
     compactCombinedWorkspace,
     nodeMap,
@@ -352,7 +378,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
   } = useNodeEditing({
     activeSpace,
     bookmarksRootId,
-    browserState,
     clearSelectedTabs,
     favourites,
     nodeMap,
@@ -368,13 +393,13 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
   const showTabsList = () => { globalPanel.close(); archivePanel.close(); if (bookmarksOpenRef.current && !tabsPaneVisible) closeBookmarks(); };
   const headerActionsDisabled = browserState.isBackingOperationPending || tabFolders.isPending;
   const shortcutActions = useSidebarShortcuts({
-    activeSpace, actionsDisabled: headerActionsDisabled, addCurrentPage, bookmarksOpen, browserState, closeBookmarks,
+    activeSpace, actionsDisabled: headerActionsDisabled, addCurrentPage, bookmarksOpen, closeBookmarks,
     createFolder, createSpace, createTabFolder, deleteNode, editingNode, moveNode,
     globalPanel: { close: () => { globalPanel.close(); archivePanel.close(); }, toggle: globalPanel.toggle },
     nodeMap, openBookmarks, renameNode, requireLocalRoot, searchRef, selectSpace, setBookmarksOpen,
     setSearchOpen, setSettingsOpen, settingsOpen, spaces, stepSpace,
   });
-  const globalTree = useGlobalBookmarkTree({ browserState, collapsedIds, globalBookmarks });
+  const globalTree = useGlobalBookmarkTree({ collapsedIds, globalBookmarks });
   const globalRootId = globalTree.rootId;
 
   const spaceIndicatorActions = createSpaceIndicatorActions({
@@ -403,7 +428,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     }
   };
   const itemActions = useItemActions({
-    activeSpace, activeTab: activeWindowTab, bookmarkTab, browserState, deleteNode,
+    activeSpace, activeTab: activeWindowTab, bookmarkTab, deleteNode,
     dragSelection: () => dragSelectionRef.current,
     dropActions, editNode: renameNode, extensionOrigin, favouriteSlots, localBookmarksBySpaceId, nodeMap,
     realTabTreeDestination, showNotice, spaceColours, spaceTabs, spaces, splitRows, tabIdsByFolderId, tabTreeNodes, tabTreeRootId,
@@ -414,7 +439,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
   });
 
   const { armingSpaceId, handleDragCancel, handleDragEnd, handleDragMove, handleDragOver, handleDragStart, spaceInsertion } = useWorkspaceDrop({
-    activeSpace, archivePanel, armWorkspaceView, bookmarksOpenRef, browserState, clearViewSwitchTimer, collapsedIds, dragSession, dropActions,
+    activeSpace, archivePanel, armWorkspaceView, bookmarksOpenRef, clearViewSwitchTimer, collapsedIds, dragSession, dropActions,
     bookmarksRootId: globalPanel.open ? globalRootId : bookmarksRootId,
     globalPanel, listsSideBySide: wideWorkspace || compactCombinedWorkspace, nodeMap, selectSpace,
     showWorkspaceView: (view) => view === 'bookmarks' ? openBookmarks() : closeBookmarks(),
@@ -425,7 +450,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
   if (browserState.isLoading) {
     return (
       <main className="loading-shell" aria-label="Loading Hyper">
-        <div className="brand-mark" aria-hidden="true" />
+        <div className="brand-mark" aria-hidden="true"><span className="hyper-mark-ink" /></div>
         <div className="loading-lines" aria-hidden="true">
           <span />
           <span />
@@ -436,12 +461,12 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
     );
   }
 
-  if (browserState.error || !activeSpace) {
+  if (!activeSpace) {
     return (
       <main className="error-shell">
-        <div className="brand-mark" aria-hidden="true" />
+        <div className="brand-mark" aria-hidden="true"><span className="hyper-mark-ink" /></div>
         <h1>Hyper</h1>
-        <p>{browserState.error ?? 'No spaces are available.'}</p>
+        <p>No spaces are available.</p>
       </main>
     );
   }
@@ -523,7 +548,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
           },
         }}
       >
-        <div ref={shellRef} className="app-shell" data-space-colour={activeSpaceColour} style={groupColourStyle('--space-colour', activeSpaceColour)}>
+        <div className="app-shell" data-space-colour={activeSpaceColour} style={groupColourStyle('--space-colour', activeSpaceColour)}>
           <SpaceColourStrip
             colour={activeSpaceColour}
             direction={spaceSlideDirection}
@@ -531,7 +556,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
           />
           <SidebarTopbar
             activeSpace={activeSpace}
-            browserState={browserState}
             clearSelectedTabsAfter={clearSelectedTabsAfter}
             commandActions={commandActions}
             itemMenu={itemActions.actions.searchMenu}
@@ -562,9 +586,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
               tabs={browserState.tabs}
               windowId={browserState.currentWindowId}
               extensionOrigin={extensionOrigin}
-              tabState={browserState}
               dragging={Boolean(activeDrag)}
-              backgroundMusicTabIds={browserState.backgroundMusicTabIds}
               tabsByPageIdentity={tabsByPageIdentity}
               tileSpaces={{ activeSpaceId: activeSpace.id, spaceColours, spaceIdsByPageIdentity, spaces, tabSpaceIds: browserState.tabSpaceIds }}
               audioStateByTabId={audioStateByTabId}
@@ -674,7 +696,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
                         tabsByNodeId={tabsByNodeId}
                         splitRows={splitRows}
                         tabBackingsByTabId={tabBackingsByTabId}
-                        tabNaming={browserState}
                         audioStateByTabId={audioStateByTabId}
                         matchingBookmarksByTabId={matchingBookmarksByTabId}
                         spaces={spaces}
@@ -738,7 +759,7 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
                         }}
                         otherSessions={browserState.preferences.showOtherSessions && (
                           <OtherSessions
-                            autofolders={tabFolders.enabled}
+                            autofolders={autofolders}
                             dropDisabled={browserState.isBackingOperationPending}
                             installationId={browserState.installationId}
                             onDragSelectionPointerDown={updateSelectedDragItems}
@@ -801,20 +822,17 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
                 archivePanel={archivePanel}
                 archivedSpaces={archivedSpaces}
                 armingSpaceId={armingSpaceId}
-                browserState={browserState}
                 createSpace={createSpace}
                 dragOverTarget={dragOverTarget}
                 extensionOrigin={extensionOrigin}
-                focusAudibleTab={focusAudibleTab}
                 mediaControls={mediaControls}
                 mediaControlsDragDisabled={mediaControlsDragDisabled}
-                mediaReturnTab={mediaReturnTab}
                 noticeOnFailure={noticeOnFailure}
+                nowPlaying={nowPlaying}
                 openSpaceMenu={openSpaceMenu}
                 reduceMotion={reduceMotion}
                 selectSpace={selectSpace}
                 spaces={spaces}
-                toggleAudibleTabMuted={toggleAudibleTabMuted}
                 spaceInsertion={spaceInsertion}
               />
             </div>
@@ -828,7 +846,6 @@ export function SidebarApp({ browserState }: { browserState: ReturnType<typeof u
             setSettingsOpen={setSettingsOpen}
             settingsOpen={settingsOpen}
             spaces={spaces}
-            timedMessages={browserState}
             {...settingsPreferences}
           />
         </div>

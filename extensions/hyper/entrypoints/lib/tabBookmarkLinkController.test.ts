@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bookmarkTitleWithCustomName,
@@ -5,9 +6,16 @@ import {
   tabBackingTitleWithBookmarkLink,
   type BookmarkNode,
 } from './bookmarks';
-import type { HyperModelSnapshot, HyperModelStore } from './model';
+import {
+  hyperBookmarkModelAtom,
+  tabBookmarkLinksAtom,
+  type HyperModelSnapshot,
+} from './model';
 import type { HyperModelPortClient } from './modelPort';
+import { timedMessagesSource } from './modelSignals';
+import { createModelStore } from './modelStore';
 import type { TabBookmarkLink } from './tabBookmarkLink';
+import { stubModelReader } from './testFixtures';
 import { createTimedMessages } from './timedMessages';
 import { createTabBookmarkLinkController } from './tabBookmarkLinkController';
 import { renameTabBackingBookmark } from './bookmarkStorage';
@@ -24,7 +32,7 @@ const TAB_ID = 7;
 const DOCS_URL = 'https://example.com/docs';
 const client: HyperModelPortClient = { clientId: 'sidebar', role: 'sidebar', windowId: WINDOW_ID };
 
-interface FakeTab { linkedBookmarkId?: string; url: string }
+interface FakeTab { linkedBookmarkId?: string; unbacked?: boolean; url: string }
 
 /** Tab `TAB_ID` is backed by `backing`, and any other tab by `backing-<id>`. */
 const backingIdOf = (tabId: number) => tabId === TAB_ID ? 'backing' : `backing-${tabId}`;
@@ -48,6 +56,7 @@ function installBrowser(options: FakeTab, others: Record<number, FakeTab> = {}) 
     active: tabId === TAB_ID, id: tabId, incognito: false, status: 'complete', url: fake.url, windowId: WINDOW_ID,
   }]));
   const tab = tabs.get(TAB_ID)!;
+  const backed = new Set([...fakes].flatMap(([tabId, fake]) => fake.unbacked ? [] : [tabId]));
   vi.stubGlobal('browser', {
     bookmarks: {
       get: async (id: string) => nodes.has(id) ? [nodes.get(id)] : [],
@@ -60,7 +69,7 @@ function installBrowser(options: FakeTab, others: Record<number, FakeTab> = {}) 
         get: async (keys: string | string[]) => Object.fromEntries((typeof keys === 'string' ? [keys] : keys)
           .flatMap((key) => {
             const tabId = Number(key.replace('tabSpaceId:', ''));
-            return tabs.has(tabId) ? [[key, { backingId: backingIdOf(tabId), spaceId: 'work' }]] : [];
+            return backed.has(tabId) ? [[key, { backingId: backingIdOf(tabId), spaceId: 'work' }]] : [];
           })),
       },
     },
@@ -68,21 +77,22 @@ function installBrowser(options: FakeTab, others: Record<number, FakeTab> = {}) 
   });
   const navigate = (url: string) => {
     tab.url = url;
+    backed.add(TAB_ID);
     nodes.set('backing', { ...nodes.get('backing')!, url });
   };
   return { navigate, nodes };
 }
 
 function controller(modelLinks = new Map<number, TabBookmarkLink>()) {
-  const snapshot = {
-    derived: { tabBookmarkLinks: modelLinks },
-    hyper: { favourites: [], localBookmarksBySpaceId: { work: [{ id: 'docs', title: 'Docs', url: DOCS_URL }] } },
-  } as unknown as HyperModelSnapshot;
-  const messages = createTimedMessages({ reconcile: async () => undefined });
+  const model = new Map<unknown, unknown>([
+    [hyperBookmarkModelAtom, { favourites: [], localBookmarksBySpaceId: { work: [{ id: 'docs', title: 'Docs', url: DOCS_URL }] } }],
+    [tabBookmarkLinksAtom, modelLinks],
+  ]);
+  const messages = createTimedMessages({ signal: createModelStore().writer(timedMessagesSource) });
   return Object.assign(createTabBookmarkLinkController({
     messages,
     queueMutation: (operation) => operation(),
-    store: { get: () => snapshot } as unknown as HyperModelStore,
+    model: stubModelReader((source) => model.get(source)).reader,
   }), { messages });
 }
 
@@ -156,6 +166,21 @@ describe('tab bookmark link controller', () => {
     expect(linkOf(fake.nodes, 8)).toEqual({ declinedBookmarkId: 'docs' });
     // Another tab on the bookmark's exact page is as good a match, so it keeps its link.
     expect(linkOf(fake.nodes, 9)).toEqual({ linkedBookmarkId: 'docs' });
+  });
+
+  it('claims a bookmark page Hyper opened once its tab reports it, without a notice', async () => {
+    const fake = installBrowser({ unbacked: true, url: '' }, {
+      8: { linkedBookmarkId: 'docs', url: 'https://example.com/other' },
+    });
+    const links = controller(new Map([[8, { bookmarkId: 'docs', drifted: true, persisted: true }]]));
+
+    await links.claim(TAB_ID, DOCS_URL);
+    expect(linkOf(fake.nodes, 8)).toEqual({ linkedBookmarkId: 'docs' });
+    await links.followNavigation(TAB_ID, undefined, async () => fake.navigate(DOCS_URL));
+
+    expect(linkOf(fake.nodes)).toEqual({ linkedBookmarkId: 'docs' });
+    expect(linkOf(fake.nodes, 8)).toEqual({ declinedBookmarkId: 'docs' });
+    expect(links.messages.current(WINDOW_ID)).toBeUndefined();
   });
 
   it('returns a linked tab and its bookmark to the page title when the name is cleared', async () => {

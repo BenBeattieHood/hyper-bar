@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   serializeBookmarkTitle,
@@ -5,12 +6,12 @@ import {
   tabBackingBookmarkTitle,
   type BookmarkNode,
 } from './bookmarks';
-import type { HyperModelSnapshot, HyperModelStore } from './model';
+import type { HyperModelSnapshot } from './model';
 import type { HyperModelPortClient } from './modelPort';
 import { createSplitViewController, planSplitViews } from './splitViewController';
 import type { TabOwnership } from './tabOwnership';
 import { hyperBookmarkTree, spaceTabsFolder, testBookmark, testFolder } from './testBookmarkTree';
-import { fakeStorageArea, testTab } from './testFixtures';
+import { fakeStorageArea, stubModelReader, testTab } from './testFixtures';
 
 const client: HyperModelPortClient = { clientId: 'sidebar', role: 'sidebar', windowId: 3 };
 
@@ -120,18 +121,14 @@ const install = (
     ownerships[20] = { backingId: 'backing-20', spaceId: 'green' };
     return { tab: opened };
   });
-  const store = {
-    get: () => snapshotOf({ ownerships, tabs, tabsRoot }),
-    sub: () => () => undefined,
-  } as unknown as HyperModelStore;
   const controller = createSplitViewController({
     browserSettled: async () => undefined,
     dissolveSplitViewFolder,
     gatherSplitViewFolder,
     getTabOwnership: async (tabId) => ownerships[tabId],
     openTabInSpace,
+    model: stubModelReader(() => snapshotOf({ ownerships, tabs, tabsRoot })).reader,
     queueMutation: (operation) => operation(),
-    store,
   });
   return {
     controller,

@@ -27,13 +27,12 @@ describe('browser command intent handlers', () => {
     const goForward = vi.fn(async () => undefined);
     const getZoom = vi.fn(async () => 1);
     const setZoom = vi.fn(async () => undefined);
-    const openSidebar = vi.fn(async () => undefined);
     vi.stubGlobal('browser', {
       sessions: { restore },
       tabs: { getZoom, goBack, goForward, reload, setZoom, update },
       windows: { create, get, update: updateWindow },
     });
-    const handlers = createBrowserCommandIntentHandlers({ openSidebar, queueMutation });
+    const handlers = createBrowserCommandIntentHandlers({ queueMutation });
 
     await handlers.createWindow!.run({}, client);
     await handlers.createWindow!.run({ incognito: true }, client);
@@ -48,8 +47,6 @@ describe('browser command intent handlers', () => {
     await handlers.setTabZoom!.run({ mode: 'out', tabId: 7 }, client);
     await handlers.setTabZoom!.run({ mode: 'reset', tabId: 7 }, client);
     await handlers.toggleWindowFullscreen!.run({}, client);
-    const opening = handlers.openSidebar!.admit?.({}, client) as Promise<void>;
-    await handlers.openSidebar!.run({}, client, undefined, opening);
 
     expect(create).toHaveBeenNthCalledWith(1, {});
     expect(create).toHaveBeenNthCalledWith(2, { incognito: true });
@@ -65,17 +62,13 @@ describe('browser command intent handlers', () => {
     expect(setZoom).toHaveBeenNthCalledWith(3, 7, 1);
     expect(get).toHaveBeenCalledWith(3);
     expect(updateWindow).toHaveBeenCalledWith(3, { state: 'fullscreen' });
-    expect(openSidebar).toHaveBeenCalledWith(3);
     expect(handlers.detachTab!.targets({ tabId: 7 }, client))
       .toEqual(['tab:7', 'window:3']);
   });
 
   it('rejects malformed and unsupported commands before their effects run', async () => {
     vi.stubGlobal('browser', { tabs: {} });
-    const handlers = createBrowserCommandIntentHandlers({
-      openSidebar: vi.fn(async () => undefined),
-      queueMutation,
-    });
+    const handlers = createBrowserCommandIntentHandlers({ queueMutation });
 
     expect(() => handlers.setTabZoom!.targets({ mode: 'nearby', tabId: 7 }, client)).toThrow();
     await expect(handlers.restoreClosedTab!.run({}, client))

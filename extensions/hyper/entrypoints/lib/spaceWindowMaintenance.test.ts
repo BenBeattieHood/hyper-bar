@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adoptGroup, emptyGroupOwnershipRegistry, type GroupOwnership } from './groupOwnership';
-import type { HyperModelSnapshot, HyperModelStore } from './model';
+import type { HyperModelSnapshot } from './model';
 import {
   createSpaceWindowMaintenance,
   defaultWindowSpaceId,
   groupColourSignature,
   planWindowSpaces,
 } from './spaceWindowMaintenance';
-import { fakeStorageArea, testTab } from './testFixtures';
+import { fakeStorageArea, stubModelReader, testTab } from './testFixtures';
 import { activeSpaceKey } from './windowState';
 
 const WINDOW_ID = 1;
@@ -137,7 +137,7 @@ describe('space window maintenance', () => {
       windows: { get: async (id: number) => normalWindow(id) },
     });
     let current = initial;
-    let commit: (() => void) | undefined;
+    const model = stubModelReader(() => current);
     const calls: string[] = [];
     const maintenance = createSpaceWindowMaintenance({
       browserSettled: async () => undefined,
@@ -159,17 +159,11 @@ describe('space window maintenance', () => {
       showSpace: async (spaceId) => {
         calls.push(`show ${spaceId}`);
       },
-      store: {
-        get: () => current,
-        sub: (_atom: unknown, listener: () => void) => {
-          commit = listener;
-          return () => undefined;
-        },
-      } as unknown as HyperModelStore,
+      model: model.reader,
     });
     const update = (next: HyperModelSnapshot) => {
       current = next;
-      commit?.();
+      model.notify();
     };
     return { calls, maintenance, session, update };
   }
@@ -210,13 +204,11 @@ describe('space window maintenance', () => {
     await vi.waitFor(() => expect(calls).toEqual(['order work,home', 'colours', 'colours']));
   });
 
-  it('runs the colour pass again on the next change after the browser refused a recolour', async () => {
+  it('runs the colour pass again after the browser refused a recolour, though nothing it reads changed', async () => {
     const shown = snapshot({ activeSpaceIds: { 1: 'work' } });
-    const { calls, maintenance, update } = harness(shown, [false]);
+    const { calls, maintenance } = harness(shown, [false]);
     maintenance.start();
     await vi.waitFor(() => expect(calls).toEqual(['order work,home', 'colours']));
-
-    update(snapshot({ activeSpaceIds: { 1: 'work' } }));
 
     await vi.waitFor(() => expect(calls).toEqual(['order work,home', 'colours', 'colours']));
   });

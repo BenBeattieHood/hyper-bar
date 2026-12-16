@@ -42,13 +42,20 @@ It then opens with `reuse: 'browser'`, so a tab of that space with the same `nor
 
 ## 13.4 Ordinary navigation deduplication
 
+§13.4 to §13.7 describe the Balanced level of the `deduplication` preference, the default; §13.8 says what None and Max change.
+
 When one existing tab navigates to an already-open strict normalized URL in its current space and window, background logic may focus the existing target and restore the source's previous navigation.
 Guard with source generation, prior URL/backing, same-context ownership, target ownership, and final source/target URL checks.
 Focus the destination before restoring the source.
 A focused, opener-linked new tab that a page opened for itself is deduped the same way.
 
+A new tab page the user opens (`Ctrl/Cmd+T`, the new tab button) from another page is deduped too: when the space already has a new tab page in that window, the new one closes and the most recently used of the space's unpinned new tab pages is focused instead.
+One opened while the user is on a new tab page is kept, so several new tab pages can be opened in a row.
+The page the user was on is the window's other tab with the latest `lastAccessed`, since the browser stamps the tab it leaves.
+Space-switch blank tabs and other tabs Hyper opens are never deduped this way.
+
 Such a duplicate was very probably accidental, so deduplication is an opt-out follow-up ([§27](27-timed-messages.md) case b).
-Show a "Deduplicated tab" timed message in that window's header with a cross button.
+Show a "Deduplicated tab" timed message in that window's header with a cross button; at Max it is "Duplicate prevented" with an undo button, which acts the same.
 The cross cancels deduplication: it lets the source tab make the navigation it was taken back from.
 A source tab that was closed instead opens again at its old index in its window, as a tab Hyper opened.
 The tab the user kept is not deduped again, nor offered "Deduplicate?", until it shows another page.
@@ -71,8 +78,7 @@ Chromium's Duplicate names the active tab as opener, like a page's link, and cop
 ## 13.6 A page already open in another space
 
 When the user opens a page that a tab in another space already shows, the page opens as asked, because the user may want it in this space too.
-Hyper then offers the other tab as an opt-in follow-up ([§27](27-timed-messages.md) case a): "Already open in [space].
-Switch instead?", with a tick, in the window the user opened it in, lasting while the user's tab stays in that window.
+Hyper then offers the other tab as an opt-in follow-up ([§27](27-timed-messages.md) case a): "Link open in [space]. Switch?", with a tick, in the window the user opened it in, lasting while the user's tab stays in that window.
 It covers a tab navigated by a link, the address bar or new-tab and page Search, and a new tab a link, the address bar or another app opened.
 
 - Pages match by strict normalized URL, as same-space dedupe does (§9): the fragment and a trailing slash are ignored, the query is not.
@@ -88,4 +94,36 @@ Otherwise the window that tab is in switches to its space, as a sidebar tab clic
 A user's tab that has meanwhile left the page is left alone.
 Hyper's back navigation is neither deduped nor offered again.
 Expiry or a newer message does nothing.
+
+At Max the switch happens at once, as the tick would make it, and "Switched to [space]" shows with an undo button ([§27](27-timed-messages.md) case c) in the window the other tab is in.
+Undo opens the page again as a new tab in the user's space and window, as a duplicate Hyper keeps, and shows it there.
+
 `crossSpaceDuplicates.ts` owns the offer; `tabNavigationIngress.ts` calls it after routing each navigation.
+
+## 13.7 The kept tab takes the closed copy's place
+
+When deduplication closes a tab in favour of another, the tab the user kept moves to where the closed one stood in the space's tab tree, once the move can no longer be undone.
+That is when the closing message leaves without its button pressed: its countdown ends, it is dismissed, or a newer message replaces it (`settle` in `timedMessages.ts`).
+A ticked "Deduplicate?" moves the original straight away.
+A cancelled dedupe, or one undone, moves nothing.
+
+- The place is named by the closed tab's neighbours in its folder, read before it closes, so other changes meanwhile do not shift it.
+- The kept tab moves only within one parent: both at the space's top level, or both in the same tab folder.
+  One in another folder or in a split view stays where the user put it.
+- It moves only while it is still in the same space and window and still shows the page.
+- The browser's tab strip follows only when Re-arrange browser tab bar is on (§17.2), since the move is made in the tab tree.
+
+`dedupeWinnerPlacement.ts` remembers and restores the place.
+
+## 13.8 Deduplication levels
+
+The `deduplication` preference, a three-stop slider in Settings, sets how hard Hyper keeps one tab per page.
+
+| Level | Same space (§13.4, §13.5) | Another space (§13.6) |
+| --- | --- | --- |
+| None | Nothing is deduplicated or offered. | Nothing is offered. |
+| Balanced (default) | As §13.4 and §13.5 describe. | "Link open in [space]. Switch?" |
+| Max | §13.4, plus links opened in the background and links from other apps are closed as §13.4 closes a new tab, with "Duplicate prevented" and undo. Duplicate and `Alt`-click are still kept with "Deduplicate?". | Switches at once, with "Switched to [space]" and undo. |
+
+At every level, a bookmark, favourite or Search result click still shows the tab that has the page (§13.1 to §13.3), and the broom still closes a folder's copies, because those are things the user asks for.
+`preventsDuplicate` in `duplicateController.ts` decides which new tabs Max prevents, and `tabNavigationIngress.ts` sends them to `navigationDedupe.ts` rather than keeping them.

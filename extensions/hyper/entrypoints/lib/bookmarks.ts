@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { addToMapList, addToMapSet, isRecord } from './collections';
 import { normaliseQuery } from './searchText';
 import { type TabGroupColour } from './tabGroups';
@@ -9,6 +10,8 @@ export type BrowserTab = Browser.tabs.Tab;
 export interface Space {
   /** Set while the space is archived: hidden from pagination, with its tabs parked until it returns. */
   archived?: true;
+  /** Whether the space groups its top-level tabs by domain; absent, it follows the setting for new spaces. */
+  autofolders?: boolean;
   /**
    * The colour the space's tab groups wear, filled by the model from the live
    * groups. Absent when the space has no group, or was read from bookmarks alone.
@@ -133,9 +136,13 @@ export function serializeBookmarkTitle(
       return Object.keys(compactValue).length > 0 ? [[key, compactValue]] : [];
     },
   ));
-  return Object.keys(compactMetadata).length > 0
-    ? `${title.trimEnd()} ${JSON.stringify(compactMetadata)}`.trimStart()
-    : title.trimEnd();
+  if (Object.keys(compactMetadata).length > 0) {
+    return `${title.trimEnd()} ${JSON.stringify(compactMetadata)}`.trimStart();
+  }
+  // A visible title can end in what reads as metadata, such as a page title a
+  // site chose; empty metadata after it keeps it read back as words.
+  const visible = title.trimEnd();
+  return parseBookmarkTitle(visible).title === visible ? visible : `${visible} {}`;
 }
 
 export function visibleBookmarkTitle(node: Pick<BookmarkNode, 'title'>): string {
@@ -317,6 +324,28 @@ export function spaceBookmarkTitleWithoutColour(node: Pick<BookmarkNode, 'title'
 /** Whether a space folder's title marks it archived. */
 export function spaceBookmarkArchived(node: Pick<BookmarkNode, 'title'>): boolean {
   return bookmarkHyperMetadata(node).archived === true;
+}
+
+/**
+ * Whether a space groups its top-level tabs by domain (build spec §17): its own
+ * choice, or for a space without one, the choice for new spaces.
+ */
+export function spaceUsesAutofolders(
+  space: Pick<Space, 'autofolders'> | undefined,
+  preferences: { autofolders: boolean },
+): boolean {
+  return space?.autofolders ?? preferences.autofolders;
+}
+
+/** Whether a space folder's title turns autofolders on or off, absent when it leaves that to the setting for new spaces. */
+export function spaceBookmarkAutofolders(node: Pick<BookmarkNode, 'title'>): boolean | undefined {
+  const value = bookmarkHyperMetadata(node).autofolders;
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+/** A space folder title that records whether the space uses autofolders, keeping its name and other metadata. */
+export function spaceBookmarkTitleWithAutofolders(node: Pick<BookmarkNode, 'title'>, enabled: boolean): string {
+  return bookmarkTitleWithHyper(node.title, { autofolders: enabled });
 }
 
 export function spaceBookmarkTitleWithArchived(
@@ -834,6 +863,12 @@ function favouriteSlotsFromStructure(
   return arrangeFavouriteSlots(structure?.favourites.children ?? []);
 }
 
+/** The autofolders field a space folder's title gives its Space, or nothing when it follows the setting for new spaces. */
+const autofoldersOf = (folder: BookmarkNode) => {
+  const autofolders = spaceBookmarkAutofolders(folder);
+  return autofolders === undefined ? {} : { autofolders };
+};
+
 function spacesFromStructure(structure: HyperBookmarkStructure | null): Space[] {
   return (structure?.spaces.children ?? [])
     .filter((node) => !node.url)
@@ -841,6 +876,7 @@ function spacesFromStructure(structure: HyperBookmarkStructure | null): Space[] 
       const bookmarkRoot = folder.children?.find(isSpaceBookmarksFolder);
       return {
         ...(spaceBookmarkArchived(folder) ? { archived: true as const } : {}),
+        ...autofoldersOf(folder),
         id: folder.id,
         rootId: bookmarkRoot?.id,
         title: visibleBookmarkTitle(folder) || 'Untitled space',

@@ -1,0 +1,695 @@
+.site-quote {
+  --quote-purple: #6001d2;
+  --quote-purple-fill: #6001d2;
+  --quote-purple-tint: #f4eefc;
+  --quote-on-tint: #6001d2;
+  --quote-bg: #fff;
+  --quote-header-bg: #fff;
+  --quote-text: #232a31;
+  --quote-muted: #5b636a;
+  --quote-rule: #e0e4e9;
+  --quote-rule-soft: #f0f3f5;
+  --quote-outline: #c4c9cf;
+  --quote-field: #f0f3f5;
+  --quote-hover: #f0f3f5;
+  --quote-button-bg: #fff;
+  --quote-up: #008a3e;
+  --quote-down: #d60a22;
+  --quote-on-tone: #fff;
+  --quote-grid: #eef0f2;
+  --quote-guide: #8c9399;
+  --quote-readout-bg: #232a31;
+  --quote-readout-text: #fff;
+  --quote-readout-muted: #c4c9cf;
+  min-height: 100%;
+  box-sizing: border-box;
+  background: var(--quote-bg);
+  color: var(--quote-text);
+  font: 14px/1.45 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+.site-quote *,
+.site-quote *::before,
+.site-quote *::after {
+  box-sizing: border-box;
+}
+
+.site-quote :where(h1, h2, p, ul, dl, dd) {
+  margin: 0;
+}
+
+.site-quote :where(ul) {
+  padding: 0;
+  list-style: none;
+}
+
+.site-quote :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-quote :where(button) {
+  font: inherit;
+  cursor: pointer;
+}
+
+.site-quote .is-up {
+  --quote-tone: var(--quote-up);
+}
+
+.site-quote .is-down {
+  --quote-tone: var(--quote-down);
+}
+
+.site-quote-move,
+.site-quote-spark,
+.site-quote-range-move {
+  color: var(--quote-tone);
+}
+
+.site-quote-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px;
+  padding: 12px 28px;
+  background: var(--quote-header-bg);
+}
+
+.site-quote-wordmark {
+  color: var(--quote-purple);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+
+.site-quote-wordmark span {
+  margin: 0 1px;
+  font-weight: 300;
+}
+
+.site-quote-search {
+  display: flex;
+  align-items: center;
+  max-width: 640px;
+  height: 42px;
+  padding: 3px;
+  border-radius: 21px;
+  background: var(--quote-field);
+}
+
+.site-quote-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+}
+
+.site-quote-search input::placeholder {
+  color: var(--quote-muted);
+}
+
+.site-quote-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--quote-purple-fill);
+  color: #fff;
+}
+
+.site-quote-account {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-weight: 600;
+}
+
+.site-quote-account button {
+  height: 34px;
+  padding: 0 18px;
+  border: 1px solid var(--quote-rule);
+  border-radius: 17px;
+  background: var(--quote-button-bg);
+  color: var(--quote-text);
+  font-weight: 600;
+}
+
+.site-quote-account button:hover {
+  border-color: var(--quote-purple);
+  color: var(--quote-purple);
+}
+
+.site-quote-nav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  overflow: hidden;
+  height: 44px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--quote-rule);
+  background: var(--quote-header-bg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-quote-summary {
+  display: grid;
+  grid-auto-columns: minmax(176px, 1fr);
+  grid-auto-flow: column;
+  overflow: hidden;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--quote-rule);
+}
+
+.site-quote-index {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-right: 1px solid var(--quote-rule);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.site-quote-index:last-child {
+  border-right: 0;
+}
+
+.site-quote-index > span {
+  display: grid;
+}
+
+.site-quote-index strong {
+  font-weight: 700;
+}
+
+.site-quote-spark {
+  flex: none;
+  width: 56px;
+  height: 24px;
+}
+
+.site-quote-tabs {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--quote-rule);
+  white-space: nowrap;
+}
+
+.site-quote-tabs span {
+  padding: 12px;
+  color: var(--quote-muted);
+  font-weight: 600;
+}
+
+.site-quote-tabs .is-current {
+  box-shadow: inset 0 -3px var(--quote-purple);
+  color: var(--quote-text);
+}
+
+.site-quote-main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 28px 48px;
+}
+
+.site-quote-exchange {
+  color: var(--quote-muted);
+  font-size: 12px;
+}
+
+.site-quote-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 2px;
+}
+
+.site-quote-name h1 {
+  margin-right: 4px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.site-quote-name button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--quote-outline);
+  border-radius: 16px;
+  background: var(--quote-button-bg);
+  color: var(--quote-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.site-quote-name button:hover {
+  border-color: var(--quote-purple);
+}
+
+.site-quote-name button.is-following {
+  border-color: var(--quote-purple);
+  background: var(--quote-purple-tint);
+  color: var(--quote-on-tint);
+}
+
+.site-quote-prices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 48px;
+  margin: 14px 0 20px;
+}
+
+.site-quote-prices > span {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  justify-content: start;
+  column-gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-quote-price {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.site-quote-after {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.site-quote-move {
+  font-weight: 600;
+}
+
+.site-quote-move.is-big {
+  font-size: 20px;
+}
+
+.site-quote-when {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  color: var(--quote-muted);
+  font-size: 12px;
+}
+
+.site-quote-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+}
+
+.site-quote-card {
+  padding: 16px;
+  border: 1px solid var(--quote-rule);
+  border-radius: 12px;
+}
+
+.site-quote-card h2 {
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.site-quote-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 16px;
+}
+
+.site-quote-ranges {
+  display: flex;
+  gap: 2px;
+}
+
+.site-quote-ranges button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--quote-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.site-quote-ranges button:hover {
+  background: var(--quote-hover);
+  color: var(--quote-text);
+}
+
+.site-quote-ranges button[aria-selected='true'] {
+  background: var(--quote-purple-tint);
+  color: var(--quote-on-tint);
+}
+
+.site-quote-range-move {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-quote-chart-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--quote-rule);
+  border-radius: 6px;
+  color: var(--quote-muted);
+  font-size: 13px;
+}
+
+.site-quote-advanced {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--quote-purple);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.site-quote-advanced:hover {
+  text-decoration: underline;
+}
+
+.site-quote-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  grid-template-rows: 300px 26px;
+  color: var(--quote-tone);
+}
+
+.site-quote-plot {
+  position: relative;
+  cursor: crosshair;
+}
+
+.site-quote-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.site-quote-grid,
+.site-quote-baseline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--quote-grid);
+}
+
+.site-quote-baseline {
+  border-top: 1px dashed var(--quote-guide);
+}
+
+.site-quote-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--quote-guide);
+  pointer-events: none;
+}
+
+.site-quote-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--quote-bg);
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 1px currentColor;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.site-quote-readout {
+  position: absolute;
+  top: 4px;
+  display: flex;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--quote-readout-bg);
+  color: var(--quote-readout-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.site-quote-readout span {
+  color: var(--quote-readout-muted);
+}
+
+.site-quote-axis {
+  position: relative;
+}
+
+.site-quote-axis span {
+  position: absolute;
+  left: 10px;
+  color: var(--quote-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-50%);
+}
+
+.site-quote-axis .site-quote-axis-price {
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--quote-tone);
+  color: var(--quote-on-tone);
+  font-weight: 600;
+}
+
+.site-quote-times {
+  position: relative;
+}
+
+.site-quote-times span {
+  position: absolute;
+  top: 8px;
+  color: var(--quote-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.site-quote-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+  margin-top: 20px;
+}
+
+.site-quote-stats dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--quote-rule);
+}
+
+.site-quote-stats dt {
+  color: var(--quote-muted);
+}
+
+.site-quote-stats dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.site-quote-news {
+  margin-top: 28px;
+}
+
+.site-quote-news h2 {
+  margin-bottom: 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.site-quote-news a {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--quote-rule);
+}
+
+.site-quote-news-art {
+  height: 88px;
+}
+
+.site-quote-news-headline {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.site-quote-news a:hover .site-quote-news-headline {
+  color: var(--quote-purple);
+}
+
+.site-quote-news-meta {
+  display: block;
+  margin-top: 6px;
+  color: var(--quote-muted);
+  font-size: 12px;
+}
+
+.site-quote-side {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+
+.site-quote-side table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-quote-side td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--quote-rule-soft);
+  text-align: right;
+}
+
+.site-quote-side td:first-child {
+  max-width: 150px;
+  text-align: left;
+}
+
+.site-quote-side td:first-child > :first-child {
+  display: block;
+  font-weight: 700;
+}
+
+.site-quote-side td a {
+  color: var(--quote-purple);
+}
+
+.site-quote-side td a:hover {
+  text-decoration: underline;
+}
+
+.site-quote-side td:first-child span {
+  display: block;
+  overflow: hidden;
+  color: var(--quote-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-quote-links a {
+  display: block;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--quote-rule-soft);
+  font-weight: 600;
+}
+
+.site-quote-links li:last-child a {
+  border-bottom: 0;
+}
+
+.site-quote-links a:hover {
+  color: var(--quote-purple);
+}
+
+/* Yahoo Finance's dark theme, from its Fuji tokens: the light-dark() pairs and the --yb-* header colours. */
+[data-color-scheme='dark'] .site-quote {
+  --quote-purple: #9d61ff;
+  --quote-purple-fill: #7d2eff;
+  --quote-purple-tint: #3d0c7a;
+  --quote-on-tint: #e5d0ff;
+  --quote-bg: #14181c;
+  --quote-header-bg: #101518;
+  --quote-text: #e3e3e3;
+  --quote-muted: #98a5b0;
+  --quote-rule: #363f44;
+  --quote-rule-soft: #21282e;
+  --quote-outline: #606a74;
+  --quote-field: #232a31;
+  --quote-hover: #21282e;
+  --quote-button-bg: #1d2228;
+  --quote-up: #00aa76;
+  --quote-down: #ff4143;
+  --quote-on-tone: #14181c;
+  --quote-grid: #21282e;
+  --quote-guide: #606a74;
+  --quote-readout-bg: #363f44;
+  --quote-readout-text: #fff;
+  --quote-readout-muted: #c7cdd2;
+}
+
+@container hyper-browser-page (max-width: 980px) {
+  .site-quote-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .site-quote-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .site-quote-account > span {
+    display: none;
+  }
+}
+
+@container hyper-browser-page (max-width: 720px) {
+  .site-quote-header {
+    gap: 16px;
+    padding: 12px 20px;
+  }
+
+  .site-quote-main {
+    padding: 16px 20px 40px;
+  }
+
+  .site-quote-stats,
+  .site-quote-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .site-quote-range-move {
+    margin-left: 0;
+  }
+
+  .site-quote-chart {
+    grid-template-rows: 240px 26px;
+  }
+}

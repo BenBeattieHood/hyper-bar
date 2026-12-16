@@ -1,70 +1,71 @@
-import { useMemo, useState } from 'react';
-import type { BrowserTab } from '../../lib/bookmarks';
-import { mediaControlTabs, type TabMediaState } from '../../lib/mediaState';
-
-interface UseMediaControlsOptions {
-  currentWindowId: number | null;
-  media: {
-    mediaControlAvailable: boolean;
-    mediaRetainedTabId?: number;
-    mediaTarget?: TabMediaState;
-    setTabMediaPlayback: (tabId: number, state: 'paused' | 'playing') => Promise<void>;
-  };
-  tabs: BrowserTab[];
-}
+import { useMemo, useRef, useState } from 'react';
+import type { MediaPlaybackState } from '../../lib/mediaControl';
+import { mediaControlTabs } from '../../lib/mediaState';
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 
 /**
  * The background owns media observation and the current target. The sidebar
  * merely chooses how that committed state is presented and submits playback
- * changes as explicit intents.
+ * changes as explicit intents. With no media of its own, a window presents
+ * another window's Now Playing, which it controls by role.
  */
-export function useMediaControls({
-  currentWindowId,
-  media,
-  tabs,
-}: UseMediaControlsOptions) {
-  const {
-    mediaControlAvailable,
-    mediaRetainedTabId,
-    mediaTarget,
-    setTabMediaPlayback,
-  } = media;
+export function useMediaControls() {
+  const { controlRemoteNowPlaying, setTabMediaPlayback } = useSidebarActions();
+  const currentWindowId = useSidebarState('currentWindowId');
+  const mediaControlAvailable = useSidebarState('mediaControlAvailable');
+  const mediaRetainedTabId = useSidebarState('mediaRetainedTabId');
+  const mediaTarget = useSidebarState('mediaTarget');
+  const remoteNowPlaying = useSidebarState('remoteNowPlaying');
+  const tabs = useSidebarState('tabs');
   const [isUpdating, setIsUpdating] = useState(false);
   const displayTabs = useMemo(
     () => mediaControlTabs(tabs, currentWindowId, mediaTarget, mediaRetainedTabId),
     [currentWindowId, mediaRetainedTabId, mediaTarget, tabs],
   );
   const selectedTab = displayTabs.find((tab) => tab.id !== undefined);
+  const remote = selectedTab ? undefined : remoteNowPlaying;
   const targetForSelected = mediaTarget && mediaTarget.tabId === selectedTab?.id
     ? mediaTarget
     : undefined;
+  const committedPlaybackState = remote ? remote.playbackState : targetForSelected?.state;
   // A retained tab that has fallen silent without a committed paused target is
   // still shown, but dimmed and uncontrollable, until the background recaptures
   // its media or releases the slot.
-  const isUnavailable = selectedTab !== undefined &&
-    !selectedTab.audible &&
-    targetForSelected?.state !== 'paused';
+  const isUnavailable = remote
+    ? !remote.audible && committedPlaybackState !== 'paused'
+    : selectedTab !== undefined && !selectedTab.audible && committedPlaybackState !== 'paused';
+  // Between tracks the player can vanish before the slot is released; the
+  // dimmed control keeps the play/pause it had rather than turning into mute.
+  const mediaKey = remote ? `remote:${remote.title}` : selectedTab?.id;
+  const lastPlaybackRef = useRef<{ key: typeof mediaKey; state: MediaPlaybackState } | undefined>(undefined);
+  if (committedPlaybackState) lastPlaybackRef.current = { key: mediaKey, state: committedPlaybackState };
+  const lastPlayback = lastPlaybackRef.current;
+  const playbackState = committedPlaybackState ??
+    (isUnavailable && lastPlayback && lastPlayback.key === mediaKey ? lastPlayback.state : undefined);
 
   const togglePlayback = async () => {
-    if (!mediaTarget || isUpdating || !mediaControlAvailable) return;
+    if (isUpdating || isUnavailable || !mediaControlAvailable || !playbackState) return;
+    const next: MediaPlaybackState = playbackState === 'playing' ? 'paused' : 'playing';
     setIsUpdating(true);
     try {
-      await setTabMediaPlayback(
-        mediaTarget.tabId,
-        mediaTarget.state === 'playing' ? 'paused' : 'playing',
-      );
+      if (remote) {
+        await controlRemoteNowPlaying({ action: 'setPlayback', state: next });
+      } else if (mediaTarget) {
+        await setTabMediaPlayback(mediaTarget.tabId, next);
+      }
     } finally {
       setIsUpdating(false);
     }
   };
 
   return {
-    controlledTabId: mediaTarget?.tabId,
+    controlledTabId: remote ? undefined : mediaTarget?.tabId,
     displayTabs,
     isUnavailable,
     isUpdating,
     playbackAccessEnabled: mediaControlAvailable,
-    playbackState: targetForSelected?.state,
+    playbackState,
+    remote,
     togglePlayback,
   };
 }

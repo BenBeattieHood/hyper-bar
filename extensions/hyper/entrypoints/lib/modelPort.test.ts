@@ -1,11 +1,11 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adoptGroup, emptyGroupOwnershipRegistry } from './groupOwnership';
 import {
-  createHyperModelStore,
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   materialiseHyperModel,
-  setCommandStatusesAtom,
   type BrowserObservation,
   type RuntimeMetadata,
 } from './model';
@@ -18,6 +18,7 @@ import {
   startHyperModelPortServer,
 } from './modelPort';
 import { HYPER_BUILD_ID } from './modelProtocol';
+import { applyProjectionPatch, type ProjectionPatchOp } from './projectionPatch';
 import { hyperBookmarkTree, testBookmark, testFolder } from './testBookmarkTree';
 
 const extensionUrl = (path: string) => `chrome-extension://hyper${path}`;
@@ -30,7 +31,7 @@ interface FakePort {
   onDisconnect: { addListener(listener: () => void): void };
   onMessage: { addListener(listener: (message: unknown) => void): void };
   postMessage: ReturnType<typeof vi.fn>;
-  sender?: { tab?: { id?: number; windowId?: number }; url?: string };
+  sender?: { frameId?: number; tab?: { id?: number; windowId?: number }; url?: string };
 }
 
 function fakePort(sender: FakePort['sender']): FakePort {
@@ -75,8 +76,9 @@ const hello = <Role extends string>(role: Role, windowId?: number) => ({
 });
 const sidebarHello = (windowId: number) => hello('sidebar', windowId);
 const pageSearchUrl = (windowId: number) =>
-  `chrome-extension://hyper/newtab.html?mode=search-overlay&sourceTabId=4&sourceWindowId=${windowId}`;
-const tabSender = (url: string) => ({ tab: { id: 4, windowId: 7 }, url });
+  `chrome-extension://hyper/newtab.html?mode=search-overlay&sourceTabId=4&sourceWindowId=${windowId}&token=issued`;
+const tabSender = (url: string, frameId = 0) => ({ frameId, tab: { id: 4, windowId: 7 }, url });
+const issued = (tabId: number, token: string) => tabId === 4 && token === 'issued';
 const sidepanelPort = () => fakePort({ url: extensionUrl('/sidepanel.html') });
 const pageSearchPort = () => fakePort({ tab: { id: 4, windowId: 1 }, url: pageSearchUrl(1) });
 const intent = (commandId: string, kind: string, payload?: unknown) =>
@@ -84,7 +86,7 @@ const intent = (commandId: string, kind: string, payload?: unknown) =>
 const normalWindow = (id: number) => ({ id, incognito: false, type: 'normal' }) as Browser.windows.Window;
 
 function storeWithWindowOne() {
-  return createHyperModelStore({
+  return createHyperModel({
     browser: { ...emptyBrowserObservation, windows: [normalWindow(1)] },
     runtime: emptyRuntimeMetadata,
   });
@@ -141,14 +143,24 @@ function windowScopedSnapshot() {
 }
 
 describe('Hyper model port policy', () => {
-  it('authenticates page Search by its source tab but never projects the root model to it', () => {
-    expect(resolveHyperModelPortRole(tabSender(pageSearchUrl(7)), hello('page-search'), extensionUrl))
-      .toBe('page-search');
+  it('authenticates page Search by its source tab and the token issued with its overlay', () => {
+    const pageSearch = (url: string, authorize?: typeof issued) =>
+      resolveHyperModelPortRole(tabSender(url), hello('page-search'), extensionUrl, { pageSearch: authorize });
+
+    expect(pageSearch(pageSearchUrl(7), issued)).toBe('page-search');
+    expect(pageSearch(pageSearchUrl(7).replace('issued', 'guessed'), issued)).toBeUndefined();
+    expect(pageSearch(pageSearchUrl(7).replace('&token=issued', ''), issued)).toBeUndefined();
+    expect(pageSearch(pageSearchUrl(7))).toBeUndefined();
   });
 
   it('authenticates a New Tab from the browser sender without a claimed window', () => {
     expect(resolveHyperModelPortRole(tabSender(extensionUrl('/newtab.html')), hello('newtab'), extensionUrl))
       .toBe('newtab');
+  });
+
+  it('does not give a New Tab that a website frames the New Tab role', () => {
+    expect(resolveHyperModelPortRole(tabSender(extensionUrl('/newtab.html'), 3), hello('newtab'), extensionUrl))
+      .toBeUndefined();
   });
 
   it('does not allow a page-search URL to claim the normal New Tab role', () => {
@@ -164,6 +176,8 @@ describe('Hyper model port policy', () => {
     expect(canSubmitHyperModelIntent('page-search', 'navigateTab')).toBe(true);
     expect(canSubmitHyperModelIntent('page-search', 'setTabMediaPlayback')).toBe(true);
     expect(canSubmitHyperModelIntent('page-search', 'setTabMuted')).toBe(true);
+    expect(canSubmitHyperModelIntent('page-search', 'controlRemoteNowPlaying', { action: 'focus' })).toBe(true);
+    expect(canSubmitHyperModelIntent('page-search', 'controlRemoteNowPlaying', { action: 'return' })).toBe(false);
     expect(canSubmitHyperModelIntent('page-search', 'closeTabs', {
       condition: 'page-in-space',
       source: { kind: 'tab', tabId: 7 },
@@ -178,6 +192,10 @@ describe('Hyper model port policy', () => {
     })).toBe(false);
     expect(canSubmitHyperModelIntent('page-search', 'closeTabs')).toBe(false);
     expect(canSubmitHyperModelIntent('page-search', 'deleteSpace')).toBe(false);
+    expect(canSubmitHyperModelIntent('page-search', 'setPreference', { key: 'pageTextSearch', value: true })).toBe(true);
+    expect(canSubmitHyperModelIntent('page-search', 'setPreference', { key: 'autofolders', value: true })).toBe(false);
+    expect(canSubmitHyperModelIntent('page-search', 'setPreference', { key: 'inPageSidebarWidth', value: 900 })).toBe(false);
+    expect(canSubmitHyperModelIntent('page-search', 'showSettings', { setting: 'timedMessageSeconds' })).toBe(true);
     expect(canSubmitHyperModelIntent('sidebar', 'deleteSpace')).toBe(true);
   });
 
@@ -187,11 +205,9 @@ describe('Hyper model port policy', () => {
     expect(projectHyperModelForClient(snapshot, 'sidebar', 1)).toMatchObject({
       bookmarkImportInProgress: false,
       revision: 5,
-      window: {
-        groupIdsBySpace: { one: 3 },
-        tabOwnerships: { 10: { spaceId: 'one' } },
-        tabs: [{ id: 10 }],
-      },
+      tabOwnerships: { 10: { spaceId: 'one' } },
+      tabs: [{ id: 10 }],
+      window: { groupIdsBySpace: { one: 3 } },
     });
     expect(projectHyperModelForClient(snapshot, 'newtab', 2)).toBeUndefined();
   });
@@ -219,6 +235,30 @@ describe('Hyper model port policy', () => {
     expect(projection?.tabs.map((tab) => tab.id)).toEqual([10]);
     expect(projection?.tabOwnerships).toEqual({ 10: { spaceId: 'one' } });
     expect(projection).not.toHaveProperty('tabContents');
+  });
+
+  it('projects another window\'s Now Playing by its face and the way back only to the music\'s window', () => {
+    const snapshot = snapshotOf(5, {
+      tabs: [
+        { active: true, id: 10, title: 'Inbox', windowId: 1, url: 'https://mail.example/inbox' } as Browser.tabs.Tab,
+        { active: true, audible: true, id: 11, title: 'Radio', windowId: 2, url: 'https://radio.example/live' } as Browser.tabs.Tab,
+      ],
+      windows: [normalWindow(1), normalWindow(2)],
+    }, { mediaReturn: { mediaTabId: 11, returnTabId: 10 } });
+
+    const away = projectHyperModelForClient(snapshot, 'sidebar', 1)?.window;
+    expect(away?.remoteNowPlaying).toEqual({
+      audible: true,
+      muted: false,
+      siteUrl: 'https://radio.example',
+      title: 'Radio',
+    });
+    expect(away?.nowPlayingReturn).toBeUndefined();
+    expect(JSON.stringify(away?.remoteNowPlaying)).not.toContain('11');
+
+    const playing = projectHyperModelForClient(snapshot, 'sidebar', 2)?.window;
+    expect(playing?.remoteNowPlaying).toBeUndefined();
+    expect(playing?.nowPlayingReturn).toEqual({ title: 'Inbox' });
   });
 
   it('derives remote space presence only for visible local tabs, bookmarks and favourites', () => {
@@ -395,7 +435,7 @@ describe('Hyper model port policy', () => {
 
   it('sends page Search command statuses instead of a model snapshot', () => {
     const open = installRuntime();
-    startHyperModelPortServer(storeWithWindowOne());
+    startHyperModelPortServer(storeWithWindowOne(), { authorizeTabFrames: { pageSearch: issued } });
     const port = pageSearchPort();
 
     open(port);
@@ -411,7 +451,7 @@ describe('Hyper model port policy', () => {
   it('rejects a page Search intent outside its authority', () => {
     const open = installRuntime();
     const submitIntent = vi.fn();
-    startHyperModelPortServer(storeWithWindowOne(), { submitIntent });
+    startHyperModelPortServer(storeWithWindowOne(), { authorizeTabFrames: { pageSearch: issued }, submitIntent });
     const port = pageSearchPort();
 
     open(port);
@@ -456,7 +496,7 @@ describe('Hyper model port policy', () => {
     const store = storeWithWindowOne();
     startHyperModelPortServer(store);
     const port = sidepanelPort();
-    const newTab = fakePort({ tab: { id: 4, windowId: 1 }, url: extensionUrl('/newtab.html') });
+    const newTab = fakePort({ frameId: 0, tab: { id: 4, windowId: 1 }, url: extensionUrl('/newtab.html') });
     const failure = new Error('The port closed before its disconnect event.');
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
@@ -468,17 +508,52 @@ describe('Hyper model port policy', () => {
       newTab.emit({ sequence: 1, type: 'ack' });
       port.postMessage.mockImplementationOnce(() => { throw failure; });
 
-      store.set(setCommandStatusesAtom, {});
+      store.setCommandStatuses({});
 
       expect(port.disconnect).toHaveBeenCalledOnce();
       expect(error).toHaveBeenCalledWith('Unable to deliver the Hyper model.', failure);
       expect(newTab.postMessage).toHaveBeenCalledWith(expect.objectContaining({
         revision: 1,
-        type: 'snapshot',
+        type: 'patch',
       }));
     } finally {
       error.mockRestore();
     }
+  });
+
+  it('sends a view only what changed since the projection it acknowledged', () => {
+    const open = installRuntime();
+    const sources = (title: string) => ({
+      browser: {
+        ...emptyBrowserObservation,
+        tabs: [{ id: 10, title, url: 'https://a.example', windowId: 1 } as Browser.tabs.Tab],
+        windows: [normalWindow(1)],
+      },
+      runtime: emptyRuntimeMetadata,
+    });
+    const store = createHyperModel(sources('Before'));
+    startHyperModelPortServer(store);
+    // What the view receives, as the port carries it.
+    const received = (port: FakePort) => port.postMessage.mock.calls.map(([message]) =>
+      JSON.parse(JSON.stringify(message)) as { ops?: ProjectionPatchOp[]; payload?: unknown; type: string });
+    const held = sidepanelPort();
+    open(held);
+    held.emit(sidebarHello(1));
+    const first = received(held).at(-1)!;
+    held.emit({ sequence: 1, type: 'ack' });
+
+    store.commit({ sources: sources('After') });
+
+    const patch = received(held).at(-1)!;
+    expect(patch.type).toBe('patch');
+    expect(patch.ops).toContainEqual({ op: 'set', path: ['tabs', 0, 'title'], value: 'After' });
+    const fresh = sidepanelPort();
+    open(fresh);
+    fresh.emit(sidebarHello(1));
+    expect(applyProjectionPatch(first.payload, patch.ops!)).toEqual(received(fresh).at(-1)!.payload);
+
+    held.emit({ type: 'resync' });
+    expect(received(held).at(-1)).toMatchObject({ payload: received(fresh).at(-1)!.payload, type: 'snapshot' });
   });
 
   it('disconnects after a malformed message, duplicate hello, or bad acknowledgement', () => {
@@ -504,8 +579,8 @@ describe('Hyper model port policy', () => {
 
   it('prefers the window the browser reports over the one a client claims', () => {
     const open = installRuntime();
-    startHyperModelPortServer(createHyperModelStore());
-    const port = fakePort({ tab: { id: 4, windowId: 7 }, url: extensionUrl('/newtab.html') });
+    startHyperModelPortServer(createHyperModel());
+    const port = fakePort({ frameId: 0, tab: { id: 4, windowId: 7 }, url: extensionUrl('/newtab.html') });
 
     open(port);
     port.emit({ ...sidebarHello(9), role: 'newtab' });
@@ -516,6 +591,27 @@ describe('Hyper model port policy', () => {
       type: 'protocol-error',
     });
     expect(port.disconnect).toHaveBeenCalled();
+  });
+
+  it('waits for a window the model has yet to observe, then projects it', () => {
+    const open = installRuntime();
+    const store = createHyperModel();
+    startHyperModelPortServer(store);
+    const port = sidepanelPort();
+
+    open(port);
+    port.emit(sidebarHello(1));
+    expect(port.postMessage).toHaveBeenCalledOnce();
+    expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'welcome' }));
+
+    store.commit({
+      sources: { browser: { ...emptyBrowserObservation, windows: [normalWindow(1)] }, runtime: emptyRuntimeMetadata },
+    });
+
+    expect(port.disconnect).not.toHaveBeenCalled();
+    expect(port.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ revision: 1, type: 'snapshot' }),
+    );
   });
 
   it('states its build both when it welcomes a view and when it turns one away', () => {
@@ -588,20 +684,29 @@ describe('Hyper model port policy', () => {
       url: `${extensionUrl('/inpage.html')}?token=${token}`,
     });
 
-    expect(resolveHyperModelPortRole(frame('issued'), sidebar, extensionUrl, authorize))
+    expect(resolveHyperModelPortRole(frame('issued'), sidebar, extensionUrl, { inPageSidebar: authorize }))
       .toBe('sidebar');
-    expect(resolveHyperModelPortRole(frame('guessed'), sidebar, extensionUrl, authorize))
+    expect(resolveHyperModelPortRole(frame('guessed'), sidebar, extensionUrl, { inPageSidebar: authorize }))
       .toBeUndefined();
-    expect(resolveHyperModelPortRole(frame('issued', 5), sidebar, extensionUrl, authorize))
+    expect(resolveHyperModelPortRole(frame('issued', 5), sidebar, extensionUrl, { inPageSidebar: authorize }))
+      .toBeUndefined();
+    expect(resolveHyperModelPortRole(frame('issued'), sidebar, extensionUrl, { pageSearch: authorize }))
       .toBeUndefined();
     expect(resolveHyperModelPortRole(frame('issued'), sidebar, extensionUrl)).toBeUndefined();
+  });
+
+  it('admits a help page\'s live sidebar for its own window only', () => {
+    const embed = { tab: { id: 4, windowId: 7 }, url: `${extensionUrl('/helpembed.html')}?pieces=spaces` };
+    expect(resolveHyperModelPortRole(embed, hello('sidebar', 7), extensionUrl)).toBe('sidebar');
+    expect(resolveHyperModelPortRole(embed, hello('sidebar'), extensionUrl)).toBeUndefined();
+    expect(resolveHyperModelPortRole(embed, hello('newtab', 7), extensionUrl)).toBeUndefined();
   });
 
   it('reports the browser sidebar alone, without letting an in-page sidebar evict it', () => {
     const open = installRuntime();
     const onNativeSidebarPresence = vi.fn();
     startHyperModelPortServer(storeWithWindowOne(), {
-      authorizeInPageSidebar: () => true,
+      authorizeTabFrames: { inPageSidebar: () => true },
       onNativeSidebarPresence,
     });
     const native = sidepanelPort();

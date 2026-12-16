@@ -60,15 +60,14 @@ describe('isDirectSearchShortcut', () => {
     ...modifiers,
   });
 
-  it.each([
-    { altKey: true },
-  ])('opens a direct search for modified Enter: %o', (modifiers) => {
-    expect(shortcut(modifiers)).toBe(true);
+  it('opens a direct search for Alt+Enter', () => {
+    expect(shortcut({ altKey: true })).toBe(true);
   });
 
-  it('keeps Ctrl/Cmd+Enter for the selected result', () => {
+  it('leaves Ctrl/Cmd+Enter to open the selected result', () => {
     expect(shortcut({ ctrlKey: true })).toBe(false);
     expect(shortcut({ metaKey: true })).toBe(false);
+    expect(shortcut({ altKey: true, ctrlKey: true })).toBe(false);
   });
 
   it('keeps plain Enter and unrelated modified keys for normal handling', () => {
@@ -91,6 +90,7 @@ describe('opensInNewTab', () => {
   it('treats Ctrl/Cmd+Enter as a request for a new tab', () => {
     expect(opensInNewTab({ ctrlKey: true, metaKey: false })).toBe(true);
     expect(opensInNewTab({ ctrlKey: false, metaKey: true })).toBe(true);
+    expect(opensInNewTab({ ctrlKey: false, metaKey: false })).toBe(false);
   });
 });
 

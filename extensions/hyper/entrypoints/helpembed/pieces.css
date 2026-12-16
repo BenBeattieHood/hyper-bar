@@ -1,0 +1,12 @@
+/* A help page shows only the sidebar pieces its topic is about (build spec §28). */
+html[data-help-pieces]:not([data-help-pieces~="topbar"]) :is(.topbar, .space-colour-track),
+html[data-help-pieces]:not([data-help-pieces~="favourites"]) .favourites-section,
+html[data-help-pieces]:not([data-help-pieces~="lists"]) .tree-section,
+html[data-help-pieces]:not([data-help-pieces~="spaces"]) .space-pagination {
+  display: none;
+}
+
+/* Without the top bar, the rest of the sidebar takes its row and fills the frame. */
+html[data-help-pieces]:not([data-help-pieces~="topbar"]) .app-shell {
+  grid-template-rows: minmax(0, 1fr);
+}

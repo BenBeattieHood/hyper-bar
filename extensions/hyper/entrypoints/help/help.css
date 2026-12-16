@@ -1,0 +1,401 @@
+@import "../newtab/canvas.css";
+
+/* The help pages: the new tab's backdrop, a topic list, the text, and a live slice of the sidebar. */
+:root {
+  --help-embed-width: 360px;
+}
+
+.help-shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  height: 100%;
+  overflow: auto;
+  scroll-padding-top: 24px;
+}
+
+.help-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  height: 100vh;
+  padding: 28px 14px 24px 24px;
+  overflow: auto;
+}
+
+.help-home {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.help-home .newtab-brand {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 7px;
+}
+
+.help-nav ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-nav li a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.help-nav li a:hover {
+  background: var(--surface-control);
+  color: var(--ink);
+}
+
+.help-nav li a[aria-current="page"] {
+  background: var(--surface-hover);
+  color: var(--ink);
+  box-shadow: 0 1px 3px var(--shadow);
+}
+
+.help-nav li a svg {
+  flex: none;
+}
+
+.help-nav-tip {
+  margin: auto 0 0;
+  padding: 0 10px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.help-main {
+  display: grid;
+  grid-template-areas:
+    "header"
+    "article";
+  align-content: start;
+  gap: 0 40px;
+  max-width: 720px;
+  padding: 44px 40px 72px 24px;
+}
+
+.help-main.has-embed {
+  grid-template-areas:
+    "header"
+    "embed"
+    "article";
+}
+
+@media (min-width: 1180px) {
+  .help-main.has-embed {
+    grid-template-areas:
+      "header embed"
+      "article embed";
+    grid-template-columns: minmax(0, 640px) var(--help-embed-width);
+    max-width: none;
+  }
+
+  .help-main.has-embed .help-embed {
+    position: sticky;
+    top: 28px;
+    align-self: start;
+  }
+}
+
+.help-header {
+  grid-area: header;
+}
+
+.help-topic-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-strong);
+  color: var(--accent-strong);
+  box-shadow: 0 4px 14px var(--shadow);
+}
+
+.help-header h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.help-intro {
+  margin: 12px 0 8px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.help-article {
+  grid-area: article;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.help-section {
+  margin-top: 28px;
+}
+
+/* The section a search landed on: tinted, and the tint settles so it marks the place without shouting. */
+.help-section.is-answer,
+.help-section:target {
+  margin-inline: -16px;
+  padding: 12px 16px 2px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  animation: help-answer 1.6s ease-out;
+}
+
+@keyframes help-answer {
+  from {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  to {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-section.is-answer,
+  .help-section:target {
+    animation: none;
+  }
+}
+
+.help-section h2,
+.help-info h2 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.help-article p {
+  margin: 0 0 10px;
+}
+
+.help-article ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+
+.help-article li {
+  margin: 3px 0;
+}
+
+.help-article a,
+.help-intro a {
+  color: var(--accent-strong);
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.help-shell kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-strong);
+  color: var(--ink);
+  font: 600 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.help-keys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.help-keys td {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.help-keys tr:last-child td {
+  border-bottom: 1px solid var(--line);
+}
+
+.help-keys td:first-child {
+  width: 42%;
+  padding-right: 16px;
+}
+
+.help-key-joiner {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.help-info {
+  margin-top: 32px;
+  padding: 18px 20px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-control);
+  font-size: 14px;
+}
+
+.help-info h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.help-info h2 svg {
+  color: var(--accent-strong);
+}
+
+.help-messages {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.help-article .help-messages li {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+/* A still copy of the top bar's timed message: its text, then its one round button. */
+.help-message {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.help-message-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.help-message-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent-strong);
+}
+
+.help-message-button.is-opt-out,
+.help-message-button.is-undo {
+  border-color: var(--warm);
+  color: var(--warm);
+}
+
+.help-message-when {
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.help-no-undo-title {
+  font-weight: 700;
+}
+
+.help-article .help-see-also {
+  margin-top: 4px;
+}
+
+.help-embed {
+  grid-area: embed;
+  width: var(--help-embed-width);
+  max-width: 100%;
+  margin: 24px 0 0;
+}
+
+.help-embed-frame {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--canvas);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.help-embed-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.help-embed figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .help-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .help-nav {
+    position: static;
+    height: auto;
+    padding-bottom: 0;
+    /* A scroll container's row would shrink to nothing in the stacked grid. */
+    overflow: visible;
+  }
+
+  .help-nav ul {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  }
+
+  .help-nav-tip {
+    display: none;
+  }
+
+  .help-main {
+    padding: 24px;
+  }
+}

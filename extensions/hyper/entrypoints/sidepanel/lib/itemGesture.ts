@@ -1,5 +1,13 @@
 import { useRef, type MouseEvent, type PointerEvent } from 'react';
 
+/**
+ * Keeps a middle press from starting the browser's autoscroll, as it does on
+ * Windows, so a middle click can close or open the item instead.
+ */
+export function preventMiddleClickAutoscroll(event: MouseEvent<Element>) {
+  if (event.button === 1) event.preventDefault();
+}
+
 export interface ItemGestureSnapshot {
   time: number;
   pointerX: number;

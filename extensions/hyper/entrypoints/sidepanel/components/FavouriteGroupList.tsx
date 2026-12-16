@@ -21,6 +21,7 @@ import {
 import { bestTabFaviconUrl } from '../../lib/bookmarks';
 import { orderEntriesBySpace, type FavouriteGroup, type FavouriteGroupEntry } from '../lib/favouriteBar';
 import { tileListBox, type FavouriteGroupPlacement } from '../lib/favouriteGroupPlacement';
+import { preventMiddleClickAutoscroll } from '../lib/itemGesture';
 import { isWithin, listen } from '../lib/listen';
 import { popoverMotion } from './WorkspaceMotion';
 import { tabUrl } from '../../lib/urlIdentity';
@@ -277,7 +278,7 @@ export function FavouriteGroupList({
                     event.preventDefault();
                     close?.();
                   }}
-                  onMouseDown={(event) => event.button === 1 && event.preventDefault()}
+                  onMouseDown={preventMiddleClickAutoscroll}
                   onContextMenu={(event) => rowActions.onMenu(event, entry)}
                 >
                   <button

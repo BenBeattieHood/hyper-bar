@@ -1,5 +1,9 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { createKeyedCoalescer } from './async';
-import { findReusableTab, focusTabInWindow, isBlankTabPage, pendingTabOperationIsCurrent, sameNavigationUrl, tabById } from './tabs';
+import type { DedupeWinnerPlacement, DuplicatePlace } from './dedupeWinnerPlacement';
+import type { DeduplicationLevel } from './preferences';
+import { findReusableTab, focusTabInWindow, isBlankTabPage, isNewTabPage, pendingTabOperationIsCurrent, sameNavigationUrl, tabById } from './tabs';
 import { getTabOwnership, loadTabOwnerships } from './tabOwnership';
 import type { TimedMessages } from './timedMessages';
 import { normaliseUrl, tabUrl } from './urlIdentity';
@@ -53,6 +57,8 @@ export function createNavigationUpdateQueue(
 /** A tab sent back (or closed) because the page it opened is already open in its space. */
 export interface PendingDeduplicatedBack {
   sourceGeneration: number;
+  /** A link the user opened in the background, so taking the dedupe back leaves them on its page. */
+  sourceOpenedInBackground?: boolean;
   sourceOpenerTabId?: number;
   sourceWasActive: boolean;
   sourceWasNewTab: boolean;
@@ -68,6 +74,8 @@ export interface PendingDeduplicatedBack {
 }
 
 export interface NavigationDedupeDependencies {
+  /** Read as each tab is considered, so a changed setting applies to the next one. */
+  deduplication(): DeduplicationLevel;
   /** Each tab's navigation generation, advanced by the background on every navigation. */
   generations: ReadonlyMap<number, number>;
   /** A tab Hyper opens itself is not the user's new tab, so it is never deduped or offered dedupe. */
@@ -76,9 +84,11 @@ export interface NavigationDedupeDependencies {
   newTabUrl: string;
   persistWindowActiveSpace(windowId: number, spaceId: string): Promise<void>;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
+  winnerPlacement: Pick<DedupeWinnerPlacement, 'remember' | 'restore'>;
 }
 
 export const DEDUPLICATED_TAB_TEXT = 'Deduplicated tab';
+export const DUPLICATE_PREVENTED_TEXT = 'Duplicate prevented';
 
 const PENDING_BACK_TIMEOUT_MS = 500;
 
@@ -128,7 +138,8 @@ async function sameSpaceTabShowing(
  * makes meanwhile wins over the dedupe.
  */
 export function createNavigationDedupe(dependencies: NavigationDedupeDependencies) {
-  const { generations } = dependencies;
+  const { generations, winnerPlacement } = dependencies;
+  const deduplicating = () => dependencies.deduplication() !== 'none';
   const pendingBacks = new Map<number, PendingDeduplicatedBack>();
   // The page each tab was let keep after the user cancelled its dedupe, until it shows another.
   const kept = new Map<number, string>();
@@ -158,7 +169,7 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
         throw new Error('The window that tab was in has closed.');
       }
       const reopened = await browser.tabs.create({
-        active: true,
+        active: !pending.sourceOpenedInBackground,
         index: sourceIndex,
         url: pending.sourceUrl,
         windowId: pending.sourceWindowId,
@@ -166,22 +177,40 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
       if (reopened.id === undefined) return;
       dependencies.markIntentionalTab(reopened.id);
       kept.set(reopened.id, identity);
+      if (pending.sourceOpenedInBackground && pending.sourceOpenerTabId !== undefined) {
+        await browser.tabs.update(pending.sourceOpenerTabId, { active: true }).catch(() => undefined);
+      }
     }
     if (pending.sourceWindowId !== pending.targetWindowId) {
       await browser.windows.update(pending.sourceWindowId, { focused: true });
     }
   };
 
-  /** Deduping is a best guess the user can cancel (build spec §27 case b). */
-  const offerCancel = (pending: PendingDeduplicatedBack, sourceIndex: number, title?: string) => {
+  /**
+   * Deduping is a best guess the user can cancel (build spec §27 case b); at
+   * Max it is a prevention they can undo. Once the chance passes, the tab kept
+   * takes the closed one's place.
+   */
+  const offerCancel = (
+    pending: PendingDeduplicatedBack,
+    sourceIndex: number,
+    title?: string,
+    place?: DuplicatePlace,
+  ) => {
+    const preventing = dependencies.deduplication() === 'max';
     dependencies.messages.offer(pending.targetWindowId, {
       act: () => dependencies.queueMutation(() => cancelDedupe(pending, sourceIndex)),
       ...(title ? { detail: title } : {}),
-      kind: 'opt-out',
+      kind: preventing ? 'undo' : 'opt-out',
+      ...(place ? { settle: () => void winnerPlacement.restore(place) } : {}),
       tabId: pending.targetTabId,
-      text: DEDUPLICATED_TAB_TEXT,
+      text: preventing ? DUPLICATE_PREVENTED_TEXT : DEDUPLICATED_TAB_TEXT,
     });
   };
+
+  /** Notes where a tab about to close in favour of `targetTabId` stands; a failure only costs the move. */
+  const rememberPlace = (source: Browser.tabs.Tab, targetTabId: number, spaceId: string) =>
+    winnerPlacement.remember(source, targetTabId, spaceId).catch(() => undefined);
 
   const focusTarget = async (
     pending: PendingDeduplicatedBack,
@@ -296,7 +325,7 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     newTabNavigation = false,
   ): Promise<boolean> => {
     const identity = normaliseUrl(url);
-    if (!identity || keptDuplicate(tabId, identity)) return false;
+    if (!deduplicating() || !identity || keptDuplicate(tabId, identity)) return false;
     const [tab, ownership] = await Promise.all([
       tabById(tabId),
       getTabOwnership(tabId),
@@ -308,8 +337,8 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
       generations.get(tabId) !== generation ||
       normaliseUrl(tabUrl(tab)) !== identity ||
       !ownership ||
-      !priorUrl ||
-      (!newTabNavigation && sameNavigationUrl(priorUrl, url))
+      // A link's new tab may only learn its page here, with no page before it.
+      (!newTabNavigation && (!priorUrl || sameNavigationUrl(priorUrl, url)))
     ) return false;
     const reusable = await sameSpaceTabShowing(
       { id: tabId, incognito: tab.incognito, windowId: tab.windowId },
@@ -363,9 +392,10 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
       generations.get(pendingBack.targetTabId) !== pendingBack.targetGeneration
     ) return false;
     if (pendingBack.sourceWasNewTab) {
+      const place = await rememberPlace(latestSource, pendingBack.targetTabId, ownership.spaceId);
       try {
         await browser.tabs.remove(tabId);
-        offerCancel(pendingBack, latestSource.index, final.target.title);
+        offerCancel(pendingBack, latestSource.index, final.target.title, place);
         return true;
       } catch {
         // Fall through to history restoration if the source changed before removal.
@@ -388,12 +418,18 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     return true;
   };
 
-  /** A new tab opened on a page its space already shows closes, and the existing tab takes focus. */
+  /**
+   * A new tab opened on a page its space already shows closes, and the
+   * existing tab takes focus. One `openedInBackground` is closed as well, at
+   * Max, as if the user had opened it in front.
+   */
   const closeNewlyGroupedDuplicate = async (
     tabId: number,
     confirmedNavigation?: { generation: number; url: string },
     activeAtCreation = false,
+    openedInBackground = false,
   ): Promise<boolean> => {
+    if (!deduplicating()) return false;
     const [source, sourceOwnership] = await Promise.all([
       tabById(tabId),
       getTabOwnership(tabId),
@@ -403,7 +439,7 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     const identity = normaliseUrl(confirmedNavigation?.url ?? sourceUrl);
     if (
       !source ||
-      (!source.active && !activeAtCreation) ||
+      (!source.active && !activeAtCreation && !openedInBackground) ||
       !sourceOwnership ||
       !identity ||
       keptDuplicate(tabId, identity) ||
@@ -415,17 +451,74 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
       identity,
     );
     if (target?.id === undefined) return false;
+    return closeInFavourOf(
+      tabId,
+      source,
+      sourceOwnership.spaceId,
+      target,
+      (url) => normaliseUrl(url) === identity,
+      activeAtCreation || openedInBackground,
+      confirmedNavigation,
+      openedInBackground && !source.active,
+    );
+  };
+
+  /**
+   * A new tab page opened from any other page closes, and the one its space
+   * already has in the window takes focus. One opened from a new tab page is
+   * the user asking for another, so it is kept.
+   */
+  const closeRedundantNewTabPage = async (tabId: number, activeAtCreation = false): Promise<boolean> => {
+    if (!deduplicating()) return false;
+    const isNewTab = (url?: string) => isNewTabPage(url, dependencies.newTabUrl);
+    const [source, sourceOwnership] = await Promise.all([
+      tabById(tabId),
+      getTabOwnership(tabId),
+    ]);
+    if (
+      !source ||
+      (!source.active && !activeAtCreation) ||
+      !sourceOwnership ||
+      !isNewTab(tabUrl(source))
+    ) return false;
+    const others = (await browser.tabs.query({ windowId: source.windowId }))
+      .filter((tab) => tab.id !== undefined && tab.id !== tabId)
+      .sort((left, right) => (right.lastAccessed ?? 0) - (left.lastAccessed ?? 0));
+    // The browser stamps the tab it leaves for the new one, so the latest is the one the user was on.
+    if (isNewTab(tabUrl(others[0]))) return false;
+    const ownerships = await loadTabOwnerships(others);
+    const target = others.find((tab) =>
+      !tab.pinned &&
+      ownerships[tab.id as number]?.spaceId === sourceOwnership.spaceId &&
+      isNewTab(tabUrl(tab)));
+    if (target?.id === undefined) return false;
+    return closeInFavourOf(tabId, source, sourceOwnership.spaceId, target, isNewTab, activeAtCreation);
+  };
+
+  /** Closes a new tab once the same-space `target` showing its page is focused instead. */
+  const closeInFavourOf = async (
+    tabId: number,
+    source: Browser.tabs.Tab,
+    spaceId: string,
+    target: Browser.tabs.Tab,
+    showsPage: (url: string | undefined) => boolean,
+    activeAtCreation: boolean,
+    confirmedNavigation?: { generation: number; url: string },
+    openedInBackground = false,
+  ): Promise<boolean> => {
+    const targetTabId = target.id as number;
     const pending: PendingDeduplicatedBack = {
       sourceGeneration: confirmedNavigation?.generation ?? generations.get(tabId) ?? 0,
+      ...(openedInBackground ? { sourceOpenedInBackground: true } : {}),
       sourceOpenerTabId: source.openerTabId,
       sourceWasActive: source.active || activeAtCreation,
       sourceWasNewTab: true,
       sourceTabId: tabId,
       sourceUrl: confirmedNavigation?.url ?? tabUrl(source) ?? '',
       sourceWindowId: source.windowId,
-      targetGeneration: generations.get(target.id),
-      targetSpaceId: sourceOwnership.spaceId,
-      targetTabId: target.id,
+      targetGeneration: generations.get(targetTabId),
+      targetSpaceId: spaceId,
+      targetTabId,
       targetUrl: tabUrl(target) ?? '',
       targetWindowId: target.windowId,
       tabUpdates: [],
@@ -438,24 +531,26 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     )) return false;
     const [latestSource, latestTarget, latestTargetOwnership] = await Promise.all([
       tabById(tabId),
-      tabById(target.id),
-      getTabOwnership(target.id),
+      tabById(targetTabId),
+      getTabOwnership(targetTabId),
     ]);
     if (
       (confirmedNavigation
         ? generations.get(tabId) !== confirmedNavigation.generation
-        : normaliseUrl(tabUrl(latestSource)) !== identity) ||
-      normaliseUrl(tabUrl(latestTarget)) !== identity ||
-      latestTargetOwnership?.spaceId !== sourceOwnership.spaceId ||
+        : !showsPage(tabUrl(latestSource))) ||
+      !showsPage(tabUrl(latestTarget)) ||
+      latestTargetOwnership?.spaceId !== spaceId ||
       !latestTarget?.active
     ) return false;
+    const place = await rememberPlace(latestSource ?? source, targetTabId, spaceId);
     await browser.tabs.remove(tabId);
-    offerCancel(pending, source.index, latestTarget.title);
+    offerCancel(pending, source.index, latestTarget.title, place);
     return true;
   };
 
   return {
     closeNewlyGroupedDuplicate,
+    closeRedundantNewTabPage,
     focusExistingSameSpaceNavigation,
     focusTarget,
     /** Forgets a closed tab's kept duplicate. */

@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { CommandFailureError } from './modelActions';
 
 interface BrowserSearchApi {

@@ -6,15 +6,12 @@ import type {
   WorkspaceTransitionKind,
 } from '../components/WorkspaceMotion';
 import { errorMessage, type Notify } from '../lib/notify';
-import type { useBrowserState } from './useBrowserState';
+import { useSidebarActions } from './useSidebarView';
 
 const SWIPE_DISTANCE = 54;
 
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
-
 export function useSpaceNavigation({
   activeSpace,
-  browserState,
   clearSelectedTabs,
   setWorkspaceTransitionKind,
   showNotice,
@@ -22,13 +19,13 @@ export function useSpaceNavigation({
   workspaceTransitionKind,
 }: {
   activeSpace: Space | undefined;
-  browserState: BrowserStateApi;
   clearSelectedTabs(): void;
   setWorkspaceTransitionKind(kind: WorkspaceTransitionKind): void;
   showNotice: Notify;
   spaces: Space[];
   workspaceTransitionKind: WorkspaceTransitionKind;
 }) {
+  const { setActiveSpaceId } = useSidebarActions();
   const [swipeDirection, setSwipeDirection] = useState<'left' | 'right'>('left');
   const [shownSpace, setShownSpace] = useState<{ id: string; index: number }>();
   const swipeStart = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -69,7 +66,7 @@ export function useSpaceNavigation({
     // A quicker later pick owns the selection; this one must not clear it or report over it.
     const selection = ++latestSelection.current;
     try {
-      const selected = await browserState.setActiveSpaceId(spaceId);
+      const selected = await setActiveSpaceId(spaceId);
       if (selected && selection === latestSelection.current) clearSelectedTabs();
       return selected;
     } catch (error) {

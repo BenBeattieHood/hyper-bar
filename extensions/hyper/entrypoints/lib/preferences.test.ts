@@ -14,6 +14,7 @@ describe('preferences on the hyper root folder', () => {
       autofolders: true,
       bookmarkPanelPercent: 50,
       combineTabsAndBookmarks: false,
+      deduplication: 'balanced',
       groupFavouritesByDomain: true,
       inPageSidebar: false,
       inPageSidebarWidth: 360,

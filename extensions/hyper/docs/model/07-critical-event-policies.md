@@ -40,7 +40,7 @@ The behaviour is owned by [build-spec §17.1](../build-spec/17-tabs-tab-folders-
 ## Close and replace
 
 On tab URL, title, pin, group or window changes, reconcile the exact tab ID and backing.
-`tabs.onReplaced` (`entrypoints/background.ts`) only schedules reconciliation; nothing moves ownership or a backing claim to the replacement tab ID.
+On `tabs.onReplaced` (`entrypoints/background.ts`), `tabReplaced` (`entrypoints/lib/tabBackingSync.ts`) moves the backing claim to the replacement tab ID at once and its stored ownership in turn, and the old ID's per-tab state is forgotten as on close.
 On close, `tabRemoved` (`entrypoints/lib/tabBackingSync.ts`) applies the close and cleanup rules of [build-spec §10](../build-spec/10-exact-tab-backing-lifecycle.md); a tab closed with its window, including at browser shutdown, keeps its backing so the tab can be restored.
 
 ## Other sessions

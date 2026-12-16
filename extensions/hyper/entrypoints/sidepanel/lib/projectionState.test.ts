@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it } from 'vitest';
 
 import type { HyperSidebarProjection } from '../../lib/modelPort';
@@ -30,8 +31,6 @@ function projection(
       groupIdsBySpace: {},
       incognito: false,
       tabDispositions: {},
-      tabOwnerships: {},
-      tabs: [],
       windowId: 7,
       ...window,
     },

@@ -1,14 +1,15 @@
+import type { Browser } from 'wxt/browser';
 import { vi } from 'vitest';
 import {
-  commitHyperModelAtom,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   materialiseHyperModel,
   type BrowserObservation,
+  type HyperModel,
   type HyperModelSnapshot,
-  type HyperModelStore,
   type RuntimeMetadata,
 } from './model';
+import type { ModelAtom, ModelReader } from './modelStore';
 
 export function testTab(
   overrides: Partial<Browser.tabs.Tab> = {},
@@ -33,14 +34,31 @@ export function testTab(
 
 /** Commits one revision whose sources are empty apart from the given fields. */
 export function commitTestSources(
-  store: HyperModelStore,
+  model: Pick<HyperModel, 'commit'>,
   browser: Partial<BrowserObservation> = {},
   runtime: Partial<RuntimeMetadata> = {},
 ): HyperModelSnapshot {
-  return store.set(commitHyperModelAtom, { sources: {
+  return model.commit({ sources: {
     browser: { ...emptyBrowserObservation, ...browser },
     runtime: { ...emptyRuntimeMetadata, ...runtime },
   } });
+}
+
+/**
+ * A model reader over hand-made values, for a controller test that needs no real
+ * derivation. `notify` runs every reaction with what `read` now answers.
+ */
+export function stubModelReader(read: (source: ModelAtom<unknown>) => unknown) {
+  const reactions = new Set<() => void>();
+  const reader = {
+    react: (source: ModelAtom<unknown>, run: (value: unknown) => void) => {
+      const reaction = () => run(read(source));
+      reactions.add(reaction);
+      return () => void reactions.delete(reaction);
+    },
+    read,
+  } as ModelReader;
+  return { notify: () => reactions.forEach((reaction) => reaction()), reader };
 }
 
 type Keys = string | string[] | null | undefined;

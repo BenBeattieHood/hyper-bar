@@ -1,10 +1,15 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { timedMessagesSource } from './modelSignals';
+import { createModelStore } from './modelStore';
 import {
   allowsDuplicate,
   createDuplicateController,
   duplicateOriginal,
   newTabOrigin,
+  preventsDuplicate,
 } from './duplicateController';
+import type { DeduplicationLevel } from './preferences';
 import type { HyperModelPortClient } from './modelPort';
 import type { TabOwnership } from './tabOwnership';
 import { createTimedMessages, DEFAULT_TIMED_MESSAGE_MS } from './timedMessages';
@@ -85,8 +90,17 @@ describe('duplicate originals', () => {
   });
 });
 
+describe('preventsDuplicate', () => {
+  it('at Max prevents links opened in the background or from another app, but not a copy made on purpose', () => {
+    expect(preventsDuplicate('background-link', 'max')).toBe(true);
+    expect(preventsDuplicate('external', 'max')).toBe(true);
+    expect(preventsDuplicate('duplicate', 'max')).toBe(false);
+    expect(preventsDuplicate('background-link', 'balanced')).toBe(false);
+  });
+});
+
 describe('duplicate controller', () => {
-  const install = (tabs: Array<Browser.tabs.Tab & { id: number }>) => {
+  const install = (tabs: Array<Browser.tabs.Tab & { id: number }>, level: DeduplicationLevel = 'balanced') => {
     const ownerships = new Map<number, TabOwnership>(
       tabs.map((tab) => [tab.id, { backingId: `backing-${tab.id}`, spaceId: 'green' }]),
     );
@@ -103,14 +117,18 @@ describe('duplicate controller', () => {
         update,
       },
     });
-    const messages = createTimedMessages({ now: () => 1_000, reconcile: async () => undefined });
+    const messages = createTimedMessages({ now: () => 1_000, signal: createModelStore().writer(timedMessagesSource) });
+    const place = { parentId: 'tabs', spaceId: 'green', winnerIdentity: 'page', winnerTabId: 1, windowId: 1 };
+    const winnerPlacement = { remember: vi.fn(async () => place), restore: vi.fn(async () => undefined) };
     const controller = createDuplicateController({
+      deduplication: () => level,
       getTabOwnership: async (tabId) => ownerships.get(tabId),
       messages,
       now: () => 1_000,
       queueMutation,
+      winnerPlacement,
     });
-    return { controller, messages, remove, update };
+    return { controller, messages, place, remove, update, winnerPlacement };
   };
   const tab = (id: number, active = false, windowId = 1) => ({
     active,
@@ -137,12 +155,20 @@ describe('duplicate controller', () => {
     expect(messages.current(1)).toBeUndefined();
   });
 
+  it('offers nothing at None', async () => {
+    const { controller, messages } = install([tab(1), tab(2, true)], 'none');
+
+    await expect(controller.allow(2)).resolves.toBe(false);
+
+    expect(messages.current(1)).toBeUndefined();
+  });
+
   it('never offers a dedupe across windows', async () => {
     const { controller, messages } = install([tab(1, false, 2), tab(2, true)]);
 
     await expect(controller.allow(2)).resolves.toBe(false);
 
-    expect(messages.runtimeSignals().timedMessages).toEqual({});
+    expect([messages.current(1), messages.current(2)]).toEqual([undefined, undefined]);
   });
 
   it('keeps a new tab a candidate through its first load and redirects only', async () => {
@@ -181,7 +207,7 @@ describe('duplicate controller', () => {
   });
 
   it('dedupes by closing the copy and showing its original once its tick is pressed', async () => {
-    const { controller, messages, remove, update } = install([tab(1), tab(2, true)]);
+    const { controller, messages, place, remove, update, winnerPlacement } = install([tab(1), tab(2, true)]);
     await controller.allow(2);
     const messageId = messages.current(1)!.id;
 
@@ -189,6 +215,8 @@ describe('duplicate controller', () => {
 
     expect(update).toHaveBeenCalledWith(1, { active: true });
     expect(remove).toHaveBeenCalledWith(2);
+    expect(winnerPlacement.remember).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), 1, 'green');
+    expect(winnerPlacement.restore).toHaveBeenCalledWith(place);
     expect(messages.current(1)).toBeUndefined();
     await expect(messages.handlers.actOnTimedMessage.run({ messageId }, client))
       .rejects.toThrow('expired');

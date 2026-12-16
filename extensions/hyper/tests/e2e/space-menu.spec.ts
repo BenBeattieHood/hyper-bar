@@ -127,7 +127,7 @@ test('a space menu renames a space in place and duplicates one with its tabs int
       'Delete space',
     ]);
     await expect(menu).toHaveCSS('opacity', '1');
-    await page.screenshot({ path: 'logs/space-menu.png' });
+    await page.screenshot({ path: test.info().outputPath('space-menu.png') });
     await menu.getByRole('menuitem', { name: 'Duplicate with tabs' }).click();
 
     // The copy is named after the first space as a second one would be, and Escape keeps that name.
@@ -135,7 +135,7 @@ test('a space menu renames a space in place and duplicates one with its tabs int
     await expect(naming).toContainText('Cancel keeps the name Space 2.');
     await expect(naming.getByLabel('Title')).toHaveValue('Space 2');
     await expect(naming.getByLabel('Title')).toBeFocused();
-    await page.screenshot({ animations: 'disabled', path: 'logs/space-menu-name-copy.png' });
+    await page.screenshot({ animations: 'disabled', path: test.info().outputPath('space-menu-name-copy.png') });
     await page.keyboard.press('Escape');
     await expect(naming).toHaveCount(0);
     await expect(firstDot).toBeFocused();
@@ -224,7 +224,7 @@ test('a space menu opens from the keyboard, duplicates a space and deletes space
     const [menuBox, dotBox] = [await menu.boundingBox(), await secondDot.boundingBox()];
     if (!menuBox || !dotBox) throw new Error('The menu or its dot is not laid out');
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(dotBox.y);
-    await page.screenshot({ path: 'logs/space-menu-keyboard.png' });
+    await page.screenshot({ path: test.info().outputPath('space-menu-keyboard.png') });
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(secondDot).toBeFocused();

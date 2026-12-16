@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import type {
   CommandSettlementOutcome,
   CommandStatus,
@@ -13,6 +14,7 @@ import {
   type ProtocolErrorReason,
   type SearchQueryMessage,
 } from './modelProtocol';
+import { applyProjectionPatch, freezeProjection } from './projectionPatch';
 import type { SharedSearchResult } from './searchIndex';
 
 export type HyperModelConnectionState =
@@ -197,8 +199,20 @@ export function createHyperModelClient<Payload>(
     const active = connect(HYPER_MODEL_PORT_NAME);
     port = active;
     let welcomed = false;
+    // The projection this connection last delivered, which the next patch applies to.
+    let delivered: unknown;
     const acknowledge = (sequence: number) => {
       if (send(active, { sequence, type: 'ack' }) && welcomed) setState('connected');
+    };
+    const present = (payload: unknown, revision: number, sequence: number) => {
+      delivered = freezeProjection(payload);
+      currentRevision = revision;
+      settleStatuses(projectionStatuses(payload));
+      options.onProjection?.(payload as Payload, revision);
+      // The background admits an intent only against the revision this
+      // connection has acknowledged, so a welcomed connection is usable
+      // once its first projection is applied, not when the welcome arrives.
+      acknowledge(sequence);
     };
 
     active.onMessage.addListener((raw) => {
@@ -242,14 +256,23 @@ export function createHyperModelClient<Payload>(
           setState('rejected', message.reason);
           settleAllPending(message.reason);
           return;
+        case 'patch': {
+          let next: unknown;
+          try {
+            if (delivered === undefined) throw new Error('A projection patch arrived before its base.');
+            next = applyProjectionPatch(delivered, message.ops);
+          } catch (error) {
+            // Left unacknowledged, the patch is replaced by the whole projection.
+            console.error('Unable to apply a Hyper model patch.', error);
+            delivered = undefined;
+            send(active, { type: 'resync' });
+            return;
+          }
+          present(next, message.revision, message.sequence);
+          return;
+        }
         case 'snapshot':
-          currentRevision = message.revision;
-          settleStatuses(projectionStatuses(message.payload));
-          options.onProjection?.(message.payload as Payload, message.revision);
-          // The background admits an intent only against the revision this
-          // connection has acknowledged, so a welcomed connection is usable
-          // once its first snapshot is applied, not when the welcome arrives.
-          acknowledge(message.sequence);
+          present(message.payload, message.revision, message.sequence);
           return;
         case 'welcome':
           checkWorkerBuild(message.buildId);

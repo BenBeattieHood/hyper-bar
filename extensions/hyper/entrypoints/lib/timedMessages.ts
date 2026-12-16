@@ -1,6 +1,6 @@
+import type { Browser } from 'wxt/browser';
 import { CommandFailureError } from './modelActions';
-import type { HyperModelStore } from './model';
-import { timedMessagesAtom } from './modelRuntimeInputs';
+import type { ModelWriter } from './modelStore';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import { requireString } from './modelIntentPayloads';
 import { windowTarget } from './modelGuards';
@@ -65,6 +65,11 @@ export interface TimedOffer {
   gesture?: boolean;
   kind: Exclude<TimedMessageKind, 'feedback'>;
   series?: UndoSeries;
+  /**
+   * Runs once if the offer leaves without its action: it expired, a newer
+   * message replaced it, the user closed it or its tab went.
+   */
+  settle?: () => void;
   tabId?: number;
   text: string;
   tone?: TimedMessageTone;
@@ -75,6 +80,7 @@ interface Entry {
   gesture?: boolean;
   message: TimedMessage;
   series?: UndoSeries;
+  settle?: () => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -91,12 +97,18 @@ const undoBoth = (
   if (failures.length > 0) throw failures[0];
 };
 
+/** Settles a joined message's earlier action and then the newer one, so neither is lost when they merge. */
+const settleBoth = (older: () => void, newer?: () => void) => () => {
+  older();
+  newer?.();
+};
+
 export interface TimedMessagesDependencies {
   /** Read as each message shows, so a changed preference applies to the next one. */
   durationMs?: () => number;
   now?: () => number;
-  reconcile(): Promise<unknown>;
-  store?: HyperModelStore;
+  /** The timed message signal this controller alone writes. */
+  signal: ModelWriter<Readonly<Record<number, TimedMessage>>>;
 }
 
 type TimedMessageIntentKind = 'actOnTimedMessage' | 'dismissTimedMessage' | 'showMessage';
@@ -134,19 +146,18 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
   const now = dependencies.now ?? Date.now;
   const durationMs = dependencies.durationMs ?? (() => DEFAULT_TIMED_MESSAGE_MS);
   const entries = new Map<number, Entry>();
-  const reconcile = () => void dependencies.reconcile().catch((error) => {
-    console.error('Unable to reconcile timed messages.', error);
-  });
+  const publish = () => dependencies.signal.set(
+    Object.fromEntries([...entries].map(([windowId, entry]) => [windowId, entry.message])),
+  );
 
-  const dismiss = (windowId: number, id?: string): Entry | undefined => {
+  /** Takes a window's message down; one leaving without its action settles. */
+  const dismiss = (windowId: number, id?: string, acting = false): Entry | undefined => {
     const entry = entries.get(windowId);
     if (!entry || (id !== undefined && entry.message.id !== id)) return undefined;
     clearTimeout(entry.timer);
     entries.delete(windowId);
-    dependencies.store?.set(timedMessagesAtom, Object.fromEntries(
-      [...entries].map(([entryWindowId, entry]) => [entryWindowId, entry.message]),
-    ));
-    reconcile();
+    publish();
+    if (!acting) entry.settle?.();
     return entry;
   };
 
@@ -156,9 +167,13 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
     act?: (remade: RemadeBookmarks) => Promise<void>,
     gesture?: boolean,
     series?: UndoSeries,
+    settle?: () => void,
+    joinsPrevious = false,
   ): string => {
     const previous = entries.get(windowId);
     if (previous) clearTimeout(previous.timer);
+    // A joined undo carries the earlier offer's settle on in its own.
+    if (previous && !joinsPrevious) previous.settle?.();
     const id = crypto.randomUUID();
     const timer = setTimeout(() => dismiss(windowId, id), message.durationMs);
     entries.set(windowId, {
@@ -166,12 +181,10 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
       ...(gesture ? { gesture } : {}),
       message: { ...message, expiresAt: now() + message.durationMs, id },
       ...(series ? { series } : {}),
+      ...(settle ? { settle } : {}),
       timer,
     });
-    dependencies.store?.set(timedMessagesAtom, Object.fromEntries(
-      [...entries].map(([entryWindowId, entry]) => [entryWindowId, entry.message]),
-    ));
-    reconcile();
+    publish();
     return id;
   };
 
@@ -180,7 +193,7 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
 
   /** Takes the message down and runs its action once, reporting a failure in its window. */
   const act = (windowId: number, entry: Entry & Required<Pick<Entry, 'act'>>): Promise<void> => {
-    dismiss(windowId, entry.message.id);
+    dismiss(windowId, entry.message.id, true);
     let acting: Promise<void>;
     try {
       acting = entry.act(new Map());
@@ -207,7 +220,7 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
 
     /** Shows a best guess the user can take, decline or undo with one press. */
     offer: (windowId: number, offer: TimedOffer): string => {
-      const { act: action, gesture, kind, series, tone = 'info' } = offer;
+      const { act: action, gesture, kind, series, settle, tone = 'info' } = offer;
       const previous = entries.get(windowId);
       const joined = kind === 'undo' && series && previous?.act && previous.series?.key === series.key
         ? { ...previous, act: previous.act, series: previous.series }
@@ -224,7 +237,8 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
         ...(tabId === undefined ? {} : { tabId }),
         text,
         tone,
-      }, joined ? undoBoth(action, joined.act) : action, gesture, series && { ...series, items: items! });
+      }, joined ? undoBoth(action, joined.act) : action, gesture, series && { ...series, items: items! },
+      joined?.settle ? settleBoth(joined.settle, settle) : settle, Boolean(joined));
     },
 
     removeTab(tabId: number) {
@@ -232,11 +246,6 @@ export function createTimedMessages(dependencies: TimedMessagesDependencies) {
         if (entry.message.tabId === tabId) dismiss(windowId, entry.message.id);
       }
     },
-
-    runtimeSignals: () => ({
-      timedMessages: dependencies.store?.get(timedMessagesAtom) ??
-        Object.fromEntries([...entries].map(([windowId, entry]) => [windowId, entry.message])),
-    }),
 
     handlers: {
       actOnTimedMessage: intentHandler({

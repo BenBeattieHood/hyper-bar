@@ -1,15 +1,17 @@
-import type { useBrowserState } from './useBrowserState';
+import { useAutofoldersSetting } from './useAutofoldersSetting';
+import { useDeduplicationSetting } from './useDeduplicationSetting';
 import { usePreferenceSetting } from './usePreferenceSetting';
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 import { useTimedMessageSetting } from './useTimedMessageSetting';
 
 /** The preferences Settings changes, each saved on the `hyper` root folder through an intent. */
 export function useSettingsPreferences({
   onNotice,
-  preferences,
-  setPreference,
-}: Pick<ReturnType<typeof useBrowserState>, 'preferences' | 'setPreference'> & {
+}: {
   onNotice: (message: string) => void;
 }) {
+  const { setPreference } = useSidebarActions();
+  const preferences = useSidebarState('preferences');
   return {
     combineTabsAndBookmarks: usePreferenceSetting({
       enabled: preferences.combineTabsAndBookmarks,
@@ -23,6 +25,11 @@ export function useSettingsPreferences({
       onNotice,
       setEnabled: (enabled) => setPreference('pageTextSearch', enabled),
     }),
+    deduplicationSetting: useDeduplicationSetting({
+      onNotice,
+      saved: preferences.deduplication,
+      save: (level) => setPreference('deduplication', level),
+    }),
     favouriteGrouping: usePreferenceSetting({
       enabled: preferences.groupFavouritesByDomain,
       failureNotice: 'The favourites grouping setting could not be changed',
@@ -35,12 +42,7 @@ export function useSettingsPreferences({
       onNotice,
       setEnabled: (enabled) => setPreference('inPageSidebar', enabled),
     }),
-    tabFolders: usePreferenceSetting({
-      enabled: preferences.autofolders,
-      failureNotice: 'The autofolders setting could not be changed',
-      onNotice,
-      setEnabled: (enabled) => setPreference('autofolders', enabled),
-    }),
+    tabFolders: useAutofoldersSetting({ onNotice }),
     tabStripOrder: usePreferenceSetting({
       enabled: preferences.syncTabStripOrder,
       failureNotice: 'The tab order setting could not be changed',

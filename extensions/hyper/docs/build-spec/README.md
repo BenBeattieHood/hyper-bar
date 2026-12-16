@@ -29,3 +29,4 @@ Where this spec and the [model spec](../model/README.md) disagree on which part 
 - §23 [Background Model and Intent Contract](23-background-model-and-intent-contract.md)
 - §24 [Test Requirements](24-test-requirements.md)
 - §27 [Timed Messages](27-timed-messages.md)
+- §28 [Help Pages](28-help-pages.md)

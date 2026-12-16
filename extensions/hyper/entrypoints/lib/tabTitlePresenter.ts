@@ -1,7 +1,22 @@
 import type { BrowserTab } from './bookmarks';
-import type { HyperModelSnapshot } from './model';
+import { browserTabsAtom, hyperProjectionAtom, type BrowserObservation, type HyperProjection } from './model';
+import { identityModelAtom } from './modelStore';
 import { tabNameText, type TabBookmarkLink, type TabName } from './tabBookmarkLink';
 import { isHttpUrl } from './urlIdentity';
+
+/** What presenting tab titles reads from the model, and so what it runs on. */
+interface TabTitleInputs {
+  browser: Pick<BrowserObservation, 'tabs'>;
+  derived: Pick<HyperProjection, 'tabBookmarkLinks' | 'tabNames' | 'tabPageTitles'>;
+}
+
+export const tabTitleInputsAtom = identityModelAtom((get): TabTitleInputs => {
+  const { tabBookmarkLinks, tabNames, tabPageTitles } = get(hyperProjectionAtom);
+  return {
+    browser: { tabs: get(browserTabsAtom) },
+    derived: { tabBookmarkLinks, tabNames, tabPageTitles },
+  };
+});
 
 const REAPPLY_INTERVAL_MS = 1_000;
 
@@ -59,7 +74,7 @@ export function createTabTitlePresenter(dependencies: TabTitlePresenterDependenc
   // A page the browser will not let Hyper script stays unscripted until it navigates.
   const unscriptable = new Map<number, string | undefined>();
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
-  let latest: HyperModelSnapshot | undefined;
+  let latest: TabTitleInputs | undefined;
 
   const run = async (update: TabTitleUpdate, url: string | undefined) => {
     const { title } = update;
@@ -72,7 +87,7 @@ export function createTabTitlePresenter(dependencies: TabTitlePresenterDependenc
     else applied.delete(update.tabId);
   };
 
-  const present = (snapshot: HyperModelSnapshot) => {
+  const present = (snapshot: TabTitleInputs) => {
     latest = snapshot;
     const urls = new Map(snapshot.browser.tabs.map((tab) => [tab.id, tab.url] as const));
     for (const [tabId, url] of unscriptable) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHyperModelStore, hyperModelAtom, setCommandStatusesAtom } from './model';
+import { createHyperModel, hyperModelAtom } from './model';
 import { CommandFailureError, MAX_PENDING_COMMANDS_PER_CLIENT } from './modelActions';
 import {
   createIntentSubmitter,
@@ -20,18 +20,18 @@ const client: HyperModelPortClient = {
 };
 
 function harness(handlers: HyperIntentHandlers, ledger?: TargetLedger) {
-  const store = createHyperModelStore();
+  const store = createHyperModel();
   const settled: unknown[] = [];
   const reconciler = {
     settleOnCommit: (settlement: unknown) => {
       settled.push(settlement);
-      return Promise.resolve(store.get(hyperModelAtom));
+      return Promise.resolve(store.read(hyperModelAtom));
     },
   } as unknown as HyperModelReconciler;
   return {
     settled,
     store,
-    submit: createIntentSubmitter({ handlers, ledger, reconciler, store }),
+    submit: createIntentSubmitter({ handlers, ledger, model: store, reconciler }),
   };
 }
 
@@ -71,7 +71,7 @@ describe('createIntentSubmitter', () => {
   it('admits an intent decided on an older committed revision', async () => {
     const run = vi.fn(() => Promise.resolve());
     const { store, submit } = soleHandlerHarness({ run });
-    store.set(setCommandStatusesAtom, {});
+    store.setCommandStatuses({});
 
     await expect(submit(intent(), client)).resolves.toEqual({
       revision: 2,
@@ -97,7 +97,7 @@ describe('createIntentSubmitter', () => {
     const { store, submit } = soleHandlerHarness({ run: () => running });
     const outcome = await submit(intent(), client);
     expect(outcome).toEqual({ revision: 1, status: 'accepted' });
-    expect(store.get(hyperModelAtom).commands['command-1']).toMatchObject({
+    expect(store.read(hyperModelAtom).commands['command-1']).toMatchObject({
       clientId: 'client-1',
       kind: 'setPreference',
       phase: 'pending',
@@ -146,7 +146,7 @@ describe('createIntentSubmitter', () => {
   it('records the targets the effect will fence', async () => {
     const { store, submit } = soleHandlerHarness({ run: () => Promise.resolve(), targets: () => ['bookmark:root'] });
     await submit(intent(), client);
-    expect(store.get(hyperModelAtom).commands['command-1']?.targets).toEqual(['bookmark:root']);
+    expect(store.read(hyperModelAtom).commands['command-1']?.targets).toEqual(['bookmark:root']);
   });
 
   it('refuses an intent whose payload it cannot target', async () => {
@@ -158,7 +158,7 @@ describe('createIntentSubmitter', () => {
       reason: 'precondition-failed',
       status: 'rejected',
     });
-    expect(store.get(hyperModelAtom).commands).toEqual({});
+    expect(store.read(hyperModelAtom).commands).toEqual({});
   });
 
   it('refuses a replayed command id', async () => {
@@ -358,7 +358,7 @@ describe('intentHandler', () => {
       .resolves.toEqual({ reason: 'precondition-failed', status: 'rejected' });
     expect(run).not.toHaveBeenCalled();
     // A rejected intent leaves no trace, so it cannot consume the client's quota.
-    expect(store.get(hyperModelAtom).commands).toEqual({});
+    expect(store.read(hyperModelAtom).commands).toEqual({});
   });
 
   it('parses once and declares the target it parsed', async () => {
@@ -367,6 +367,6 @@ describe('intentHandler', () => {
     await submit(intent({ kind: 'renameBookmark', payload: { bookmarkId: 'b1' } }), client);
 
     expect(run).toHaveBeenCalledWith('b1', client, expect.anything(), undefined);
-    expect(store.get(hyperModelAtom).commands['command-1']?.targets).toEqual(['bookmark:b1']);
+    expect(store.read(hyperModelAtom).commands['command-1']?.targets).toEqual(['bookmark:b1']);
   });
 });

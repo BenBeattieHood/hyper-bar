@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { bookmarkableTabUrl, type BrowserTab } from './bookmarks';
 
 export interface RecentlyClosedTab {

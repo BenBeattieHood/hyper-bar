@@ -3,7 +3,7 @@
 **Decision.** The model client sends an intent or search again, once and with the same command id, when Chrome refuses to post it.
 Chrome can close a port before it reports the drop, and `postMessage` then throws, so that message provably never reached the background.
 An intent that left before its port dropped is never repeated by the client, because the background may have run it and its record of command ids lives only in that worker's memory.
-A view repeats it only when the intent is safe to run twice, as the sidebar's `focusTab` (`useBrowserState.ts`) does with `activateTab`.
+A view repeats it only when the intent is safe to run twice, as the sidebar's `focusTab` (`sidebarView.ts`) does with `activateTab`.
 The retry limits, outcomes and when waiters and overlays are released are in [model §4](../model/04-store-and-transport.md).
 
 **Why.** Clicking a tab while the background worker slept sometimes did nothing, and sometimes opened a second copy of the tab.

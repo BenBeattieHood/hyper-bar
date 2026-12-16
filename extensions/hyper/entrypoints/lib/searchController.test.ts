@@ -1,12 +1,13 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it, vi } from 'vitest';
+import { historySearchItemsSource } from './modelSignals';
 import {
-  commitHyperModelAtom,
-  createHyperModelStore,
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   hyperModelAtom,
   type BrowserObservation,
-  type HyperModelStore,
+  type HyperModel,
   type RuntimeMetadata,
 } from './model';
 import type { BookmarkNode } from './bookmarks';
@@ -19,20 +20,20 @@ import { commitTestSources } from './testFixtures';
 const normalWindow = (id: number) => ({ id, incognito: false }) as Browser.windows.Window;
 
 /** A store that starts with one normal window, 7, and nothing else. */
-const windowStore = () => createHyperModelStore({
+const windowStore = () => createHyperModel({
   browser: { ...emptyBrowserObservation, windows: [normalWindow(7)] },
   runtime: emptyRuntimeMetadata,
 });
 
 /** A store whose first commit observes window 7 and the given sources. */
 function committedStore(browser: Partial<BrowserObservation>, runtime: Partial<RuntimeMetadata> = {}) {
-  const store = createHyperModelStore();
+  const store = createHyperModel();
   commitTestSources(store, { windows: [normalWindow(7)], ...browser }, runtime);
   return store;
 }
 
 function controllerFor(
-  store: HyperModelStore,
+  store: HyperModel,
   dependencies: Partial<Parameters<typeof createSearchController>[0]> = {},
 ) {
   return createSearchController({
@@ -42,8 +43,9 @@ function controllerFor(
       search: vi.fn(async () => [] as Browser.history.HistoryItem[]),
     },
     reconcile: vi.fn(async () => undefined),
+    historyItems: store.writer(historySearchItemsSource),
+    model: store,
     selectionStorage: { set: vi.fn(async () => undefined) },
-    store,
     ...dependencies,
   });
 }
@@ -61,14 +63,14 @@ function controllerHarness() {
       url: 'https://design.example',
     } as Browser.history.HistoryItem]),
   };
-  const reconciler = { scheduleReconciliation: vi.fn(async () => store.get(hyperModelAtom)) };
+  const reconciler = { scheduleReconciliation: vi.fn(async () => store.read(hyperModelAtom)) };
   const selectionStorage = { set: vi.fn(async () => undefined) };
   const controller = controllerFor(store, {
     history,
     reconcile: () => reconciler.scheduleReconciliation(),
     selectionStorage,
   });
-  return { controller, history, reconciler, selectionStorage };
+  return { controller, history, reconciler, selectionStorage, store };
 }
 
 function searchBookmarkTree(): BookmarkNode[] {
@@ -81,29 +83,29 @@ function searchBookmarkTree(): BookmarkNode[] {
 
 describe('search controller', () => {
   it('owns history records and reconciles their mutations', async () => {
-    const { controller, history, reconciler } = controllerHarness();
+    const { controller, history, reconciler, store } = controllerHarness();
 
     await controller.initialize();
-    expect(controller.runtimeSignals().historySearchItems).toMatchObject([{
+    expect(store.read(historySearchItemsSource)).toMatchObject([{
       id: 'history:1',
       title: 'Design notes',
     }]);
     await controller.deleteHistory('https://design.example');
 
     expect(history.deleteUrl).toHaveBeenCalledWith({ url: 'https://design.example' });
-    expect(controller.runtimeSignals().historySearchItems).toEqual([]);
+    expect(store.read(historySearchItemsSource)).toEqual([]);
     expect(reconciler.scheduleReconciliation).toHaveBeenCalledTimes(2);
   });
 
   it('does not retain a history entry after a removal notification repeats it', async () => {
-    const { controller, reconciler } = controllerHarness();
+    const { controller, reconciler, store } = controllerHarness();
 
     await controller.initialize();
     for (let repeat = 0; repeat < 2; repeat += 1) {
       await controller.handleHistoryRemoved({ allHistory: false, urls: ['https://design.example'] });
     }
 
-    expect(controller.runtimeSignals().historySearchItems).toEqual([]);
+    expect(store.read(historySearchItemsSource)).toEqual([]);
     expect(reconciler.scheduleReconciliation).toHaveBeenCalledTimes(2);
   });
 
@@ -136,8 +138,8 @@ describe('search controller', () => {
     });
     const reconcile = vi.fn(async () => {
       if (selectionWriteStarted) await selectionCommit;
-      const snapshot = store.get(hyperModelAtom);
-      return store.set(commitHyperModelAtom, {
+      const snapshot = store.read(hyperModelAtom);
+      return store.commit({
         sources: {
           browser: snapshot.browser,
           runtime: { ...snapshot.runtime, searchSelectionHistory: persistedHistory },
@@ -162,7 +164,7 @@ describe('search controller', () => {
       response?.results.flatMap((result) => result.kind === 'command' ? [result.commandId] : []);
 
     const before = await controller.search(request, { windowId: 7 });
-    const revisionBeforeSelection = store.get(hyperModelAtom).revision;
+    const revisionBeforeSelection = store.read(hyperModelAtom).revision;
     const recording = controller.recordSelection('design', 'command:second');
     await selectionWrite;
     const beforeCommit = await controller.search(request, { windowId: 7 });
@@ -172,8 +174,8 @@ describe('search controller', () => {
 
     expect(commandIds(before)).toEqual(['first', 'second']);
     expect(commandIds(beforeCommit)).toEqual(['first', 'second']);
-    expect(store.get(hyperModelAtom).revision).toBeGreaterThan(revisionBeforeSelection);
-    expect(after?.revision).toBe(store.get(hyperModelAtom).revision);
+    expect(store.read(hyperModelAtom).revision).toBeGreaterThan(revisionBeforeSelection);
+    expect(after?.revision).toBe(store.read(hyperModelAtom).revision);
     expect(commandIds(after)).toEqual(['second', 'first']);
   });
 
@@ -209,7 +211,7 @@ describe('search controller', () => {
       { detail: 'Hyper', icon: 'settings', id: 'open-design', label: 'Open Design settings' },
     ]), { windowId: 7 });
 
-    expect(response?.revision).toBe(store.get(hyperModelAtom).revision);
+    expect(response?.revision).toBe(store.read(hyperModelAtom).revision);
     expect(response?.results.map((result) =>
       result.kind === 'item'
         ? result.item.id
@@ -238,6 +240,35 @@ describe('search controller', () => {
       results: expect.arrayContaining([{ commandId: 'open-design', kind: 'command' }]),
     }));
     expect(await controller.search(searchQuery('design', [], 'request-3'), { windowId: 9 })).toBeUndefined();
+  });
+
+  it('limits Search to help after help:, and answers questions and misses with help otherwise', async () => {
+    const store = committedStore({
+      bookmarkTree: hyperBookmarkTree([testFolder('space-1', 'Work', 'spaces', [
+        testFolder('space-1-bookmarks', 'bookmarks {"hyper":{"spaceBookmarks":true,"spaceId":"space-1"}}', 'space-1', [
+          testBookmark('archive', 'Archive of spaces', 'https://archive.example', 'space-1-bookmarks'),
+        ]),
+      ])]),
+      extensionOrigin: 'chrome-extension://hyper/',
+    }, { activeSpaceIds: { 7: 'space-1' } });
+    const controller = controllerFor(store);
+    const ids = async (query: string) => (await controller.search(searchQuery(query), { windowId: 7 }))
+      ?.results.map((result) => result.kind === 'item' ? result.item.id : result.kind);
+
+    const everyTopic = await ids('help:');
+    expect(everyTopic).toContain('help:start');
+    expect(everyTopic?.every((id) => id?.startsWith('help:'))).toBe(true);
+    expect((await ids('Help: unarchive'))?.[0]).toBe('help:archive#bring-one-back');
+    const mixed = await ids('archive');
+    expect(mixed?.indexOf('bookmark:archive')).toBeLessThan(mixed?.indexOf('help:archive') ?? -1);
+    expect(await ids('help: m')).toEqual(everyTopic);
+    for (const question of ['how: manage spaces', 'how do I manage spaces', 'manage spaces?']) {
+      expect((await ids(question))?.[0], question).toMatch(/^help:spaces#/);
+    }
+    const missed = await ids('manage spaces');
+    expect(missed?.[0]).toBe('navigate');
+    expect(missed?.[1]).toMatch(/^help:spaces#/);
+    expect((await ids('how do I bake sourdough'))?.some((id) => id?.startsWith('help:'))).toBe(false);
   });
 
   it('builds its text index in idle batches when Search opens with nothing typed', async () => {
@@ -328,15 +359,15 @@ describe('search controller', () => {
   });
 
   it('answers an empty query with recent picks, and forgets one when asked', async () => {
-    const store = createHyperModelStore();
+    const store = createHyperModel();
     let persisted: SearchSelectionHistory = {
       settings: { 'command:settings': { count: 1, lastUsed: 1 } },
       work: { 'command:space:space-1': { count: 1, lastUsed: 3 } },
       gone: { 'command:missing': { count: 1, lastUsed: 2 } },
     };
     const commit = () => {
-      const snapshot = store.get(hyperModelAtom);
-      return store.set(commitHyperModelAtom, {
+      const snapshot = store.read(hyperModelAtom);
+      return store.commit({
         sources: {
           browser: { ...emptyBrowserObservation, bookmarkTree: searchBookmarkTree(), windows: [normalWindow(7)] },
           runtime: {

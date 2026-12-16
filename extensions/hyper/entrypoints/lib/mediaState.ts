@@ -1,5 +1,5 @@
 import type { BrowserTab } from './bookmarks';
-import type { MediaControlTarget } from './mediaControl';
+import type { MediaControlTarget, MediaPlaybackState } from './mediaControl';
 import { isMusicSite } from './musicSites';
 import { isHttpUrl, tabUrl } from './urlIdentity';
 
@@ -66,7 +66,7 @@ export function currentMediaUnreachableTabIds(
 }
 
 export function mediaTargetForWindow(
-  tabs: BrowserTab[],
+  tabs: readonly BrowserTab[],
   windowId: number,
   states: TabMediaStates,
   retainedTabIds: Readonly<Record<number, number>>,
@@ -136,4 +136,123 @@ export function backgroundMusicTabIds(
     isMusicSite(tabUrl(tab))
       ? [tab.id]
       : []);
+}
+/** The tab a window's Now Playing shows, and the media target controlling it when there is one. */
+export interface NowPlayingSource {
+  tab: BrowserTab & { id: number };
+  target?: TabMediaState;
+}
+
+/** What a window's own Now Playing shows, or undefined while it shows nothing. */
+export function windowNowPlaying(
+  tabs: readonly BrowserTab[],
+  windowId: number,
+  states: TabMediaStates,
+  retainedTabIds: Readonly<Record<number, number>>,
+): NowPlayingSource | undefined {
+  const target = mediaTargetForWindow(tabs, windowId, states, retainedTabIds);
+  const tab = nowPlayingTab(tabs, windowId, target, retainedTabIds[windowId]);
+  if (tab?.id === undefined) return undefined;
+  return { tab: tab as NowPlayingSource['tab'], ...(target?.tabId === tab.id ? { target } : {}) };
+}
+
+/** Whether the media is still sounding, or its player still playing while muted. */
+const isLive = (source: NowPlayingSource) =>
+  source.tab.audible === true || source.target?.state === 'playing';
+
+/** Whether one window's media outranks another's: live first, then the most recently used. */
+function ranksBefore(left: NowPlayingSource, right: NowPlayingSource): boolean {
+  if (isLive(left) !== isLive(right)) return isLive(left);
+  const recency = (left.tab.lastAccessed ?? 0) - (right.tab.lastAccessed ?? 0);
+  return recency !== 0 ? recency > 0 : left.tab.windowId < right.tab.windowId;
+}
+
+/**
+ * What Now Playing shows in a window with nothing of its own: another normal
+ * window's Now Playing, one still playing before one paused, then the one most
+ * recently used. A window's own Now Playing always wins.
+ */
+export function remoteNowPlaying(
+  tabs: readonly BrowserTab[],
+  windowId: number,
+  normalWindowIds: Iterable<number>,
+  states: TabMediaStates,
+  retainedTabIds: Readonly<Record<number, number>>,
+): NowPlayingSource | undefined {
+  if (windowNowPlaying(tabs, windowId, states, retainedTabIds)) return undefined;
+  let best: NowPlayingSource | undefined;
+  for (const otherWindowId of normalWindowIds) {
+    if (otherWindowId === windowId) continue;
+    const source = windowNowPlaying(tabs, otherWindowId, states, retainedTabIds);
+    if (source && !source.tab.incognito && (!best || ranksBefore(source, best))) best = source;
+  }
+  return best;
+}
+
+/**
+ * Another window's Now Playing as a view sees it. Like remote presence it never
+ * carries the tab's ID, page URL or window: only what Now Playing draws, with
+ * the site's origin standing in for the page so an icon can still be found. Its
+ * title is the page's own, never a URL shown in place of a missing title.
+ */
+export interface RemoteNowPlayingFace {
+  audible: boolean;
+  favIconUrl?: string;
+  muted: boolean;
+  /** The controlled player's state, present only while Hyper holds a target for it. */
+  playbackState?: MediaPlaybackState;
+  siteUrl?: string;
+  title: string;
+}
+
+/** Another window's Now Playing reduced to the face a view may see. */
+export function remoteNowPlayingFace(source: NowPlayingSource): RemoteNowPlayingFace {
+  const url = tabMediaUrl(source.tab);
+  return {
+    audible: source.tab.audible === true,
+    ...(source.tab.favIconUrl ? { favIconUrl: source.tab.favIconUrl } : {}),
+    muted: source.tab.mutedInfo?.muted === true,
+    ...(source.target ? { playbackState: source.target.state } : {}),
+    ...(url ? { siteUrl: new URL(url).origin } : {}),
+    title: source.tab.title?.trim() || 'Playing audio',
+  };
+}
+
+/** The tab to go back to after switching to another window's Now Playing. */
+export interface NowPlayingReturn {
+  mediaTabId: number;
+  returnTabId: number;
+}
+
+/**
+ * A return stands while the media tab it switched to is still in front of its
+ * window, and both tabs are open in different normal windows.
+ */
+export function currentNowPlayingReturn(
+  tabs: readonly BrowserTab[],
+  record: NowPlayingReturn | null,
+): NowPlayingReturn | null {
+  if (!record) return null;
+  const mediaTab = tabs.find((tab) => tab.id === record.mediaTabId);
+  const returnTab = tabs.find((tab) => tab.id === record.returnTabId);
+  return mediaTab?.active && returnTab &&
+    !mediaTab.incognito && !returnTab.incognito &&
+    mediaTab.windowId !== returnTab.windowId
+    ? record
+    : null;
+}
+
+/** The return a window's Now Playing offers: the tab's title only, since it is in another window. */
+export function nowPlayingReturnFace(
+  tabs: readonly BrowserTab[],
+  windowId: number,
+  record: NowPlayingReturn | null,
+): { title: string } | undefined {
+  const current = currentNowPlayingReturn(tabs, record);
+  if (!current) return undefined;
+  const mediaTab = tabs.find((tab) => tab.id === current.mediaTabId);
+  const returnTab = tabs.find((tab) => tab.id === current.returnTabId);
+  return mediaTab?.windowId === windowId && returnTab
+    ? { title: returnTab.title?.trim() || 'Previous tab' }
+    : undefined;
 }

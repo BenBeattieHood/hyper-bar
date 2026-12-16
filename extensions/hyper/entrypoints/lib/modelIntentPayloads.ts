@@ -6,6 +6,7 @@ import { isCount, isFiniteNumber, isRecord } from './collections';
  * browser call.
  */
 
+import { HELP_TOPIC_IDS } from './helpTopics';
 import { bookmarkTarget, spaceTarget, type TargetKey } from './modelGuards';
 import {
   MAX_SEARCH_SELECTION_QUERY_LENGTH,
@@ -297,6 +298,17 @@ export function parseSetSpaceArchivedPayload(payload: unknown): SetSpaceArchived
   return parsed;
 }
 
+/** Turns autofolders on or off for a space, or, without one, for spaces made from now on. */
+export interface SetSpaceAutofoldersPayload {
+  enabled: boolean;
+  spaceId?: string;
+}
+
+export const parseSetSpaceAutofoldersPayload: (payload: unknown) => SetSpaceAutofoldersPayload = fields({
+  enabled: requireBoolean,
+  spaceId: (payload, name) => optionalString(payload, name) || undefined,
+});
+
 export const parseDuplicateSpacePayload = fields({
   spaceId: requireString,
   /** Also copies the asking window's tabs in the space, with their folders and splits. */
@@ -397,6 +409,7 @@ const searchSelectionResultPrefixes = [
   'bookmark:',
   'command:',
   'folder:',
+  'help:',
   'history:',
   'navigate:search:',
   'navigate:url:',
@@ -432,6 +445,12 @@ const navigateTabFields = { newTab: optionalTrue, tabId: optionalIndex };
 export const parseNavigateTabPayload: Parser<NavigateTabPayload> = variants('kind', {
   search: fields({ ...navigateTabFields, query: requireString }),
   url: fields({ ...navigateTabFields, url: requireString }),
+});
+
+export const parseOpenHelpPayload = fields({
+  newTab: optionalTrue,
+  section: optionalId,
+  topic: oneOf(...HELP_TOPIC_IDS),
 });
 
 export const parseOpenBookmarkPayload = fields({
@@ -470,6 +489,19 @@ export const parseSetTabMediaPlaybackPayload = fields({
   state: oneOf('paused', 'playing'),
   tabId: requireNumber,
 });
+
+/**
+ * Acts on another window's Now Playing, named by role since its tab never
+ * reaches a view; `return` goes back to the tab a switch to it came from.
+ */
+export const parseControlRemoteNowPlayingPayload = variants('action', {
+  focus: fields({}),
+  return: fields({}),
+  setMuted: fields({ muted: requireBoolean }),
+  setPlayback: fields({ state: oneOf('paused', 'playing') }),
+});
+
+export type ControlRemoteNowPlayingPayload = ReturnType<typeof parseControlRemoteNowPlayingPayload>;
 
 export const parseSetTabGroupPayload = fields({ spaceId: requireString, tabIds: requireNumbers });
 
@@ -680,7 +712,6 @@ export const parseSetTabZoomPayload = fields({
 });
 
 export const parseToggleWindowFullscreenPayload = emptyPayload('fullscreen');
-export const parseOpenSidebarPayload = emptyPayload('open sidebar');
 
 export const parseMoveBookmarkItems = eachItem(parseMoveBookmarkPayload);
 export const parseMoveSessionTabItems = eachItem(parseMoveSessionTabPayload);

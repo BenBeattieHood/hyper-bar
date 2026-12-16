@@ -160,6 +160,38 @@ describe('tab intent handlers', () => {
       .toEqual(['tab:20', 'window:3']);
   });
 
+  it('turns the window\'s help tab to a topic, or opens one in place of the new tab page', async () => {
+    const page = 'chrome-extension://hyper/help.html';
+    const tabs = [{ id: 12, url: 'https://example.test' }, { id: 14, url: `${page}#start` }];
+    const query = vi.fn(async () => tabs);
+    const update = vi.fn(async () => undefined);
+    const removed = new Set<number>();
+    const remove = vi.fn(async (tabId: number) => void removed.add(tabId));
+    const get = async (tabId: number) => {
+      if (removed.has(tabId)) throw new Error('No tab');
+      return { id: tabId, windowId: 3 };
+    };
+    vi.stubGlobal('browser', {
+      runtime: { getURL: (path: string) => `chrome-extension://hyper${path}` },
+      tabs: { get, query, remove, update },
+    });
+    const handlers = handlersWith();
+    const newTabClient = { ...client, role: 'newtab' as const, tabId: 20 };
+
+    await handlers.openHelp!.run({ topic: 'spaces' }, newTabClient);
+    expect(update).toHaveBeenCalledWith(14, { active: true, url: `${page}#spaces` });
+    expect(remove).toHaveBeenCalledWith(20);
+
+    await handlers.openHelp!.run({ newTab: true, topic: 'search' }, client);
+    expect(deps.openNewTab).toHaveBeenCalledWith(`${page}#search`, 3);
+
+    tabs.pop();
+    await handlers.openHelp!.run({ topic: 'archive' }, newTabClient);
+    expect(update).toHaveBeenLastCalledWith(20, { url: `${page}#archive` });
+    expect(deps.routeTab).toHaveBeenCalledWith(20);
+    expect(handlers.openHelp!.targets({ topic: 'archive' }, newTabClient)).toEqual(['tab:20', 'window:3']);
+  });
+
   it('delegates selection recording without assigning a domain target', async () => {
     const handlers = handlersWith();
 

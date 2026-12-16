@@ -1,7 +1,8 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tabContentSignalsSource } from './modelSignals';
 import {
-  commitHyperModelAtom,
-  createHyperModelStore,
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   type HyperModelSources,
@@ -29,14 +30,14 @@ function sources(
 }
 
 function controllerHarness(initial: HyperModelSources) {
-  const store = createHyperModelStore(initial);
+  const store = createHyperModel(initial);
   const reconcile = vi.fn(async () => undefined);
-  const controller = createTabContentController({ reconcile, store });
+  const controller = createTabContentController({ content: store.writer(tabContentSignalsSource), model: store, reconcile });
   const commit = async (next: HyperModelSources) => {
-    store.set(commitHyperModelAtom, { sources: next });
+    store.commit({ sources: next });
     await controller.refresh();
   };
-  return { commit, controller, reconcile };
+  return { commit, controller, reconcile, store };
 }
 
 const capturedPage = { text: 'A captured page', url: 'https://example.test' };
@@ -45,27 +46,27 @@ describe('tab content controller', () => {
   it('reads no page while page text search is off', async () => {
     const sendMessage = vi.fn(async () => capturedPage);
     vi.stubGlobal('browser', { tabs: { sendMessage } });
-    const { controller, reconcile } = controllerHarness(sources(false));
+    const { controller, reconcile, store } = controllerHarness(sources(false));
 
     await controller.refresh();
 
     expect(sendMessage).not.toHaveBeenCalled();
-    expect(controller.runtimeSignals().contentSnapshots).toEqual({});
+    expect(store.read(tabContentSignalsSource).contentSnapshots).toEqual({});
     expect(reconcile).not.toHaveBeenCalled();
   });
 
   it('captures open pages once page text search is on and clears them when it goes off', async () => {
     const sendMessage = vi.fn(async () => capturedPage);
     vi.stubGlobal('browser', { tabs: { sendMessage } });
-    const { commit, controller, reconcile } = controllerHarness(sources(false));
+    const { commit, reconcile, store } = controllerHarness(sources(false));
 
     await commit(sources(true));
-    expect(controller.runtimeSignals().contentSnapshots).toEqual({
+    expect(store.read(tabContentSignalsSource).contentSnapshots).toEqual({
       7: { ...capturedPage, navigationVersion: 4 },
     });
 
     await commit(sources(false));
-    expect(controller.runtimeSignals().contentSnapshots).toEqual({});
+    expect(store.read(tabContentSignalsSource).contentSnapshots).toEqual({});
     expect(reconcile).toHaveBeenCalledTimes(2);
   });
 
@@ -74,7 +75,7 @@ describe('tab content controller', () => {
       .mockRejectedValueOnce(new Error('Could not establish connection. Receiving end does not exist.'))
       .mockResolvedValue(capturedPage);
     vi.stubGlobal('browser', { tabs: { sendMessage } });
-    const { commit, controller } = controllerHarness(sources(false));
+    const { commit, store } = controllerHarness(sources(false));
 
     await commit(sources(true, 'loading'));
     await commit(sources(true, 'loading'));
@@ -82,7 +83,7 @@ describe('tab content controller', () => {
 
     await commit(sources(true, 'complete'));
     expect(sendMessage).toHaveBeenCalledTimes(2);
-    expect(controller.runtimeSignals().contentSnapshots).toEqual({
+    expect(store.read(tabContentSignalsSource).contentSnapshots).toEqual({
       7: { ...capturedPage, navigationVersion: 4 },
     });
   });

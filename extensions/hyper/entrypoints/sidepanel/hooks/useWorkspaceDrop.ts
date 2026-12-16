@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import type { DragEndEvent, DragMoveEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { BookmarkNode, Space } from '../../lib/bookmarks';
@@ -28,13 +29,11 @@ import { sessionDropRefused } from '../lib/otherSessions';
 import { isSharedDragTab, sharedDragToken, sharedTabsCanLand } from '../lib/sharedDragDrops';
 import { splitDropForDragEvent, type SplitRows, type splitViewRows } from '../lib/splitRows';
 import type { DragItemData } from '../types';
-import type { useBrowserState } from './useBrowserState';
 import type { useDragSession } from './useDragSession';
 import type { useWorkspaceOverlay } from './useWorkspaceOverlay';
 import { useSpaceDragArming } from './useSpaceDragArming';
 import { listen } from '../lib/listen';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
+import { useSidebarState } from './useSidebarView';
 
 /** What the workspace showed when a drag began, so a drag that lands nowhere can return to it. */
 interface DragOrigin {
@@ -99,7 +98,6 @@ export function useWorkspaceDrop({
   armWorkspaceView,
   bookmarksOpenRef,
   bookmarksRootId,
-  browserState,
   clearViewSwitchTimer,
   collapsedIds,
   dragSession,
@@ -122,7 +120,6 @@ export function useWorkspaceDrop({
   armWorkspaceView(nextView: 'tabs' | 'bookmarks'): void;
   bookmarksOpenRef: RefObject<boolean>;
   bookmarksRootId: string | undefined;
-  browserState: BrowserStateApi;
   clearViewSwitchTimer(): void;
   collapsedIds: ReadonlySet<string>;
   dragSession: ReturnType<typeof useDragSession>;
@@ -141,6 +138,8 @@ export function useWorkspaceDrop({
   visibleTreeItems: ReturnType<typeof flattenVisibleTree>;
   wideWorkspace: boolean;
 }) {
+  const commandCapabilities = useSidebarState('commandCapabilities');
+  const tabs = useSidebarState('tabs');
   const {
     activeDrag,
     activeDragItemsRef,
@@ -461,10 +460,10 @@ export function useWorkspaceDrop({
 
   const splitDropForEvent = (event: DragMoveEvent | DragOverEvent | DragEndEvent) =>
     splitDropForDragEvent(event, {
-      capacity: browserState.commandCapabilities.splitViewTabs,
+      capacity: commandCapabilities.splitViewTabs,
       rows: splitRows,
       sources: activeDragItemsRef.current,
-      tabs: browserState.tabs,
+      tabs: tabs,
       tabsByNodeId,
       urlOf: (nodeId) => nodeMap.get(nodeId)?.url,
     });

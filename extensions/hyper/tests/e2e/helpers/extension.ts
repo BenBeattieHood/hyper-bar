@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { saveHyperPreference } from '../fixtures/preferences';
 import { allBookmarks, callChrome } from './chrome';
+import { launchOverDebuggingPort } from './debuggingPortBrowser';
 
 export const extensionPath = resolve(process.env.HYPER_EXTENSION_PATH ?? 'output/chrome-mv3-e2e');
 
@@ -32,6 +33,11 @@ export interface ExtensionLaunchOptions extends Omit<LaunchOptions, 'args'> {
   /** Arguments after the ones that load the extensions. */
   args?: string[];
   closeInitialPage?: boolean;
+  /**
+   * Drives the bundled Chromium over a debugging port, for a test that discards
+   * tabs. Only `args`, `headless` and the extension options apply.
+   */
+  debuggingPort?: boolean;
   /** Loads Hyper from this folder instead of the end-to-end build. */
   extensionPath?: string;
   /** Further unpacked extensions loaded beside Hyper. */
@@ -42,6 +48,77 @@ export interface ExtensionLaunchOptions extends Omit<LaunchOptions, 'args'> {
 
 const isHyperWorker = (worker: Worker) => worker.url().endsWith('/background.js');
 
+/** Whether the page shows Hyper's sidebar view. */
+const showsSidebar = (url: string) =>
+  url.startsWith('chrome-extension://') && new URL(url).pathname === '/sidepanel.html';
+
+/**
+ * A real side panel is always on screen, but the e2e sidebar is a tab, and
+ * Chromium draws a tab behind the active one only about once a second, which
+ * stalls the sidebar's animations and drags. Chromium keeps drawing a tab that
+ * is being captured, so each tab that shows the sidebar is screencast from then on.
+ */
+function keepSidebarsDrawing(context: BrowserContext): void {
+  const watch = (page: Page) => {
+    let started = false;
+    const start = async () => {
+      if (started || !showsSidebar(page.url())) return;
+      started = true;
+      const session = await context.newCDPSession(page);
+      session.on('Page.screencastFrame', ({ sessionId }) =>
+        void session.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined));
+      await session.send('Page.startScreencast', {
+        everyNthFrame: 60,
+        format: 'jpeg',
+        maxHeight: 16,
+        maxWidth: 16,
+        quality: 1,
+      });
+    };
+    const startQuietly = () => void start().catch(() => undefined);
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) startQuietly();
+    });
+    startQuietly();
+  };
+  context.pages().forEach(watch);
+  context.on('page', watch);
+}
+
+/**
+ * Chromium sends the first request of a tab the extension opens before
+ * Playwright can route it, so with no network that tab shows Chrome's error
+ * page. Its reload is routed, so each tab gets one reload when its first load fails.
+ */
+function reloadEscapedFirstLoads(context: BrowserContext): void {
+  const watch = (page: Page) => {
+    let checked = false;
+    const check = (url: string) => {
+      if (checked || url === 'about:blank' || url === '') return;
+      checked = true;
+      if (url.startsWith('chrome-error://')) void page.reload().catch(() => undefined);
+    };
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) check(frame.url());
+    });
+    // Playwright may announce the tab only once the failed load has committed.
+    check(page.url());
+  };
+  context.pages().forEach(watch);
+  context.on('page', watch);
+}
+
+/** Launches over a debugging port, refusing the launch options that only `launchPersistentContext` applies. */
+function launchWithDebuggingPort(
+  userDataDir: string,
+  args: string[],
+  { channel, headless = true, ...unsupported }: LaunchOptions,
+): Promise<BrowserContext> {
+  const unsupportedNames = [...(channel === 'chromium' ? [] : ['channel']), ...Object.keys(unsupported)];
+  if (unsupportedNames.length) throw new Error(`A debugging port launch cannot apply: ${unsupportedNames.join(', ')}.`);
+  return launchOverDebuggingPort(userDataDir, args, headless);
+}
+
 /** Starts a plain headless Chromium with Hyper loaded, and its service worker. */
 export async function launchExtension(
   userDataDir: string,
@@ -49,6 +126,7 @@ export async function launchExtension(
     args = [],
     channel = 'chromium',
     closeInitialPage = false,
+    debuggingPort = false,
     extensionPath: hyperPath = extensionPath,
     extraExtensionPaths = [],
     workerTimeout,
@@ -56,16 +134,21 @@ export async function launchExtension(
   }: ExtensionLaunchOptions = {},
 ): Promise<ExtensionSession> {
   const extensions = [hyperPath, ...extraExtensionPaths].join(',');
-  const context = await chromium.launchPersistentContext(userDataDir, {
-    channel,
-    headless: true,
-    ...options,
-    args: [
-      `--disable-extensions-except=${extensions}`,
-      `--load-extension=${extensions}`,
-      ...args,
-    ],
-  });
+  const extensionArgs = [
+    `--disable-extensions-except=${extensions}`,
+    `--load-extension=${extensions}`,
+    ...args,
+  ];
+  const context = debuggingPort
+    ? await launchWithDebuggingPort(userDataDir, extensionArgs, { channel, ...options })
+    : await chromium.launchPersistentContext(userDataDir, {
+      channel,
+      headless: true,
+      ...options,
+      args: extensionArgs,
+    });
+  keepSidebarsDrawing(context);
+  reloadEscapedFirstLoads(context);
   if (closeInitialPage) await context.pages()[0]?.close();
   const worker = context.serviceWorkers().find(isHyperWorker) ??
     await context.waitForEvent('serviceworker', {
@@ -262,12 +345,20 @@ export async function openSidepanel(
 
 /** Presses the Search shortcut in a web page that has focus and returns the in-page Search frame once it opens. */
 export async function openPageSearch(webpage: Page): Promise<Frame> {
+  const overlayFrame = () => webpage.frames().find((frame) => frame.url().includes('mode=search-overlay'));
+  // A closed Search must have dropped out of view first, or its last view would pass for this one.
+  const closed = overlayFrame();
+  if (closed) await expect(closed.locator('html')).not.toHaveAttribute('data-hyper-seen', 'true');
   await webpage.keyboard.press(process.platform === 'darwin' ? 'Meta+P' : 'Control+P');
   await expect(webpage.locator('#hyper-search-overlay-host')).toHaveAttribute('data-open', 'true');
-  const overlayFrame = () => webpage.frames().find((frame) => frame.url().includes('mode=search-overlay'));
   await expect.poll(() => overlayFrame() !== undefined).toBe(true);
+  await untilSeen(overlayFrame()!);
   return overlayFrame()!;
 }
+
+/** Waits until a Hyper frame in a webpage takes presses, once the user has had time to see it; see visibleInputGate.ts. */
+export const untilSeen = (frame: Frame) =>
+  expect(frame.locator('html')).toHaveAttribute('data-hyper-seen', 'true');
 
 /**
  * Turns autofolders off and opens a 720x900 sidebar tab once its one space shows.

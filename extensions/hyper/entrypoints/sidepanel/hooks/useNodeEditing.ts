@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import {
   isTabFolder,
@@ -9,14 +10,11 @@ import {
 import type { BookmarkEditorProps } from '../components/BookmarkEditor';
 import { openFolderPath } from '../lib/folderReveal';
 import { errorMessage, type Notify } from '../lib/notify';
-import type { useBrowserState } from './useBrowserState';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 
 export function useNodeEditing({
   activeSpace,
   bookmarksRootId,
-  browserState,
   clearSelectedTabs,
   favourites,
   nodeMap,
@@ -28,7 +26,6 @@ export function useNodeEditing({
 }: {
   activeSpace: Space | undefined;
   bookmarksRootId: string | undefined;
-  browserState: BrowserStateApi;
   clearSelectedTabs(): void;
   favourites: readonly BookmarkNode[];
   nodeMap: ReadonlyMap<string, BookmarkNode>;
@@ -38,6 +35,11 @@ export function useNodeEditing({
   showNotice: Notify;
   tabFoldersPending: boolean;
 }) {
+  const sidebar = {
+    ...useSidebarActions(),
+    favouritesFolderId: useSidebarState('favouritesFolderId'),
+    spacesFolderId: useSidebarState('spacesFolderId'),
+  };
   // Created nodes are held until the projection carries them; after that the editor reads the model's node.
   const [editingSnapshot, setEditingNode] = useState<Browser.bookmarks.BookmarkTreeNode>();
   const editingNode = editingSnapshot && (nodeMap.get(editingSnapshot.id) ?? editingSnapshot);
@@ -63,15 +65,15 @@ export function useNodeEditing({
   ) => {
     try {
       if (
-        parentId === browserState.favouritesFolderId &&
+        parentId === sidebar.favouritesFolderId &&
         favourites.length >= MAX_FAVOURITES
       ) {
         showNotice('Favourites are full', 'warning');
         return;
       }
-      const result = await browserState.addCurrentPage(
+      const result = await sidebar.addCurrentPage(
         parentId,
-        parentId === browserState.favouritesFolderId ? favouriteSlotIndex : undefined,
+        parentId === sidebar.favouritesFolderId ? favouriteSlotIndex : undefined,
       );
       revealFolder(parentId);
       if (!result.created) {
@@ -104,7 +106,7 @@ export function useNodeEditing({
   const duplicateSpace = async (spaceId: string, withTabs: boolean, returnFocus: HTMLElement) => {
     try {
       // Duplicating takes this window to the copy, which the model shows when it lands.
-      const node = await browserState.duplicateSpace(spaceId, withTabs);
+      const node = await sidebar.duplicateSpace(spaceId, withTabs);
       provisionalCreation.current = undefined;
       namingCopyId.current = node.id;
       editorReturnFocus.current = returnFocus;
@@ -129,7 +131,7 @@ export function useNodeEditing({
     const fallbackNodeId =
       nodeControls[currentIndex + 1]?.dataset.bookmarkNodeId ??
       nodeControls[currentIndex - 1]?.dataset.bookmarkNodeId;
-    void browserState.removeBookmark(authoritativeNode, options).then(() => {
+    void sidebar.removeBookmark(authoritativeNode, options).then(() => {
       requestAnimationFrame(() => {
         const fallback = fallbackNodeId
           ? document.querySelector<HTMLElement>(
@@ -164,7 +166,7 @@ export function useNodeEditing({
 
   const createFolder = (parentId: string) => createAndName(
     'folder',
-    () => browserState.createFolder(parentId),
+    () => sidebar.createFolder(parentId),
     parentId,
     'Folder could not be created',
   );
@@ -174,7 +176,7 @@ export function useNodeEditing({
     const spaceId = activeSpace.id;
     await createAndName(
       'tab-folder',
-      () => browserState.createTabFolder(spaceId, parentId),
+      () => sidebar.createTabFolder(spaceId, parentId),
       parentId,
       'Tab folder could not be created',
     );
@@ -186,7 +188,7 @@ export function useNodeEditing({
   ) => {
     if (!destinationId) return;
     try {
-      const imported = await browserState.importBookmarkFolder(
+      const imported = await sidebar.importBookmarkFolder(
         sourceFolderId,
         destinationId,
       );
@@ -200,7 +202,7 @@ export function useNodeEditing({
     editorReturnFocus.current = document.activeElement as HTMLElement | null;
     try {
       // Creating a space also takes this window there; the model shows it when it lands.
-      const node = await browserState.createSpace();
+      const node = await sidebar.createSpace();
       provisionalCreation.current = {
         id: node.id,
         kind: 'space',
@@ -221,11 +223,11 @@ export function useNodeEditing({
     setEditingNode(undefined);
     if (provisional) {
       if (provisional.kind === 'tab-folder') {
-        void browserState.removeTabFolder(provisional.id).catch(() => undefined);
+        void sidebar.removeTabFolder(provisional.id).catch(() => undefined);
         requestAnimationFrame(() => editorReturnFocus.current?.focus());
         return;
       }
-      void browserState.removeBookmark({
+      void sidebar.removeBookmark({
         id: provisional.id,
         parentId: provisional.parentId,
       }, {
@@ -244,7 +246,7 @@ export function useNodeEditing({
     node: Browser.bookmarks.BookmarkTreeNode,
     offset: -1 | 1,
   ) => {
-    void browserState
+    void sidebar
       .moveBookmarkByOffset(node.id, offset)
       .catch((error) => showNotice(errorMessage(error, 'Move failed')));
   };
@@ -255,13 +257,13 @@ export function useNodeEditing({
     onClose: closeEditor,
     onSave: async (title, url) => {
       if (provisionalCreation.current?.kind === 'tab-folder' || isTabFolder(editingNode)) {
-        await browserState.renameTabFolder(editingNode.id, title);
+        await sidebar.renameTabFolder(editingNode.id, title);
       } else {
-        await browserState.updateBookmark(editingNode.id, title, url);
+        await sidebar.updateBookmark(editingNode.id, title, url);
       }
       provisionalCreation.current = undefined;
     },
-    space: editingNode.parentId !== browserState.spacesFolderId
+    space: editingNode.parentId !== sidebar.spacesFolderId
       ? undefined
       : namingCopyId.current === editingNode.id ? 'copy' : 'rename',
   };

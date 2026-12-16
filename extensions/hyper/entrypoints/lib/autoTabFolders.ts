@@ -1,4 +1,5 @@
 import { isSplitViewFolder, type BookmarkNode, type BrowserTab } from './bookmarks';
+import { browser } from './browser';
 import { tabUrl } from './urlIdentity';
 
 const AUTO_TAB_FOLDER_PREFIX = 'auto-tab-folder:';
@@ -17,8 +18,12 @@ export interface AutoTabFolderIdentity {
   title: string;
 }
 
+/** The folder a root-level tab gathers into: its site, its kind of browser page, or Hyper for Hyper's own pages. */
 export function autoTabFolderIdentity(tab: Pick<BrowserTab, 'pendingUrl' | 'url'>): AutoTabFolderIdentity {
   const rawUrl = tabUrl(tab);
+  // Hyper's own pages, such as help, would otherwise gather under the extension's ID.
+  const hyperOrigin = browser.runtime?.getURL('');
+  if (rawUrl && hyperOrigin && rawUrl.startsWith(hyperOrigin)) return { key: 'hyper', title: 'Hyper' };
   if (rawUrl) {
     try {
       const url = new URL(rawUrl);

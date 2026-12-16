@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 export type DemoBrowser = 'brave' | 'chrome' | 'edge' | 'firefox' | 'other';
 export type DemoTheme = 'dark' | 'light';
-export type DemoPlatform = 'mac' | 'other';
+export type DemoPlatform = 'mac' | 'other' | 'windows';
 
 export interface BrowserAppearance {
   browser: DemoBrowser;
@@ -21,6 +21,19 @@ const labels: Record<DemoBrowser, string> = {
   other: 'Browser',
 };
 
+const platforms: readonly DemoPlatform[] = ['mac', 'other', 'windows'];
+
+/** The visitor's operating system, whose window frame the sandbox draws around its tabs; `?platform=` previews another. */
+function detectPlatform(): DemoPlatform {
+  const requested = new URLSearchParams(location.search).get('platform');
+  if (platforms.includes(requested as DemoPlatform)) return requested as DemoPlatform;
+  const platform = navigator.platform || navigator.userAgent;
+  if (/Mac|iPhone|iPad|iPod/i.test(platform)) return 'mac';
+  if (/Win/i.test(platform)) return 'windows';
+  return 'other';
+}
+
+/** The visitor's browser, whose frame and accent colour the sandbox imitates. */
 function browserFromUserAgent(): DemoBrowser {
   const ua = navigator.userAgent;
   if (/Edg(?:e|A|iOS)?\//i.test(ua)) return 'edge';
@@ -36,16 +49,13 @@ export function useBrowserAppearance(): BrowserAppearance {
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const updateTheme = () => setTheme(media.matches ? 'dark' : 'light');
-    const themeOverride = new URLSearchParams(window.location.search).get('theme');
-    if (themeOverride === 'dark' || themeOverride === 'light') {
-      setTheme(themeOverride);
-    } else {
-      updateTheme();
-      media.addEventListener('change', updateTheme);
-    }
+    // `?theme=` previews the other theme regardless of the visitor's preference.
+    const requestedTheme = new URLSearchParams(location.search).get('theme');
+    const updateTheme = () => setTheme(requestedTheme === 'dark' || requestedTheme === 'light' ? requestedTheme : media.matches ? 'dark' : 'light');
+    updateTheme();
+    media.addEventListener('change', updateTheme);
 
-    setPlatform(/Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent) ? 'mac' : 'other');
+    setPlatform(detectPlatform());
     setBrowser(browserFromUserAgent());
 
     let disposed = false;

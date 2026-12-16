@@ -372,7 +372,7 @@ test('too narrow for the lists, the column never groups by domain and names each
       await expect(hovered).toHaveAttribute('title', 'one');
       await expect(page.locator('.favourite-tile-wrap .favourite-tile:not([title])')).toHaveCount(0);
       await expect(page.locator('.favourite-hover-label')).toHaveCount(0);
-      await page.screenshot({ path: `logs/narrow-tiles-${width}.png` });
+      await page.screenshot({ path: test.info().outputPath(`narrow-tiles-${width}.png`) });
       await page.mouse.move(50, 815);
     }
 
@@ -396,6 +396,12 @@ test('new tab pages never take a slot on the bar', async () => {
   }, { grouped: true });
 });
 
+/** How many rows the bar's slots take, read at one instant so a slot re-rendering between reads cannot be missed. */
+function favouriteRows(page: Page): Promise<number> {
+  return page.locator('.favourites-grid').evaluate((grid) => new Set([...grid.querySelectorAll(':scope > .favourite-slot')]
+    .map((slot) => Math.round(slot.getBoundingClientRect().y))).size);
+}
+
 test('grouped by domain, a narrow bar keeps to one row of as many tiles as fit', async () => {
   await withSidebar(async (page, worker, _fixture, context) => {
     const sites = ['a', 'b', 'c', 'd', 'e'];
@@ -404,8 +410,7 @@ test('grouped by domain, a narrow bar keeps to one row of as many tiles as fit',
       await createTab(worker, `https://${site}.test/page`);
     }
     const slots = page.locator('.favourites-grid > .favourite-slot');
-    const rows = async () => new Set(await Promise.all((await slots.all()).map(async (slot) =>
-      Math.round((await slot.boundingBox())!.y)))).size;
+    const rows = () => favouriteRows(page);
 
     // 228px of grid fits six 28px columns: five tiles and the global bookmarks button.
     await page.setViewportSize({ width: 250, height: 820 });
@@ -432,8 +437,7 @@ test('grouping off, the bar keeps to one row, adding slots for recent tabs where
       await createTab(worker, `https://${site}.test/page`);
     }
     const slots = page.locator('.favourites-grid > .favourite-slot');
-    const rows = async () => new Set(await Promise.all((await slots.all()).map(async (slot) =>
-      Math.round((await slot.boundingBox())!.y)))).size;
+    const rows = () => favouriteRows(page);
     const tileSize = async () => Math.round((await slots.first().boundingBox())!.width);
     // The columns divide the row evenly, leaving no space at its ends.
     const fillsRow = () => page.locator('.favourites-grid').evaluate((grid) => {
@@ -451,7 +455,7 @@ test('grouping off, the bar keeps to one row, adding slots for recent tabs where
       await expect(slots.last().getByRole('button', { name: 'Global bookmarks' })).toBeVisible();
       expect(await tileSize(), `${width}px tile size`).toBeGreaterThanOrEqual(width > 350 ? 34 : 28);
       expect(await fillsRow(), `${width}px tiles fill the row`).toBe(true);
-      await page.screenshot({ path: `logs/favourites-row-${width}.png` });
+      await page.screenshot({ path: test.info().outputPath(`favourites-row-${width}.png`) });
     }
 
     // With too few tabs to fill them, the extra slots show empty and take no drop.
@@ -461,7 +465,7 @@ test('grouping off, the bar keeps to one row, adding slots for recent tabs where
     expect(await rows()).toBe(1);
     expect(await fillsRow()).toBe(true);
     await expect(page.getByLabel('Empty recent tab slot 12')).toBeVisible();
-    await page.screenshot({ path: 'logs/favourites-row-600-empty.png' });
+    await page.screenshot({ path: test.info().outputPath('favourites-row-600-empty.png') });
   });
 });
 

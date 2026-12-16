@@ -6,8 +6,12 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
   type DragOverEvent,
+  type DroppableContainer,
+  type KeyboardCoordinateGetter,
   type Modifier,
+  type UniqueIdentifier,
 } from '@dnd-kit/core';
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
   excludeForegroundDropTargets,
   indexedRootDropTarget,
@@ -50,16 +54,43 @@ export const centerOverlayOnPointer: Modifier = ({
   };
 };
 
+type DragKind = DragItemData['kind'];
+const KEYBOARD_TREE_TARGETS: ReadonlySet<DragKind | undefined> = new Set<DragKind>(['tree']);
+const KEYBOARD_SPACE_TARGETS: ReadonlySet<DragKind | undefined> = new Set<DragKind>(['space', 'space-archive', 'trash']);
+
+/** The targets a keyboard drag steps between and lands on: only those its item can land on. */
+function keyboardDropTargetKinds(kind: DragKind | undefined): ReadonlySet<DragKind | undefined> | undefined {
+  if (kind === 'tree') return KEYBOARD_TREE_TARGETS;
+  if (kind === 'space') return KEYBOARD_SPACE_TARGETS;
+  return undefined;
+}
+
+/** Steps a keyboard drag to the nearest target in the pressed direction that its item can land on. */
+export const keyboardDragCoordinates: KeyboardCoordinateGetter = (event, args) => {
+  const { context } = args;
+  const kinds = keyboardDropTargetKinds(dragData(context.active?.data.current)?.kind);
+  if (!kinds) return sortableKeyboardCoordinates(event, args);
+  const Containers = context.droppableContainers.constructor as
+    new (entries: Iterable<[UniqueIdentifier, DroppableContainer]>) => typeof context.droppableContainers;
+  // The lifted item stays for measuring, but is never stepped onto: it is never over itself.
+  const droppableContainers = new Containers([...context.droppableContainers].flatMap(([id, container]) => {
+    if (id === context.active?.id) return [[id, { ...container, disabled: true }] as const];
+    return kinds.has(dragData(container.data.current)?.kind) ? [[id, container] as const] : [];
+  }));
+  return sortableKeyboardCoordinates(event, { ...args, context: { ...context, droppableContainers } });
+};
+
 // The pointer collision detection last used, so drop placement reads the same point.
 let collisionPointer: { x: number; y: number } | null = null;
 
 export const dragCollisionDetection: CollisionDetection = (args) => {
   collisionPointer = args.pointerCoordinates;
   const source = dragData(args.active.data.current);
-  const keyboardTreeDrag = !args.pointerCoordinates && source?.kind === 'tree';
-  const droppableContainers = keyboardTreeDrag
+  // Without a pointer, the preview's rect would also meet targets the item cannot land on.
+  const keyboardTargetKinds = args.pointerCoordinates ? undefined : keyboardDropTargetKinds(source?.kind);
+  const droppableContainers = keyboardTargetKinds
     ? args.droppableContainers.filter((container) =>
-        dragData(container.data.current)?.kind === 'tree')
+        keyboardTargetKinds.has(dragData(container.data.current)?.kind))
     : args.droppableContainers;
   // A lifted row collapses after its drag begins, moving the sessions below it, which are measured only once.
   const droppableRects = new Map(args.droppableRects);

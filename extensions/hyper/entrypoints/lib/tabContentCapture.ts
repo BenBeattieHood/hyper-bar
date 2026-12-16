@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import type { BrowserTab } from './bookmarks';
 import { isRecord } from './collections';
 import type { TabContentSnapshot, TabContentSnapshots } from './tabContent';

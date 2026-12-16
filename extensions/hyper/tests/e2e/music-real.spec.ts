@@ -13,6 +13,8 @@ const musicBackings = async (worker: Worker) =>
   (await allBookmarks(worker)).filter((node) => node.url?.includes('music.youtube.com'))
     .map((node) => ({ id: node.id, url: node.url, title: node.title, parentId: node.parentId }));
 
+test.skip(Boolean(process.env.HYPER_E2E_OFFLINE), 'Needs the real internet, which the e2e container does not have');
+
 test('real youtube music survives space switches', () => withProfile('real-music', async (profile) => {
   test.setTimeout(120_000);
   const { context, page, worker } = await profile.launchHyper({ closeInitialPage: true, enableAudio: true });

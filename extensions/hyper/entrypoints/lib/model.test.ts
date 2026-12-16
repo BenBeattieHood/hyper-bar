@@ -1,34 +1,25 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it } from 'vitest';
 import {
-  createHyperModelStore,
+  createHyperModel,
+  browserTabsAtom,
+  hyperBookmarkModelAtom,
   hyperModelAtom,
   hyperRevisionAtom,
+  structureHealthAtom,
   modelTabTitles,
-  setCommandStatusesAtom,
   spacesAtom,
-  tabTitlesAtom,
 } from './model';
+import { identityModelAtom } from './modelStore';
 import { hyperBookmarkTree, spaceTabsFolder, testBacking } from './testBookmarkTree';
 import { commitTestSources, testTab } from './testFixtures';
 
 describe('Hyper model store', () => {
-  it('does not invalidate derived slices for command-only revisions', () => {
-    const model = createHyperModelStore();
-    const tabs = model.get(tabTitlesAtom);
-    const spaces = model.get(spacesAtom);
-
-    model.set(setCommandStatusesAtom, {});
-
-    expect(model.get(tabTitlesAtom)).toBe(tabs);
-    expect(model.get(spacesAtom)).toBe(spaces);
-    expect(model.get(hyperRevisionAtom)).toBe(1);
-  });
-
   it('commits browser and runtime sources as one incrementing snapshot', () => {
-    const model = createHyperModelStore();
+    const model = createHyperModel();
     const revisions: number[] = [];
-    const unsubscribe = model.sub(hyperModelAtom, () =>
-      revisions.push(model.get(hyperRevisionAtom)));
+    const unsubscribe = model.react(hyperModelAtom, () =>
+      revisions.push(model.read(hyperRevisionAtom)));
 
     const snapshot = commitTestSources(model, { focusedWindowId: 9 }, {
       activeSpaceIds: { 9: 'space-1' },
@@ -53,10 +44,53 @@ describe('Hyper model store', () => {
       },
       hyper: { spaces: [] },
     });
-    expect(model.get(hyperModelAtom)).toBe(snapshot);
-    expect(model.get(spacesAtom)).toEqual([]);
+    expect(model.read(hyperModelAtom)).toBe(snapshot);
+    expect(model.read(spacesAtom)).toEqual([]);
 
     unsubscribe();
+  });
+
+  it('keeps every slice a commit did not change, down to the derived model', () => {
+    const tree = () => hyperBookmarkTree([{ id: 'space-1', title: 'Space 1', children: [
+      spaceTabsFolder('space-1', [testBacking('direct', 'token-1')]),
+    ] }]);
+    const windows = [{ id: 9, incognito: false, type: 'normal' } as Browser.windows.Window];
+    const model = createHyperModel();
+    const first = commitTestSources(model, { bookmarkTree: tree(), windows });
+    const hyper = model.read(hyperBookmarkModelAtom);
+    const health = model.read(structureHealthAtom);
+
+    const unchanged = commitTestSources(model, { bookmarkTree: tree(), windows });
+    expect(unchanged.revision).toBe(2);
+    expect(unchanged.browser).toBe(first.browser);
+    expect(unchanged.hyper).toBe(first.hyper);
+    expect(unchanged.derived).toBe(first.derived);
+
+    const tabsOnly = commitTestSources(model, {
+      bookmarkTree: tree(),
+      tabs: [testTab({ id: 1, url: 'https://example.com', windowId: 9 })],
+      windows,
+    });
+    expect(tabsOnly.browser.bookmarkTree).toBe(first.browser.bookmarkTree);
+    expect(model.read(hyperBookmarkModelAtom)).toBe(hyper);
+    expect(model.read(structureHealthAtom)).toBe(health);
+    expect(tabsOnly.derived).not.toBe(first.derived);
+  });
+
+  it('wakes a reaction only on a commit that changed what it reads', () => {
+    const model = createHyperModel();
+    const tabs = [testTab({ id: 1, url: 'https://example.com', windowId: 9 })];
+    commitTestSources(model, { tabs });
+    const inputs = identityModelAtom((get) => ({ tabs: get(browserTabsAtom) }));
+    const runs: unknown[] = [];
+    model.react(inputs, () => runs.push(model.read(inputs)));
+
+    model.setCommandStatuses({});
+    commitTestSources(model, { focusedWindowId: 9, tabs: [testTab({ id: 1, url: 'https://example.com', windowId: 9 })] });
+    expect(runs).toEqual([]);
+
+    commitTestSources(model, { tabs: [testTab({ id: 1, url: 'https://example.com/next', windowId: 9 })] });
+    expect(runs).toHaveLength(1);
   });
 
   it('owns tabs by the backings each space keeps, and calls each by the title its backing keeps', () => {
@@ -68,7 +102,7 @@ describe('Hyper model store', () => {
         children: [testBacking('nested', 'token-2')],
       },
     ])] }]);
-    const snapshot = commitTestSources(createHyperModelStore(), {
+    const snapshot = commitTestSources(createHyperModel(), {
       bookmarkTree: tree,
       tabs: [
         testTab({ id: 1, title: 'example.com', url: 'https://example.com/direct', windowId: 9 }),
@@ -101,7 +135,7 @@ describe('Hyper model store', () => {
         children: [{ id: 'named', title: 'Team docs {"isCustomName":true}', url: 'https://example.com/docs' }],
       },
     ] }]);
-    const snapshot = commitTestSources(createHyperModelStore(), {
+    const snapshot = commitTestSources(createHyperModel(), {
       bookmarkTree: tree,
       tabs: [testTab({ id: 1, title: 'Page', url: 'https://example.com/docs', windowId: 9 })],
       windows: [{ id: 9, incognito: false, type: 'normal' } as Browser.windows.Window],

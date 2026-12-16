@@ -4,7 +4,12 @@ import {
   CommandFailureError,
   type HyperActionKind,
 } from './modelActions';
-import { hyperModelAtom, setCommandStatusesAtom, type HyperModelStore } from './model';
+import {
+  commandStatusesAtom,
+  hyperRevisionAtom,
+  type HyperModel,
+} from './model';
+import type { ModelReader } from './modelStore';
 import {
   createEffectFence,
   createTargetLedger,
@@ -93,7 +98,7 @@ export function createIntentSubmitter(options: {
   handlers: HyperIntentHandlers;
   ledger?: TargetLedger;
   reconciler: HyperModelReconciler;
-  store: HyperModelStore;
+  model: ModelReader & Pick<HyperModel, 'setCommandStatuses'>;
 }) {
   const effectLane = createSerialAsyncRunner();
   const ledger = options.ledger ?? createTargetLedger();
@@ -103,9 +108,8 @@ export function createIntentSubmitter(options: {
   ): Promise<IntentOutcome> => {
     const handler = options.handlers[intent.kind as HyperActionKind];
     if (!handler) return { reason: 'unsupported', status: 'rejected' };
-    const current = options.store.get(hyperModelAtom);
     // Revisions advance on every browser event, so a client is routinely behind; fences catch real staleness.
-    if (intent.baseRevision > current.revision) {
+    if (intent.baseRevision > options.model.read(hyperRevisionAtom)) {
       return { reason: 'precondition-failed', status: 'rejected' };
     }
     let targets: readonly TargetKey[];
@@ -116,11 +120,11 @@ export function createIntentSubmitter(options: {
     }
     // Admission reads and writes the command table with nothing in between, so a
     // command settled by a concurrent commit cannot be clobbered by a stale copy.
-    const begun = beginCommand(current.commands, {
+    const begun = beginCommand(options.model.read(commandStatusesAtom), {
       clientId: client.clientId,
       commandId: intent.commandId,
       kind: intent.kind,
-      startedRevision: current.revision,
+      startedRevision: options.model.read(hyperRevisionAtom),
       targets,
     });
     if (begun.status === 'rejected') {
@@ -129,7 +133,7 @@ export function createIntentSubmitter(options: {
         status: 'rejected',
       };
     }
-    const admitted = options.store.set(setCommandStatusesAtom, begun.table);
+    const admitted = options.model.setCommandStatuses(begun.table);
     let admission: unknown;
     let admissionError: { error: unknown } | undefined;
     try {

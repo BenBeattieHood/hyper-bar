@@ -1,13 +1,24 @@
 import type { CommandSettlementOutcome, HyperActionKind } from '../../lib/modelActions';
 import type { BrowserCommandIntent } from '../../lib/browserCommands';
-import { bookmarkStepIndex, findBookmarkNode, spaceBookmarkTitleWithArchived, type BookmarkNode, type BrowserTab } from '../../lib/bookmarks';
+import {
+  bookmarkStepIndex,
+  findBookmarkNode,
+  spaceBookmarkAutofolders,
+  spaceBookmarkTitleWithArchived,
+  spaceBookmarkTitleWithAutofolders,
+  type BookmarkNode,
+  type BrowserTab,
+} from '../../lib/bookmarks';
+import type { HyperPreferences } from '../../lib/preferences';
 import type {
+  ControlRemoteNowPlayingPayload,
   DeleteBookmarkPayload,
   IntentItemPayloads,
   MoveBookmarkPayload,
   MoveTabsPayload,
   SharedDragReference,
 } from '../../lib/modelIntentPayloads';
+import type { HelpTarget } from '../../lib/helpSearch';
 import type { RemoteTabReference } from '../../lib/remoteTab';
 import type { TimedMessageTone } from '../../lib/timedMessages';
 import {
@@ -106,10 +117,23 @@ type SettledIntentSubmitter = (
   errorMessage: string,
 ) => Promise<void>;
 
+const remoteNowPlayingFailures: Record<ControlRemoteNowPlayingPayload['action'], string> = {
+  focus: 'The audio tab could not be focused.',
+  return: 'The previous tab could not be focused.',
+  setMuted: 'The audio tab could not be muted.',
+  setPlayback: 'Playback could not be changed.',
+};
+
 export function createBrowserFeatureIntentSubmitters(
   submitSettledIntent: SettledIntentSubmitter,
 ) {
   return {
+    /** Acts on another window's Now Playing, or goes back from this window's to where a switch came from. */
+    controlRemoteNowPlaying: (payload: ControlRemoteNowPlayingPayload) => submitSettledIntent(
+      'controlRemoteNowPlaying',
+      payload,
+      remoteNowPlayingFailures[payload.action],
+    ),
     setTabMediaPlayback: (tabId: number, state: 'paused' | 'playing') => submitSettledIntent(
       'setTabMediaPlayback',
       { state, tabId },
@@ -403,7 +427,7 @@ type TrackedOperationRunner = <Result>(operation: () => Promise<Result>) => Prom
 
 /** What a sidebar asks of a whole space: a new one, a copy of one, and this window's tabs in one. */
 export function createSpaceIntentSubmitters<State extends { bookmarkTree: BookmarkNode[] }>(
-  spacesFolderId: string | null,
+  spacesFolderId: () => string | null,
   runBackingOperation: TrackedOperationRunner,
   submitIntentForResult: ResultSubmitter,
   submitSettledIntent: SettledIntentSubmitter,
@@ -416,9 +440,10 @@ export function createSpaceIntentSubmitters<State extends { bookmarkTree: Bookma
       'These tabs could not be closed.',
     )),
     createSpace: () => runBackingOperation(async () => {
-      if (!spacesFolderId) throw new Error('Spaces are unavailable.');
+      const folderId = spacesFolderId();
+      if (!folderId) throw new Error('Spaces are unavailable.');
       return required(
-        await submitIntentForResult('createSpace', { spacesFolderId }, asBookmarkNode),
+        await submitIntentForResult('createSpace', { spacesFolderId: folderId }, asBookmarkNode),
         'This space could not be created.',
       );
     }),
@@ -483,10 +508,16 @@ type SettledSubmit = (
   options: { awaitSettlement: boolean },
 ) => Promise<boolean>;
 
-/** Search picks only tune later searches, so each waits for its own settlement and no view state. */
+/** Search picks only tune later searches, and help pages hold no view state, so each waits for its own settlement alone. */
 export function searchSelectionIntents(submit: SettledSubmit) {
   const settled = { awaitSettlement: true };
   return {
+    /** Shows a help page, at the section that answers the search when there is one, in this window's help tab or a new one. */
+    openHelp: async ({ section, topic }: HelpTarget, newTab = false) => {
+      if (!await submit('openHelp', { topic, ...(section ? { section } : {}), ...(newTab ? { newTab: true } : {}) }, undefined, settled)) {
+        throw new Error('That help page could not be opened.');
+      }
+    },
     forgetSearchSelection: (resultId: string) =>
       submit('forgetSearchSelection', { resultId }, undefined, settled),
     recordSearchSelection: (query: string, resultId: string) =>
@@ -500,5 +531,42 @@ export function timedMessageIntents(submitIntent: (kind: HyperActionKind, payloa
     actOnTimedMessage: (messageId: string) => submitIntent('actOnTimedMessage', { messageId }),
     dismissTimedMessage: (messageId: string) => submitIntent('dismissTimedMessage', { messageId }),
     showMessage: (text: string, tone: TimedMessageTone) => submitIntent('showMessage', { text, tone }),
+  };
+}
+
+interface AutofoldersState {
+  bookmarkTree: BookmarkNode[];
+  preferences: HyperPreferences;
+  spacesFolderId: string | null;
+}
+
+/**
+ * Turns autofolders on or off for a space, or without one for spaces made
+ * from now on. Spaces following the old choice for new spaces keep it, so the
+ * view marks them with it at once, as the background does.
+ */
+export function autofoldersIntent<State extends AutofoldersState>(
+  submitIntent: (kind: HyperActionKind, payload: unknown, optimistic?: (current: State) => State) => Promise<boolean>,
+) {
+  const mark = (tree: BookmarkNode[], folder: BookmarkNode, enabled: boolean) =>
+    updateBookmarkOptimistically(tree, folder.id, { title: spaceBookmarkTitleWithAutofolders(folder, enabled) });
+  return {
+    setAutofolders: (spaceId: string | undefined, enabled: boolean) => submitIntent(
+      'setSpaceAutofolders',
+      { enabled, ...(spaceId ? { spaceId } : {}) },
+      (current) => {
+        if (spaceId) {
+          const folder = findBookmarkNode(current.bookmarkTree, spaceId);
+          return folder ? { ...current, bookmarkTree: mark(current.bookmarkTree, folder, enabled) } : current;
+        }
+        const spacesFolder = current.spacesFolderId
+          ? findBookmarkNode(current.bookmarkTree, current.spacesFolderId)
+          : undefined;
+        const bookmarkTree = (spacesFolder?.children ?? [])
+          .filter((folder) => !folder.url && spaceBookmarkAutofolders(folder) === undefined)
+          .reduce((tree, folder) => mark(tree, folder, current.preferences.autofolders), current.bookmarkTree);
+        return { ...current, bookmarkTree, preferences: { ...current.preferences, autofolders: enabled } };
+      },
+    ),
   };
 }

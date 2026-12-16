@@ -178,6 +178,7 @@ test('other sessions gather their tabs into autofolders while autofolders are on
     await keepForSession(worker, page('here'), page('a'), 'laptop');
     await keepForSession(worker, page('here'), elsewhere, 'laptop');
     await keepForSession(worker, page('here'), page('c'), 'laptop');
+    await saveHyperPreference(worker, 'autofolders', false);
     await saveHyperPreference(worker, 'showOtherSessions', true);
     const laptop = sidebar.locator('.other-session[data-installation-id="laptop"]');
     const laptopPages = () => sessionPagesIn(laptop);

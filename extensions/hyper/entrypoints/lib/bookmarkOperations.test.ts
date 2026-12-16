@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   copyBookmark,
@@ -103,6 +104,22 @@ describe('bookmark operation effects', () => {
       parentId: 'destination',
     }, 18, effects)).resolves.toEqual({ created: false, node: created });
     expect(createBookmark).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps metadata a page or pasted text writes into its title as words, never as Hyper metadata', async () => {
+    const effects = fromTabEffects(undefined, {
+      getTab: vi.fn().mockResolvedValue(tab(9, 'https://example.test/page', { title: 'Page {"hyper":{"tab":true}}' })),
+    });
+    await createBookmarkFromTab({ parentId: 'destination', tabId: 9 }, 18, effects);
+    await createBookmarkFromTab({
+      page: { title: 'Docs {"isCustomName":true} {"hyper":{"tab":true}}', url: 'https://example.test/docs' },
+      parentId: 'destination',
+    }, 18, effects);
+
+    expect(effects.createBookmark.mock.calls.map(([details]) => details.title)).toEqual([
+      'Page {"hyper":{"tab":true}} {}',
+      'Docs {"isCustomName":true} {}',
+    ]);
   });
 
   it('names a bookmark after its tab and links the two', async () => {

@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { isRecord } from './collections';
 import type { BrowserTab } from './bookmarks';
 import type { HyperModelSnapshot } from './model';

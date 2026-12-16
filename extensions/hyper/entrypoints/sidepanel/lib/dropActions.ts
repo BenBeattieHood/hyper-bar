@@ -6,7 +6,7 @@ import {
   type Space,
 } from '../../lib/bookmarks';
 import type { IntentItemPayloads } from '../../lib/modelIntentPayloads';
-import type { useBrowserState } from '../hooks/useBrowserState';
+import type { SidebarApi } from './sidebarView';
 import type { DragItemData, SelectableDragItem } from '../types';
 import {
   bookmarkRootScopeDestination,
@@ -53,13 +53,11 @@ export interface DropRequest {
   treeDrop?: TreeDropIntent;
 }
 
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
-
 export interface DropActionDependencies extends SpaceDropDependencies {
   activeSpace?: Space;
   bookmarksRootId?: string;
   browserState: Pick<
-    BrowserStateApi,
+    SidebarApi,
     | 'addTabBookmark'
     | 'closeTab'
     | 'closeTabs'

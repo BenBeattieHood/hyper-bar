@@ -9,7 +9,7 @@ import { noBrowserCommandCapabilities } from '../../lib/browserCommandCapabiliti
 import type { HyperRemoteSpacePresence, HyperSidebarProjection } from '../../lib/modelPort';
 import type { ProjectedSharedDrag } from '../../lib/sharedDrag';
 import { defaultHyperPreferences, type HyperPreferences } from '../../lib/preferences';
-import type { TabMediaState } from '../../lib/mediaState';
+import type { RemoteNowPlayingFace, TabMediaState } from '../../lib/mediaState';
 import type { TabGroupColour } from '../../lib/tabGroups';
 import type { TimedMessage } from '../../lib/timedMessages';
 import { pageIdentity, tabUrl } from '../../lib/urlIdentity';
@@ -36,6 +36,10 @@ export interface ProjectedBrowserState {
   mediaRetainedTabId?: number;
   mediaTarget?: TabMediaState;
   modelRevision: number;
+  /** The tab in another window to go back to from this window's media. */
+  nowPlayingReturn?: { title: string };
+  /** Another window's Now Playing, while this window has none of its own. */
+  remoteNowPlaying?: RemoteNowPlayingFace;
   favouriteIds: string[];
   preferences: HyperPreferences;
   recentlyClosedTabs: HyperSidebarProjection['recentlyClosedTabs'];
@@ -107,6 +111,8 @@ export function projectBrowserState(
     mediaRetainedTabId: window.mediaRetainedTabId,
     mediaTarget: window.mediaTarget,
     modelRevision: projection.revision,
+    nowPlayingReturn: window.nowPlayingReturn,
+    remoteNowPlaying: window.remoteNowPlaying,
     favouriteIds: hyper.favourites.map((node) => node.id),
     preferences: projection.preferences,
     recentlyClosedTabs: projection.recentlyClosedTabs,

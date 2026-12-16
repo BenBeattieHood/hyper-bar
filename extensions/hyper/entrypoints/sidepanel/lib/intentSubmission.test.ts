@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createBookmarkEditSubmitters,
@@ -72,14 +73,14 @@ describe('createBookmarkEditSubmitters', () => {
 
 describe('createSpaceSelectionAdmitter', () => {
   it('resolves on admission and settles with the command', async () => {
-    const settlement = createCommandSettlementTracker();
+    const settlement = createCommandSettlementTracker(() => ({}));
     const submitIntent = vi.fn(async () => ({ status: 'accepted' as const }));
     const admit = createSpaceSelectionAdmitter(() => ({ submitIntent }), settlement);
 
     const admitted = await admit('space-2');
     const [, payload, commandId] = submitIntent.mock.calls[0] as unknown as [string, unknown, string];
     expect(payload).toEqual({ spaceId: 'space-2' });
-    settlement.record([{
+    settlement.settle([{
       clientId: 'client',
       commandId,
       kind: 'selectSpace',
@@ -92,7 +93,7 @@ describe('createSpaceSelectionAdmitter', () => {
   });
 
   it('reports nothing admitted when the model refuses or is unavailable', async () => {
-    const settlement = createCommandSettlementTracker();
+    const settlement = createCommandSettlementTracker(() => ({}));
     const refusing = { submitIntent: async () => ({ status: 'rejected' as const }) };
 
     await expect(createSpaceSelectionAdmitter(() => refusing, settlement)('space-2'))
@@ -190,5 +191,14 @@ describe('search selection intents', () => {
       ['recordSearchSelection', { query: 'docs', resultId: 'bookmark:https://docs.example/' }, undefined, { awaitSettlement: true }],
       ['forgetSearchSelection', { resultId: 'command:settings' }, undefined, { awaitSettlement: true }],
     ]);
+  });
+
+  it('opens a help result as a settled intent, and says so when it cannot', async () => {
+    const submit = vi.fn(async () => true);
+    await searchSelectionIntents(submit).openHelp({ section: 'add-a-space', topic: 'spaces' }, true);
+    expect(submit).toHaveBeenCalledWith('openHelp', { newTab: true, section: 'add-a-space', topic: 'spaces' }, undefined, { awaitSettlement: true });
+
+    await expect(searchSelectionIntents(async () => false).openHelp({ topic: 'start' }))
+      .rejects.toThrow('That help page could not be opened.');
   });
 });

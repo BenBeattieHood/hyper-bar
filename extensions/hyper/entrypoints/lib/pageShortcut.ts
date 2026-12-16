@@ -17,14 +17,17 @@ export interface SearchOverlaySource {
   windowId: number;
 }
 
+/** The page Search frame's URL for a source tab, carrying the token the background issued that tab's overlay. */
 export function searchOverlayUrl(
   newTabUrl: string,
   source: SearchOverlaySource,
+  token: string,
 ): string {
   const url = new URL(newTabUrl);
   url.searchParams.set('mode', SEARCH_OVERLAY_MODE);
   url.searchParams.set('sourceTabId', String(source.tabId));
   url.searchParams.set('sourceWindowId', String(source.windowId));
+  url.searchParams.set('token', token);
   return url.href;
 }
 

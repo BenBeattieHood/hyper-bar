@@ -1,16 +1,19 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { addToMapSet, isRecord } from './collections';
 import {
   hyperModelAtom,
   normalWindowTabs,
   type HyperModelSnapshot,
-  type HyperModelStore,
 } from './model';
+import type { ModelObserver } from './modelStore';
 import {
   commandStatusesForClient,
   type CommandStatus,
   type HyperActionKind,
 } from './modelActions';
 import { groupIdsForWindow, groupOwnerships, liveSpaceColours } from './groupOwnership';
+import { isSettingSwitchKey } from './hyperSettings';
 import { shownSpaces, type BookmarkNode, type Space } from './bookmarks';
 import { projectSharedDrag, type ProjectedSharedDrag } from './sharedDrag';
 import { pageIdentity, tabPageIdentity, tabUrl } from './urlIdentity';
@@ -27,11 +30,20 @@ import {
   type SearchQueryMessage,
   type ServerMessage,
 } from './modelProtocol';
+import { diffProjection } from './projectionPatch';
 import type { SharedSearchResult } from './searchIndex';
 import { activationSpaceId, type TabDisposition } from './tabDisposition';
 import type { TabBookmarkLink, TabName } from './tabBookmarkLink';
 import type { TimedMessage } from './timedMessages';
-import { backgroundMusicTabIds, mediaTargetForWindow, type TabMediaState } from './mediaState';
+import {
+  backgroundMusicTabIds,
+  mediaTargetForWindow,
+  nowPlayingReturnFace,
+  remoteNowPlaying,
+  remoteNowPlayingFace,
+  type RemoteNowPlayingFace,
+  type TabMediaState,
+} from './mediaState';
 
 export {
   HYPER_MODEL_PORT_NAME,
@@ -41,8 +53,18 @@ export {
 import { normalWindowIds } from './windowState';
 
 export interface ModelPortSender {
+  /** 0 for a tab's top-level document; a frame a website placed has another. */
+  frameId?: number;
   tab?: { id?: number; incognito?: boolean; windowId?: number };
   url?: string;
+}
+
+/** Checks a token Hyper issued to its content script in a tab for a frame it places there. */
+export type TabFrameAuthorizer = (tabId: number, token: string) => boolean;
+
+export interface TabFrameAuthorizers {
+  inPageSidebar?: TabFrameAuthorizer;
+  pageSearch?: TabFrameAuthorizer;
 }
 
 export interface HyperWindowProjection {
@@ -55,12 +77,14 @@ export interface HyperWindowProjection {
   mediaControlAvailable: boolean;
   mediaRetainedTabId?: number;
   mediaTarget?: TabMediaState;
+  /** The tab to go back to from this window's media, after switching to it from another window. */
+  nowPlayingReturn?: { title: string };
+  /** Another window's Now Playing, shown while this window has none of its own. */
+  remoteNowPlaying?: RemoteNowPlayingFace;
   tabBookmarkLinks: Readonly<Record<number, Pick<TabBookmarkLink, 'bookmarkId' | 'drifted'>>>;
   tabDispositions: Readonly<Record<number, TabDisposition>>;
   tabNames: Readonly<Record<number, TabName>>;
   tabTitles: Readonly<Record<number, string>>;
-  tabOwnerships: Readonly<Record<number, HyperModelSnapshot['runtime']['tabOwnerships'][number]>>;
-  tabs: HyperModelSnapshot['browser']['tabs'];
   timedMessage?: TimedMessage;
   windowId: number;
 }
@@ -125,27 +149,37 @@ function sameExtensionPage(senderUrl: string | undefined, expectedUrl: string): 
 export function resolveHyperModelPortRole(
   sender: ModelPortSender,
   hello: HelloMessage,
-  extensionUrl: (path: '/inpage.html' | '/newtab.html' | '/sidepanel.html') => string,
-  authorizeInPageSidebar: (tabId: number, token: string) => boolean = () => false,
+  extensionUrl: (path: '/helpembed.html' | '/inpage.html' | '/newtab.html' | '/sidepanel.html') => string,
+  authorizers: TabFrameAuthorizers = {},
 ): HyperModelClientRole | undefined {
   if (hello.protocolVersion !== HYPER_MODEL_PROTOCOL_VERSION) return undefined;
+  const issuedToSenderTab = (authorize: TabFrameAuthorizer | undefined): boolean => {
+    if (!authorize || sender.tab?.id === undefined) return false;
+    try {
+      const token = new URL(sender.url as string).searchParams.get('token');
+      return Boolean(token) && authorize(sender.tab.id, token as string);
+    } catch {
+      return false;
+    }
+  };
   if (hello.role === 'sidebar') {
-    if (sameExtensionPage(sender.url, extensionUrl('/sidepanel.html'))) {
+    // Only extension pages can frame a help page's live sidebar, since it is not web-accessible.
+    if (
+      sameExtensionPage(sender.url, extensionUrl('/sidepanel.html')) ||
+      sameExtensionPage(sender.url, extensionUrl('/helpembed.html'))
+    ) {
       return hello.windowId !== undefined ? 'sidebar' : undefined;
     }
     // Any website can frame the in-page sidebar, so it must carry the token Hyper issued its tab.
-    if (!sameExtensionPage(sender.url, extensionUrl('/inpage.html')) || sender.tab?.id === undefined) {
-      return undefined;
-    }
-    try {
-      const token = new URL(sender.url as string).searchParams.get('token');
-      return token && authorizeInPageSidebar(sender.tab.id, token) ? 'sidebar' : undefined;
-    } catch {
-      return undefined;
-    }
+    return sameExtensionPage(sender.url, extensionUrl('/inpage.html')) &&
+      issuedToSenderTab(authorizers.inPageSidebar)
+      ? 'sidebar'
+      : undefined;
   }
   if (hello.role === 'newtab') {
+    // Any website can frame newtab.html, so the full role is only for a tab's own page.
     if (!sameExtensionPage(sender.url, extensionUrl('/newtab.html')) ||
+      sender.frameId !== 0 ||
       sender.tab?.windowId === undefined ||
       (hello.windowId !== undefined && sender.tab.windowId !== hello.windowId)) {
       return undefined;
@@ -165,7 +199,9 @@ export function resolveHyperModelPortRole(
       const url = new URL(sender.url as string);
       return url.searchParams.get('mode') === 'search-overlay' &&
         Number(url.searchParams.get('sourceTabId')) === sender.tab.id &&
-        Number(url.searchParams.get('sourceWindowId')) === sender.tab.windowId
+        Number(url.searchParams.get('sourceWindowId')) === sender.tab.windowId &&
+        // Tab and window IDs are guessable, so the frame also carries the token issued with its overlay.
+        issuedToSenderTab(authorizers.pageSearch)
         ? 'page-search'
         : undefined;
     } catch {
@@ -273,6 +309,14 @@ export function projectHyperModelForClient(
     snapshot.runtime.mediaStates,
     snapshot.runtime.mediaRetainedTabIds,
   );
+  const remoteMedia = remoteNowPlaying(
+    snapshot.browser.tabs,
+    windowId,
+    normalWindowIds(snapshot.browser.windows),
+    snapshot.runtime.mediaStates,
+    snapshot.runtime.mediaRetainedTabIds,
+  );
+  const nowPlayingReturn = nowPlayingReturnFace(snapshot.browser.tabs, windowId, snapshot.runtime.mediaReturn);
   return {
     bookmarkImportInProgress: snapshot.runtime.bookmarkImportActiveCount > 0,
     bookmarkTree: snapshot.browser.bookmarkTree,
@@ -304,12 +348,12 @@ export function projectHyperModelForClient(
       mediaControlAvailable: snapshot.runtime.mediaControlAvailable,
       mediaRetainedTabId: snapshot.runtime.mediaRetainedTabIds[windowId],
       mediaTarget,
+      ...(nowPlayingReturn ? { nowPlayingReturn } : {}),
+      ...(remoteMedia ? { remoteNowPlaying: remoteNowPlayingFace(remoteMedia) } : {}),
       tabBookmarkLinks,
       tabDispositions,
       tabNames,
-      tabOwnerships,
       tabTitles,
-      tabs,
       timedMessage: snapshot.runtime.timedMessages[windowId],
       windowId,
     },
@@ -338,7 +382,8 @@ export interface HyperModelPortHandlers {
    * its messages wait, so the connection that wakes the worker is not refused.
    */
   admitted?: Promise<unknown>;
-  authorizeInPageSidebar?(tabId: number, token: string): boolean;
+  /** Checks the tokens of the frames Hyper's content script places in webpages. */
+  authorizeTabFrames?: TabFrameAuthorizers;
   onDisconnect?(client: HyperModelPortClient): void;
   /** Whether the browser's own sidebar is showing Hyper in a window. */
   onNativeSidebarPresence?(windowId: number, present: boolean): void;
@@ -356,14 +401,17 @@ export interface HyperModelPortServer {
 const pageSearchIntentKinds: readonly HyperActionKind[] = [
   'activateTab',
   'closeTabs',
+  'controlRemoteNowPlaying',
   'deleteHistory',
   'forgetSearchSelection',
   'navigateTab',
-  'openSidebar',
+  'openHelp',
   'recordSearchSelection',
   'selectSpace',
+  'setPreference',
   'setTabMediaPlayback',
   'setTabMuted',
+  'showSettings',
 ];
 
 export function canSubmitHyperModelIntent(
@@ -376,6 +424,10 @@ export function canSubmitHyperModelIntent(
   const fields: Record<string, unknown> = isRecord(payload) ? payload : {};
   // Page Search never focuses another window's tab or names tabs to close; it may close a result's page in a space.
   if (kind === 'activateTab') return fields.operation !== 'remote';
+  // The way back from another window's Now Playing is offered only in a sidebar.
+  if (kind === 'controlRemoteNowPlaying') return fields.action !== 'return';
+  // Page Search flips Settings' switches, never a value another surface owns.
+  if (kind === 'setPreference') return isSettingSwitchKey(fields.key);
   return kind !== 'closeTabs' || fields.condition === 'page-in-space';
 }
 
@@ -391,7 +443,7 @@ export function canSubmitHyperModelIntent(
  * rather than silently observing alongside it.
  */
 export function startHyperModelPortServer(
-  store: HyperModelStore,
+  model: ModelObserver,
   handlers: HyperModelPortHandlers = {},
 ): HyperModelPortServer {
   const sidebarPortsByWindow = new Map<number, HyperRuntimePort>();
@@ -409,6 +461,10 @@ export function startHyperModelPortServer(
     let unsubscribe: (() => void) | undefined;
     let closed = false;
     const cursor = createDeliveryCursor();
+    // The projection the view holds once it has applied what was last sent, which
+    // the next delivery is a patch against. The cursor sends only after an ack,
+    // so this is always the revision the view acknowledged.
+    let delivered: HyperSidebarProjection | undefined;
 
     const closeBrokenPort = (error: unknown) => {
       unsubscribe?.();
@@ -431,7 +487,7 @@ export function startHyperModelPortServer(
 
     const deliver = (revision: number, sequence: number): boolean => {
       if (!client) return false;
-      const snapshot = store.get(hyperModelAtom);
+      const snapshot = model.read(hyperModelAtom);
       if (client.role === 'page-search') {
         if (!snapshot.browser.windows.some((window) =>
           window.id === client!.windowId && !window.incognito)) {
@@ -455,7 +511,11 @@ export function startHyperModelPortServer(
         terminate('unauthenticated');
         return false;
       }
-      return send({ payload, revision, sequence, type: 'snapshot' });
+      const sent = delivered
+        ? send({ ops: diffProjection(delivered, payload), revision, sequence, type: 'patch' })
+        : send({ payload, revision, sequence, type: 'snapshot' });
+      if (sent) delivered = payload;
+      return sent;
     };
 
     const deliverSafely = (revision: number, sequence: number): boolean => {
@@ -467,7 +527,10 @@ export function startHyperModelPortServer(
       }
     };
     const offer = (): boolean => {
-      const instruction = cursor.offer(store.get(hyperModelAtom).revision);
+      // A view can open in a window before the model has observed that window, so it waits for it.
+      if (client && !model.read(hyperModelAtom).browser.windows.some((window) =>
+        window.id === client!.windowId)) return true;
+      const instruction = cursor.offer(model.read(hyperModelAtom).revision);
       return instruction ? deliverSafely(instruction.revision, instruction.sequence) : true;
     };
 
@@ -476,7 +539,7 @@ export function startHyperModelPortServer(
         port.sender ?? {},
         message,
         (path) => browser.runtime.getURL(path),
-        handlers.authorizeInPageSidebar,
+        handlers.authorizeTabFrames,
       );
       const senderWindowId = port.sender?.tab?.windowId;
       // The browser fills in sender.tab, so a body that disagrees with it is forged.
@@ -512,7 +575,7 @@ export function startHyperModelPortServer(
         type: 'welcome',
       }) || !offer()) return;
       // A broken port closes so its view can reconnect without blocking other clients.
-      unsubscribe = store.sub(hyperModelAtom, () => { offer(); });
+      unsubscribe = model.observe(hyperModelAtom, () => { offer(); });
     };
 
     const receive = (message: unknown) => {
@@ -613,8 +676,9 @@ export function startHyperModelPortServer(
           return;
         }
         case 'resync':
-          // A reconnecting view discards its cache, so the cursor starts over.
+          // A view that lost its copy asks again, so it is sent whole.
           cursor.reset();
+          delivered = undefined;
           offer();
           return;
       }

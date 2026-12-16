@@ -12,13 +12,14 @@ test('the message timing slider marks each second, saves on the root folder and 
 
     await page.getByRole('button', { name: 'Open settings' }).click();
     const slider = page.getByRole('slider', { name: 'Message timing' });
-    const value = page.locator('.settings-slider-value');
-    const dots = page.locator('.settings-slider-dot');
-    const filledDots = page.locator('.settings-slider-fill .settings-slider-dot');
+    const row = page.locator('[data-setting="timedMessageSeconds"]');
+    const value = row.locator('.settings-slider-value');
+    const dots = row.locator('.settings-slider-dot');
+    const filledDots = row.locator('.settings-slider-fill .settings-slider-dot');
     await expect(slider).toHaveValue('7');
     await expect(slider).toHaveAttribute('aria-valuetext', '7 seconds');
     await expect(value).toHaveText('7s');
-    await expect(page.locator('.settings-slider-scale')).toHaveText('FastRelaxed');
+    await expect(row.locator('.settings-slider-scale')).toHaveText('FastRelaxed');
     await expect(dots).toHaveCount(13);
     await expect(filledDots).toHaveCount(4);
 

@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deriveSpaces } from './bookmarks';
 import { ensureTabBackingBookmark, windowTabBackings } from './bookmarkStorage';

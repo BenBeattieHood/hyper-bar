@@ -8,6 +8,7 @@ import {
   findEquivalentVisibleBookmark,
   indexTabSpacesByPageIdentity,
   parseBookmarkTitle,
+  serializeBookmarkTitle,
   preferredActiveSpaceId,
   preferredSpaceForPage,
   type BookmarkNode,
@@ -112,7 +113,12 @@ export function createPageBookmark(
   effects: Pick<BookmarkEffects, 'createBookmark' | 'getBookmarkChildren'>,
 ): Promise<BookmarkCreationResult> {
   // Pasted text could end in what reads as Hyper's metadata, so only what shows is kept.
-  return createBookmarkUnlessHeld(url, place, () => parseBookmarkTitle(title).title || url, effects);
+  return createBookmarkUnlessHeld(
+    url,
+    place,
+    () => serializeBookmarkTitle(parseBookmarkTitle(title).title || url, {}),
+    effects,
+  );
 }
 
 /** Creates a bookmark for a named tab, a given page, or the issuer's claimed active tab. */
@@ -138,7 +144,7 @@ export async function createBookmarkFromTab(
   const result = await createBookmarkUnlessHeld(url, payload, () => {
     const { name, pageTitle } = tab.id === undefined ? {} : effects.tabTitles?.(tab.id, url) ?? {};
     const title = pageTitle ?? bookmarkTitleForTab(tab, url);
-    return name ? bookmarkTitleWithCustomName({ title }, name) : title;
+    return name ? bookmarkTitleWithCustomName({ title }, name) : serializeBookmarkTitle(title, {});
   }, effects);
   if (result.created && tab.id !== undefined) await effects.linkTabToBookmark?.(tab.id, result.node.id);
   return result;

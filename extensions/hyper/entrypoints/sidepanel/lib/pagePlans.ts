@@ -1,4 +1,4 @@
-import type { useBrowserState } from '../hooks/useBrowserState';
+import type { SidebarApi } from './sidebarView';
 import type { ClipboardPage } from './itemClipboard';
 import { asBookmarkCreationResult } from './intentSubmission';
 import type { Notify } from './notify';
@@ -30,7 +30,7 @@ export type PagePlan =
 
 export interface PagePlanDependencies {
   activeSpaceId: string | undefined;
-  browserState: Pick<ReturnType<typeof useBrowserState>, 'submitSelection'>;
+  browserState: Pick<SidebarApi, 'submitSelection'>;
   showNotice: Notify;
 }
 

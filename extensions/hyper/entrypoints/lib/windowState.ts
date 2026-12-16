@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { followedBy } from './async';
 import { createSessionValueStore, sessionStorageArea } from './sessionValues';
 

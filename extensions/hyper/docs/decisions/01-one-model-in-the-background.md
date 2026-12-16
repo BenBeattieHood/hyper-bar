@@ -9,3 +9,4 @@ One model means one answer to "what is true now", and an intent handler is the o
 
 **Cost.** Every view action is asynchronous and goes through the port.
 Views cover the gap with optimistic overlays held against the command that carries them (`modelOverlay.ts`); an overlay is never written into the model.
+A view that combines its projection with such overlays does so in a view store that mirrors the projection, not in a model of its own ([decision 61](61-a-view-mirrors-its-projection-in-a-view-store.md)).

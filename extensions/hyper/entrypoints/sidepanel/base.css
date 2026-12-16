@@ -61,43 +61,67 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* The Hyper mark: the sidebar's .brand-mark and the new tab's .newtab-brand. */
+/*
+ * The Hyper mark: the sidebar's .brand-mark and the new tab's .newtab-brand.
+ * Its colours turn on the compositor, so a mark on screen costs no work per frame:
+ * inside its .hyper-mark-ink, the ::after gradient rotates beneath the ::before glyph,
+ * which is black on the mark's white and screens the gradient into its own shape.
+ * Over white that is the same as clipping the gradient to the text, anti-aliased edges included.
+ */
 .brand-mark,
 .newtab-brand {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: block;
   width: 34px;
   height: 34px;
-  overflow: hidden;
   border: 1px solid rgba(30, 81, 72, 0.26);
   border-radius: 8px;
   background: #fff;
 }
 
-.brand-mark::before,
-.newtab-brand::before {
+/*
+ * The ink is square and inset clear of the mark's rounded corners: clipped to a curve,
+ * the glyph and the colours beneath it would each be anti-aliased there, and the colours
+ * would fringe the corners.
+ */
+.hyper-mark-ink {
   position: absolute;
+  inset: 2px;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hyper-mark-ink::before {
+  position: absolute;
+  z-index: 1;
   inset: 0;
   display: grid;
   place-items: center;
   content: "𝒉";
-  color: transparent;
-  background-clip: text;
+  color: #000;
+  background: #fff;
   font-family: "STIX Two Math", "Cambria Math", "Times New Roman", serif;
   font-size: 27px;
   font-weight: 400;
   line-height: 1;
-  -webkit-background-clip: text;
+  mix-blend-mode: screen;
+  /* Over the turning layer Chrome would anti-alias the glyph per colour channel, fringing it. */
+  filter: grayscale(1);
 }
 
-/* The mark's turning colours, also used by the line under a search the new tab is loading. */
-.brand-mark::before,
-.newtab-brand::before,
+.newtab-brand .hyper-mark-ink::before {
+  padding-top: 2px;
+}
+
+/*
+ * The mark's turning colours, also used by the line under a search the new tab is loading.
+ * Each use centres the layer where the colours turn and makes it big enough to cover its
+ * window at any angle, so only a transform changes as it turns.
+ */
+.hyper-mark-ink::after,
 .hyper-mark-gradient {
-  --hyper-mark-angle: 150deg;
   background-image: conic-gradient(
-    from var(--hyper-mark-angle) at 100% 75%,
+    from 150deg,
     #187c70 0%,
     #327fc4 20%,
     #b84f91 40%,
@@ -107,25 +131,24 @@ select:focus-visible {
   );
 }
 
-.newtab-brand::before {
-  padding-top: 2px;
+/* The colours turn about the mark's right edge, three quarters down, 2px outside the ink. */
+.hyper-mark-ink::after {
+  position: absolute;
+  top: calc(75% + 1px);
+  left: calc(100% + 2px);
+  width: calc((100% + 4px) * 2.6);
+  aspect-ratio: 1;
+  content: "";
+  translate: -50% -50%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .brand-mark::before,
-  .newtab-brand::before,
+  .hyper-mark-ink::after,
   .hyper-mark-gradient {
     animation: hyper-mark-gradient-spin 40s linear infinite;
   }
 }
 
-@property --hyper-mark-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 150deg;
-}
-
 @keyframes hyper-mark-gradient-spin {
-  from { --hyper-mark-angle: 150deg; }
-  to { --hyper-mark-angle: 510deg; }
+  to { transform: rotate(1turn); }
 }

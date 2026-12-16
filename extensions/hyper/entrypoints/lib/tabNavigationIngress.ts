@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import type { CrossSpaceDuplicates } from './crossSpaceDuplicates';
 import type { DuplicateController } from './duplicateController';
 import { allowsDuplicate, newTabOrigin } from './duplicateController';
@@ -20,7 +22,7 @@ export interface TabNavigationIngressDependencies {
   backingClaimedByAnotherLiveTab(tabId: number, backing: { backingId: string }): Promise<boolean>;
   crossSpaceDuplicates: Pick<CrossSpaceDuplicates, 'consumeReturn' | 'forgetTab' | 'noteNewTab' | 'offerSwitch'>;
   duplicateController: Pick<DuplicateController,
-    'allow' | 'isCandidateAt' | 'markCandidate' | 'noteCommit' | 'restartAtWrapperPage'>;
+    'allow' | 'isCandidateAt' | 'markCandidate' | 'noteCommit' | 'prevents' | 'restartAtWrapperPage'>;
   /** Navigations per tab; this module advances it on every creation and URL change. */
   generations: Map<number, number>;
   /** Whether each tab open when the worker started already had an ownership then. */
@@ -29,7 +31,7 @@ export interface TabNavigationIngressDependencies {
   intentionalNewTabIds: Set<number>;
   maxTrackedTabs: number;
   navigationDedupe: Pick<NavigationDedupe,
-    'closeNewlyGroupedDuplicate' | 'focusExistingSameSpaceNavigation' | 'focusTarget' | 'forgetTab' | 'pendingBacks'>;
+    'closeNewlyGroupedDuplicate' | 'closeRedundantNewTabPage' | 'focusExistingSameSpaceNavigation' | 'focusTarget' | 'forgetTab' | 'pendingBacks'>;
   newTabUrl: string;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
   retryPendingBackingCleanup(): Promise<void>;
@@ -39,8 +41,8 @@ export interface TabNavigationIngressDependencies {
   scheduleReconciliation(): void;
   syncSameDomainNavigation(tabId: number, url: string, generation: number): Promise<boolean>;
   tabBookmarkLinks: Pick<TabBookmarkLinkController, 'followNavigation' | 'whileNavigating'>;
-  /** Navigation events reach here before a tab query would report them. */
-  tabStatuses: Map<number, 'complete' | 'loading'>;
+  /** Navigation events reach here before a tab query would report them; `undefined` forgets the tab. */
+  setTabStatus(tabId: number, status: 'complete' | 'loading' | undefined): void;
 }
 
 /**
@@ -62,6 +64,8 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
   } = dependencies;
   const pendingDeduplicatedBacks = navigationDedupe.pendingBacks;
   const tabNavigationUrls = new Map<number, string>();
+  // Copies Max prevents rather than offers, until their first page settles.
+  const preventedCopies = new Set<number>();
   const newTabNavigationIds = new Set<number>();
   const suppressedDeduplicatedBackUrls = new Map<number, {
     close: boolean;
@@ -84,6 +88,23 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
       }
     }).catch(() => undefined);
   };
+
+  /** Closes a copy Max prevents in favour of its space's tab, keeping it in front if it was. */
+  const preventCopy = async (
+    tabId: number,
+    activeAtCreation: boolean,
+    confirmedNavigation?: { generation: number; url: string },
+  ) => {
+    const closed = await navigationDedupe.closeNewlyGroupedDuplicate(tabId, confirmedNavigation, activeAtCreation, true);
+    if (closed) preventedCopies.delete(tabId);
+    return closed;
+  };
+
+  /** Prevents or offers to dedupe a copy the user opened, as the deduplication setting says. */
+  const settleCopy = (tabId: number, confirmedNavigation?: { generation: number; url: string }) =>
+    preventedCopies.has(tabId)
+      ? preventCopy(tabId, false, confirmedNavigation)
+      : duplicateController.allow(tabId);
 
   const seedNavigationUrls = () => void browser.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
@@ -129,7 +150,12 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
       await routeTabToBookmarkSpace(tab.id as number, true);
       if (allowsDuplicate(origin)) {
         duplicateController.markCandidate(tab.id as number, tabUrl(tab));
-        await duplicateController.allow(tab.id as number);
+        if (duplicateController.prevents(origin)) preventedCopies.add(tab.id as number);
+        await settleCopy(tab.id as number);
+        return;
+      }
+      if (origin === 'blank') {
+        await navigationDedupe.closeRedundantNewTabPage(tab.id as number, tab.active);
         return;
       }
       if (origin !== 'foreground-link') return;
@@ -170,7 +196,7 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
         const syncedInPlace = await dependencies.syncSameDomainNavigation(tabId, url, generation);
         if (!syncedInPlace) await routeTabToBookmarkSpace(tabId, false);
       });
-      const offeredDedupe = candidate && await duplicateController.allow(tabId);
+      const offeredDedupe = candidate && await settleCopy(tabId, { generation, url });
       if (!offeredDedupe && !returning && tabNavigationGenerations.get(tabId) === generation) {
         await crossSpaceDuplicates.offerSwitch(tabId, update);
       }
@@ -261,7 +287,7 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
     incognito?: boolean,
   ) => {
     const record = () => {
-      dependencies.tabStatuses.set(tabId, status);
+      dependencies.setTabStatus(tabId, status);
       scheduleHyperModelReconciliation();
     };
     if (incognito !== undefined) {
@@ -347,9 +373,10 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
   };
   const tabRemoved = (tabId: number) => {
     tabNavigationUrls.delete(tabId);
-    dependencies.tabStatuses.delete(tabId);
+    dependencies.setTabStatus(tabId, undefined);
     dependencies.intentionalNewTabIds.delete(tabId);
     newTabNavigationIds.delete(tabId);
+    preventedCopies.delete(tabId);
     pendingDeduplicatedBacks.delete(tabId);
     suppressedDeduplicatedBackUrls.delete(tabId);
     navigationDedupe.forgetTab(tabId);

@@ -1,6 +1,7 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createHyperModelStore,
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   type RuntimeMetadata,
@@ -12,6 +13,7 @@ import {
 } from './mediaAccessOffers';
 import type { TabMediaInspection } from './mediaControl';
 import type { HyperModelPortClient } from './modelPort';
+import { timedMessagesSource } from './modelSignals';
 import { commitTestSources, fakeStorageArea } from './testFixtures';
 import { createTimedMessages } from './timedMessages';
 
@@ -63,14 +65,14 @@ function harness(options: {
     browser: { ...emptyBrowserObservation, tabs },
     runtime: { ...emptyRuntimeMetadata, ...runtime },
   });
-  const store = createHyperModelStore(sources(options.tabs ?? [musicTab], options.runtime ?? unreachable));
-  const messages = createTimedMessages({ reconcile: async () => undefined });
+  const store = createHyperModel(sources(options.tabs ?? [musicTab], options.runtime ?? unreachable));
+  const messages = createTimedMessages({ signal: store.writer(timedMessagesSource) });
   const reinspect = vi.fn(async (_tabId: number): Promise<TabMediaInspection> => ({
     reachable: true,
     target: playing,
   }));
   const scriptingReady = vi.fn(async () => true);
-  const offers = createMediaAccessOffers({ media: { reinspect }, messages, scriptingReady, store });
+  const offers = createMediaAccessOffers({ media: { reinspect }, messages, model: store, scriptingReady });
   const commit = (tabs: Browser.tabs.Tab[], runtime: Partial<RuntimeMetadata>) =>
     commitTestSources(store, { tabs }, runtime);
   const press = (messageId: string) => {

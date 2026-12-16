@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import type { OpenTabInSpaceOptions, OpenTabInSpaceResult } from './bookmarkOperations';
 import { bookmarkStepIndex } from './bookmarks';
 import {
@@ -35,7 +37,10 @@ import {
   type DeleteSpacePayload,
   type MoveBookmarkPayload,
 } from './modelIntentPayloads';
+import { parseShowSettingPayload } from './hyperSettings';
 import { parsePreferencePayload } from './preferences';
+import { showSidebarDestination } from './sidebarDestination';
+import { saveHyperPreferencesKeepingSpaces } from './spaceAutofolders';
 import type { WindowSpaceChoice } from './windowSpaceChoice';
 import type { TimedMessages } from './timedMessages';
 import { getTabOwnership } from './tabOwnership';
@@ -52,6 +57,7 @@ type WorkspaceIntentKind = Extract<HyperActionKind,
   | 'setFavourite'
   | 'setPreference'
   | 'setTabFolder'
+  | 'showSettings'
 >;
 
 export interface WorkspaceIntentHandlerDependencies {
@@ -231,7 +237,14 @@ export function createWorkspaceIntentHandlers(
       ),
       targets: (payload) => [bookmarkTarget(payload.bookmarkId)],
     }),
-    setPreference: intentHandler({ parse: parsePreferencePayload, run: saveHyperPreferences, targets: () => [] }),
+    setPreference: intentHandler({
+      parse: parsePreferencePayload,
+      // Changing autofolders for new spaces rewrites the spaces still following it, so it waits its turn.
+      run: (preferences) => preferences.autofolders === undefined
+        ? saveHyperPreferences(preferences)
+        : queueMutation(() => saveHyperPreferencesKeepingSpaces(preferences)),
+      targets: () => [],
+    }),
     setTabFolder: intentHandler({
       parse: parseSetTabFolderItems,
       // Create answers with the node: the caller opens it for renaming, and
@@ -262,6 +275,12 @@ export function createWorkspaceIntentHandlers(
         return renameTabFolder(payload.folderId, payload.title);
       })),
       targets: (operations) => operations.items.flatMap(setTabFolderTargets),
+    }),
+    // The view opened the sidebar in the user's gesture; this asks it for Settings.
+    showSettings: intentHandler({
+      parse: parseShowSettingPayload,
+      run: ({ setting }, client) => showSidebarDestination(client.windowId, 'settings', setting),
+      targets: () => [],
     }),
   };
 }

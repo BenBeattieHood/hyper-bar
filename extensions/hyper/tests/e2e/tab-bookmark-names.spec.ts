@@ -1,9 +1,10 @@
 import { expect, test, type BrowserContext, type Locator, type Worker } from '@playwright/test';
+import { readActiveSpaceId } from './fixtures/activeSpace';
 import { localBookmarksRootId } from './fixtures/localBookmarks';
 import { bookmarkTitle as storedTitle, callChrome, firstSpaceId } from './helpers/chrome';
 import { openSidepanel, withExtension } from './helpers/extension';
 import { dragWithPointer } from './helpers/sidebar';
-import { createTab } from './helpers/tabs';
+import { createTab, currentWindowId } from './helpers/tabs';
 import { tabRowSelector } from './helpers/rows';
 
 const DOCS_URL = 'https://names.test/docs';
@@ -32,7 +33,11 @@ async function openNamesFixture({ context, worker }: { context: BrowserContext; 
     body: `<!doctype html><title>${titles[route.request().url()] ?? 'Page'}</title>`,
   }));
   const page = await openSidepanel(context, worker, { width: 900, height: 900 });
-  const rootId = await localBookmarksRootId(worker, await firstSpaceId(worker));
+  const spaceId = await firstSpaceId(worker);
+  // A page reached before Hyper gives its window a space joins it later, silently, rather than as a navigation.
+  const windowId = await currentWindowId(worker);
+  await expect.poll(() => readActiveSpaceId(worker, windowId)).toBe(spaceId);
+  const rootId = await localBookmarksRootId(worker, spaceId);
   const bookmarkId = (await callChrome<{ id: string }>(worker, 'bookmarks.create', {
     parentId: rootId,
     title: 'Team docs {"isCustomName":true}',

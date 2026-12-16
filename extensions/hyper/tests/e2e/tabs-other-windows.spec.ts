@@ -50,7 +50,7 @@ async function screenshots(sidebar: Page, name: string) {
     await sidebar.emulateMedia({ colorScheme });
     // Let the colour transitions finish before capturing.
     await sidebar.waitForTimeout(400);
-    await sidebar.screenshot({ path: `logs/tabs-other-windows-${name}-${colorScheme}.png` });
+    await sidebar.screenshot({ path: test.info().outputPath(`tabs-other-windows-${name}-${colorScheme}.png`) });
   }
   await sidebar.emulateMedia({ colorScheme: 'light' });
 }

@@ -1,21 +1,26 @@
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
 import { defineConfig } from 'wxt';
-import { manifestKey, shortcutBinding } from './entrypoints/lib/shortcuts';
-
-const extensionVersion = process.env.HYPER_EXTENSION_VERSION ?? '0.1.0';
-if (!/^\d+(?:\.\d+){0,3}$/.test(extensionVersion)) {
-  throw new Error(`Invalid HYPER_EXTENSION_VERSION: ${extensionVersion}`);
-}
+import { hyperManifest } from './entrypoints/lib/manifest';
 
 // One id for everything a build emits, so a page can tell when the browser is still running an older background worker.
 const buildId = new Date().toISOString();
 
+/** The folder under output/ an end-to-end build writes, refusing names that could leave it. */
+function e2eOutDir(name: string | undefined): string {
+  if (name === undefined) return '{{browser}}-mv{{manifestVersion}}-e2e';
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name)) throw new Error(`HYPER_E2E_OUT_DIR must be a plain folder name, not ${name}`);
+  return name;
+}
+
 export default defineConfig({
   outDir: 'output',
-  // End-to-end runs build beside the folder a browser has loaded unpacked, never over it.
-  ...(process.env.HYPER_E2E_BUILD ? { outDirTemplate: '{{browser}}-mv{{manifestVersion}}-e2e' } : {}),
+  // End-to-end runs build beside the folder a browser has loaded unpacked, never over it,
+  // and a sandboxed run names its own folder so concurrent runs cannot rebuild each other's.
+  ...(process.env.HYPER_E2E_BUILD ? { outDirTemplate: e2eOutDir(process.env.HYPER_E2E_OUT_DIR) } : {}),
   modules: ['@wxt-dev/module-react'],
+  // Explicit imports keep the source portable, so the website can bundle the extension's code too.
+  imports: false,
   vite: () => ({
     build: {
       modulePreload: {
@@ -33,79 +38,17 @@ export default defineConfig({
     },
     resolve: {
       alias: {
-        flexsearch: resolve(
+        // Workspaces may hoist flexsearch, so find it the way Node would.
+        flexsearch: join(
           dirname(fileURLToPath(import.meta.resolve('flexsearch'))),
           'flexsearch.light.module.min.js',
         ),
       },
     },
   }),
-  manifest: ({ browser, command }) => {
-    const isFirefox = browser === 'firefox';
-    return {
-      name: command === 'serve' ? 'Hyper (Dev)' : 'Hyper',
-      description: 'A spatial sidebar for bookmarks and tabs.',
-      version: extensionVersion,
-      ...(!isFirefox && { minimum_chrome_version: '116' }),
-      permissions: isFirefox
-        ? [
-            'bookmarks',
-            'clipboardRead',
-            'clipboardWrite',
-            'history',
-            'search',
-            'sessions',
-            'storage',
-            'tabs',
-            'webNavigation',
-          ]
-        : [
-            'bookmarks',
-            'clipboardRead',
-            'clipboardWrite',
-            'favicon',
-            'history',
-            'search',
-            'sessions',
-            'sidePanel',
-            'storage',
-            'tabGroups',
-            'tabs',
-            'webNavigation',
-          ],
-      ...(!isFirefox && {
-        optional_permissions: ['scripting'],
-        optional_host_permissions: ['http://*/*', 'https://*/*'],
-      }),
-      ...(isFirefox && {
-        browser_specific_settings: {
-          gecko: {
-            id: 'hyper',
-            data_collection_permissions: { required: ['none'] },
-          },
-        },
-      }),
-      action: {
-        default_title: 'Open Hyper',
-      },
-      commands: {
-        [isFirefox ? 'open-command-bar' : '_execute_action']: {
-          suggested_key: {
-            default: manifestKey(shortcutBinding('openHyper', isFirefox), 'default'),
-            mac: manifestKey(shortcutBinding('openHyper', isFirefox), 'mac'),
-          },
-          ...(isFirefox && { description: 'Open the Hyper command bar' }),
-        },
-      },
-      chrome_url_overrides: {
-        newtab: 'newtab.html',
-      },
-      web_accessible_resources: isFirefox
-        ? ['newtab.html', 'inpage.html', 'assets/*', 'chunks/*']
-        : [{
-            resources: ['newtab.html', 'inpage.html', 'assets/*', 'chunks/*'],
-            matches: ['http://*/*', 'https://*/*'],
-          }],
-    };
-  },
+  manifest: ({ browser, command }) => hyperManifest({
+    browser,
+    command,
+    version: process.env.HYPER_EXTENSION_VERSION ?? '0.1.0',
+  }),
 });

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Space } from '../../lib/bookmarks';
 import { browserCommandActions } from '../../lib/browserCommands';
 import type { BrowserCommandCapabilities } from '../../lib/browserCommandCapabilities';
+import { defaultHyperPreferences } from '../../lib/preferences';
 import { SHORTCUT_IDS, SHORTCUTS, shortcutLabel } from '../../lib/shortcuts';
 import { hyperCommandActions } from './hyperCommands';
 
@@ -10,7 +11,6 @@ const capabilities: BrowserCommandCapabilities = {
   duplicateTab: true,
   navigateBack: true,
   navigateForward: true,
-  openSidebar: true,
   restoreClosedTab: true,
   splitViewTabs: 2,
   tabZoom: true,
@@ -31,12 +31,15 @@ const browserState = (favouritesFolderId: string | undefined): CommandBrowserSta
   mediaControlAvailable: false,
   mediaRetainedTabId: undefined,
   mediaTarget: undefined,
+  preferences: defaultHyperPreferences,
+  setPreference: async () => true,
   setTabMediaPlayback: async () => undefined,
   setTabMuted: async () => undefined,
   tabs: [],
 } as unknown as CommandBrowserState);
 
-const allActions = Object.fromEntries(SHORTCUT_IDS.map((id) => [id, () => undefined]));
+const showSetting = async () => true;
+const allActions = { ...Object.fromEntries(SHORTCUT_IDS.map((id) => [id, () => undefined])), showSetting };
 
 const searchRows = () => [
   ...hyperCommandActions({
@@ -84,7 +87,7 @@ describe('Search command shortcuts', () => {
   it('runs the same action as the key', () => {
     let ran: string | undefined;
     const rows = hyperCommandActions({
-      actions: { createTabFolder: () => { ran = 'createTabFolder'; } },
+      actions: { createTabFolder: () => { ran = 'createTabFolder'; }, showSetting },
       activeSpace: firstSpace,
       activeWindowTab: undefined,
       browserState: browserState(undefined),
@@ -98,5 +101,33 @@ describe('Search command shortcuts', () => {
     expect(ran).toBe('createTabFolder');
     expect(rows.some((row) => row.id === 'show-tabs')).toBe(false);
     expect(rows.some((row) => row.id === 'next-space')).toBe(false);
+  });
+});
+
+describe('Search music commands', () => {
+  it('names another window\'s music by role, never by tab', async () => {
+    const controlRemoteNowPlaying = vi.fn(async () => undefined);
+    const rows = hyperCommandActions({
+      actions: { showSetting },
+      activeSpace: firstSpace,
+      activeWindowTab: undefined,
+      browserState: {
+        ...browserState(undefined),
+        controlRemoteNowPlaying,
+        mediaControlAvailable: true,
+        remoteNowPlaying: { audible: true, muted: false, playbackState: 'playing', title: 'Radio' },
+      },
+      focusAudibleTab: async () => undefined,
+      selectSpace: async () => true,
+      showNotice: () => undefined,
+      spaces: spaces.slice(0, 1),
+    });
+
+    await rows.find((row) => row.id === 'media:pause')?.run();
+    await rows.find((row) => row.id === 'media:focus')?.run();
+    expect(controlRemoteNowPlaying.mock.calls).toEqual([
+      [{ action: 'setPlayback', state: 'paused' }],
+      [{ action: 'focus' }],
+    ]);
   });
 });

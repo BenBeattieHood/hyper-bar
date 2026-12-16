@@ -1,3 +1,6 @@
+import type { Browser } from 'wxt/browser';
+import { defineBackground } from 'wxt/utils/define-background';
+import { browser } from './lib/browser';
 import { createBookmarkFolderImport } from './lib/bookmarkImport';
 import { createBookmarkIntentHandlers } from './lib/bookmarkIntentHandlers';
 import { createBrowserCommandIntentHandlers } from './lib/browserCommandIntentHandlers';
@@ -29,6 +32,7 @@ import { createWindowSpaceChoice } from './lib/windowSpaceChoice';
 import { createTabRouter } from './lib/tabRouter';
 import { createNewTabDisposal } from './lib/newTabDisposal';
 import { advanceTabGeneration, retainRecentEntries } from './lib/tabs';
+import { createRemoteNowPlayingHandlers } from './lib/remoteNowPlaying';
 import { syncBookmarkTitlesFollowingTab } from './lib/bookmarkTitleSync';
 import { newTabShownMessageType, openHyperFromPageMessageType } from './lib/pageShortcut';
 import { getTabOwnership, loadTabOwnerships } from './lib/tabOwnership';
@@ -37,11 +41,14 @@ import { recoverDurableOperations } from './lib/operationJournal';
 import {
   commandStatusesAtom,
   hyperModelAtom,
-  modelTabTitles,
-  setCommandStatusesAtom,
+  readModelTabTitles,
+  spacesAtom,
   structureHealthAtom,
 } from './lib/model';
+import { bookmarkImportActiveCountSource, setTabStatus, tabStatusesSource } from './lib/modelSignals';
 import { watchStructureRepair } from './lib/structureRepair';
+import { followBrowserHistory } from './lib/searchController';
+import { followBookmarkChanges } from './lib/bookmarkStorage';
 import { isModelStorageArea } from './lib/modelIngress';
 import { forgetClientCommands } from './lib/modelActions';
 import { createIntentSubmitter } from './lib/modelIntents';
@@ -73,15 +80,11 @@ import { createSpaceActivation } from './lib/spaceActivation';
 import { createOwnedTabActions } from './lib/ownedTabActions';
 import { createStartupTabRecovery } from './lib/startupTabRecovery';
 import { createTabNavigationIngress } from './lib/tabNavigationIngress';
-import { bookmarkImportActiveCountAtom, tabStatusesAtom } from './lib/modelRuntimeInputs';
 export default defineBackground(() => {
   const spaceDeletionBrowser = createSpaceDeletionBrowserPort();
   // Lifecycle bookkeeping outlives the entities it describes, so it is capped
   // well above any plausible live tab or group count.
   const MAX_TRACKED_TAB_LIFECYCLES = 512;
-  // Navigation events reach here before a tab query would report them, so the
-  // model shows a page as loading from the moment it starts.
-  const tabStatuses = new Map<number, 'complete' | 'loading'>();
   const queueGroupMutation = createSerialAsyncRunner((error) => {
     console.error('Unable to synchronize Hyper browser state.', error);
   });
@@ -92,27 +95,25 @@ export default defineBackground(() => {
   const openTabInSpace: typeof ownedTabs.openTabInSpace = (options) => ownedTabs.openTabInSpace(options);
   const restoreSpaceTabsLater: typeof restoreSpaceTabs = (...args) => restoreSpaceTabs(...args);
   const routeTabToSpace = (tabId: number, spaceId?: string) => routeTabToBookmarkSpace(tabId, false, spaceId);
+  const tabBackingLocations = new Map<number, TabBackingLocation>();
   const {
-    duplicateController, inPageSidebar, mediaController, modelRead, persistTabOwnership,
-    persistWindowActiveSpace,
+    dedupe, duplicateController, inPageSidebar, mediaController, model: hyperModel, modelRead, pageSearchTokens,
+    persistTabOwnership, persistWindowActiveSpace,
     reconciler: hyperModelReconciler,
     searchController,
     sharedDrag,
-    store: hyperModelStore,
     tabBookmarkLinks, tabContentController, timedMessages,
-  } = createBackgroundModelRuntime({ queueMutation: queueGroupMutation });
+  } = createBackgroundModelRuntime({ queueMutation: queueGroupMutation, tabBackingLocations });
   let hyperModelReady = false;
-  const readModel = () => hyperModelStore.get(hyperModelAtom);
   const browserRestore = createBrowserRestoreBarrier();
   const targetLedger = createTargetLedger();
-  const tabBackingLocations = new Map<number, TabBackingLocation>();
   const remoteTabController = createRemoteTabBackgroundController({
     closeTabs,
     persistTabOwnership,
     placeMovedTab: (tabId, spaceId) => void queueGroupMutation(
       () => routeTabToSpace(tabId, spaceId),
     ).catch(() => undefined),
-    readSnapshot: readModel,
+    readSnapshot: () => hyperModel.read(hyperModelAtom),
     tabBackingLocations,
   });
   const splitViews = createSplitViewController({
@@ -122,19 +123,17 @@ export default defineBackground(() => {
     getTabOwnership,
     openTabInSpace,
     queueMutation: queueGroupMutation,
-    store: hyperModelStore,
+    model: hyperModel,
   });
   const tabStripOrder = createTabStripOrderController({
     browserSettled: browserRestore.settled,
     moveTabTreeNode,
     queueMutation: queueGroupMutation,
-    store: hyperModelStore,
+    model: hyperModel,
     targetLedger,
   });
-  const sidebarOpener = createSidebarOpener();
   const scheduleHyperModelReconciliation = () => {
     if (!hyperModelReady) return;
-    hyperModelStore.set(tabStatusesAtom, new Map(tabStatuses));
     void hyperModelReconciler.scheduleReconciliation().catch((error) => {
       console.error('Unable to reconcile the Hyper model.', error);
     });
@@ -152,7 +151,7 @@ export default defineBackground(() => {
         openTabInSpace,
         queueMutation: queueGroupMutation,
         setFavouriteSlot,
-        tabTitles: (tabId, url) => modelTabTitles(readModel(), tabId, url),
+        tabTitles: (tabId, url) => readModelTabTitles(hyperModel, tabId, url),
         tabsLinkedTo: (bookmarkIds) => tabBookmarkLinks.tabsLinkedTo(bookmarkIds),
         windowSpaces: () => windowSpaces,
       }),
@@ -178,7 +177,7 @@ export default defineBackground(() => {
         tabSpaceSwitch,
       }),
       ...createBrowserCommandIntentHandlers({
-        openSidebar: (windowId) => sidebarOpener.openHyperInWindow(windowId), queueMutation: queueGroupMutation,
+        queueMutation: queueGroupMutation,
       }),
       ...createSpaceIntentHandlers({
         closeTabs,
@@ -204,29 +203,27 @@ export default defineBackground(() => {
         windowSpaces: () => windowSpaces,
       }),
       ...mediaController.handlers,
+      ...createRemoteNowPlayingHandlers({ media: mediaController, model: hyperModel, reconcile: () => hyperModelReconciler.scheduleReconciliation(), tabSpaceSwitch }),
       ...sharedDrag.handlers,
       ...splitViews.handlers,
       ...timedMessages.handlers,
     },
     ledger: targetLedger,
+    model: hyperModel,
     reconciler: hyperModelReconciler,
-    store: hyperModelStore,
   });
   // The connection that wakes the worker reaches only the listeners registered
   // as it starts, so the port listens now. Views may only authenticate against
   // an observed model, so a failed initial read never exposes the empty seed model.
-  startHyperModelPortServer(hyperModelStore, {
-    admitted: Promise.all([inPageSidebar.ready, modelRead]),
-    authorizeInPageSidebar: inPageSidebar.authorize,
+  startHyperModelPortServer(hyperModel, {
+    admitted: Promise.all([inPageSidebar.ready, pageSearchTokens.ready, modelRead]),
+    authorizeTabFrames: { inPageSidebar: inPageSidebar.authorize, pageSearch: pageSearchTokens.authorize },
     onNativeSidebarPresence: inPageSidebar.nativeSidebarPresence,
     // A dead client's settled statuses are unreachable, and its running
     // effects keep their slot until they finish.
     onDisconnect: (client) => {
       sharedDrag.release(client.clientId);
-      hyperModelStore.set(
-        setCommandStatusesAtom,
-        forgetClientCommands(hyperModelStore.get(commandStatusesAtom), client.clientId),
-      );
+      hyperModel.setCommandStatuses(forgetClientCommands(hyperModel.read(commandStatusesAtom), client.clientId));
     },
     search: (request, client) => searchController.search(request, client),
     submitIntent: submitHyperIntent,
@@ -262,8 +259,8 @@ export default defineBackground(() => {
   const windowSpaces = createWindowSpaceChoice({
     activateFromSearch: (spaceId, windowId) => spaceActivation.activateSpaceFromSearch(spaceId, windowId),
     hasParkedTabs: hasParkedTabBackings,
-    model: readModel,
     queueMutation: queueGroupMutation,
+    model: hyperModel,
     switcher: spaceSwitch,
   });
   const initialTabOwnerships = browser.tabs.query({}).then(async (tabs) => {
@@ -275,6 +272,7 @@ export default defineBackground(() => {
   let bookmarkLifecycleGeneration = 0;
   const hyperNewTabUrl = browser.runtime.getURL('/newtab.html');
   const navigationDedupe = createNavigationDedupe({
+    ...dedupe,
     generations: tabNavigationGenerations,
     markIntentionalTab,
     messages: timedMessages,
@@ -282,8 +280,10 @@ export default defineBackground(() => {
     persistWindowActiveSpace,
     queueMutation: queueGroupMutation,
   });
+  const bookmarkImports = hyperModel.writer(bookmarkImportActiveCountSource);
+  const tabStatuses = hyperModel.writer(tabStatusesSource);
   const recordBookmarkImportState = (activeCount: number): Promise<void> => {
-    hyperModelStore.set(bookmarkImportActiveCountAtom, activeCount);
+    bookmarkImports.set(activeCount);
     return hyperModelReady
       ? hyperModelReconciler.scheduleReconciliation().then(
         () => undefined,
@@ -329,6 +329,7 @@ export default defineBackground(() => {
     removedTabs,
     tabBackingLocations,
   });
+  const sidebarOpener = createSidebarOpener();
   sidebarOpener.registerActionClick();
   const spaceActivation = createSpaceActivation({
     activationTokens: spaceActivationTokens,
@@ -365,7 +366,7 @@ export default defineBackground(() => {
     reconcileGroupOrder: (spaces) => spaceGroupOrder.reconcileAll(spaces),
     routeTab: (tabId) => routeTabToBookmarkSpace(tabId, true),
     showSpace: (spaceId, windowId) => spaceSwitch.select(spaceId, windowId, { blankTab: false, reconcile: true }),
-    store: hyperModelStore,
+    model: hyperModel,
   });
 
   const ownedTabs = createOwnedTabActions({
@@ -444,28 +445,13 @@ export default defineBackground(() => {
     bookmarkLifecycleGeneration += 1;
     scheduleHyperModelReconciliation();
   };
-  browser.bookmarks.onCreated.addListener((id) => handleBookmarkMutation(id, 'created'));
-  browser.bookmarks.onChanged.addListener((id) => handleBookmarkMutation(id, 'updated'));
-  browser.bookmarks.onChildrenReordered.addListener((id) => handleBookmarkMutation(id));
-  browser.bookmarks.onMoved.addListener((id) => handleBookmarkMutation(id, 'moved'));
-  browser.bookmarks.onRemoved.addListener((id) => handleBookmarkMutation(id, 'removed'));
-  const updateSearchIndex = <Change,>(update: (change: Change) => Promise<unknown>) =>
-    (change: Change) => void update(change).catch(reportSearchIndexError);
-  browser.history.onVisited.addListener(updateSearchIndex(searchController.handleHistoryVisited));
-  browser.history.onVisitRemoved.addListener(updateSearchIndex(searchController.handleHistoryRemoved));
-  const historyWithTitleChanges = browser.history as typeof browser.history & {
-    onTitleChanged?: {
-      addListener: (listener: (changed: { url: string; title: string }) => void) => void;
-    };
-  };
-  historyWithTitleChanges.onTitleChanged?.addListener(
-    updateSearchIndex(searchController.handleHistoryTitleChanged),
-  );
+  followBookmarkChanges(handleBookmarkMutation);
+  followBrowserHistory(searchController, reportSearchIndexError);
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     const type = (message as { type?: unknown } | null)?.type;
     if (sender.tab && type === newTabShownMessageType) spaceSwitch.relayNewTabShown(sender.tab);
     if (!sender.tab || type !== openHyperFromPageMessageType) return;
-    return sidebarOpener.openPageSearchOverlay(sender.tab).catch((error) => {
+    return sidebarOpener.openPageSearchOverlay(sender.tab, pageSearchTokens).catch((error) => {
       console.error('Unable to open the Hyper Search overlay from the page shortcut.', error);
     });
   });
@@ -473,10 +459,12 @@ export default defineBackground(() => {
   const navigation = createTabNavigationIngress({
     backingClaimedByAnotherLiveTab,
     crossSpaceDuplicates: createCrossSpaceDuplicates({
+      deduplication: dedupe.deduplication,
       messages: timedMessages,
       newTabUrl: hyperNewTabUrl,
+      openTabInSpace,
       queueMutation: queueGroupMutation,
-      spaceTitle: (spaceId) => readModel().hyper.spaces.find((space) => space.id === spaceId)?.title,
+      spaceTitle: (spaceId) => hyperModel.read(spacesAtom).find((space) => space.id === spaceId)?.title,
       tabSpaceSwitch,
     }),
     duplicateController,
@@ -493,7 +481,9 @@ export default defineBackground(() => {
     scheduleReconciliation: scheduleHyperModelReconciliation,
     syncSameDomainNavigation: tabBackingSync.syncSameDomainNavigation,
     tabBookmarkLinks,
-    tabStatuses,
+    // Navigation events reach here before a tab query would report them, so the
+    // model shows a page as loading from the moment it starts.
+    setTabStatus: (tabId, status) => setTabStatus(tabStatuses, tabId, status),
   });
   navigation.seedNavigationUrls();
   browser.tabs.onCreated.addListener((tab) => {
@@ -595,8 +585,14 @@ export default defineBackground(() => {
     browserRestore.begin();
     reopenParkedTabsOnceRestored();
   });
+  browser.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+    tabContentController.removeTab(removedTabId);
+    scheduleHyperModelReconciliation();
+    advanceTabGeneration(tabNavigationGenerations, removedTabId);
+    navigation.tabRemoved(removedTabId);
+    void queueGroupMutation(tabBackingSync.tabReplaced(addedTabId, removedTabId)).catch(() => undefined);
+  });
   for (const event of [
-    browser.tabs.onReplaced,
     browser.tabs.onDetached,
     browser.tabGroups?.onCreated,
     browser.tabGroups?.onRemoved,
@@ -616,8 +612,7 @@ export default defineBackground(() => {
   // The model repairs the structure it depends on, so the commit that reports
   // the damage is what asks for the repair. No view has to watch bookmark
   // events to keep the roots alive.
-  hyperModelStore.sub(hyperModelAtom, watchStructureRepair(
-    () => hyperModelStore.get(structureHealthAtom),
+  hyperModel.react(structureHealthAtom, watchStructureRepair(
     () => void queueGroupMutation(ensureHyperBookmarkStructure).catch(() => undefined),
   ));
   void enableActionToggle();

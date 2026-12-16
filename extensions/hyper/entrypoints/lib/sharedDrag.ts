@@ -1,6 +1,6 @@
 import { buildNodeMap } from './bookmarks';
-import type { HyperModelSnapshot, HyperModelStore } from './model';
-import { sharedDragAtom } from './modelRuntimeInputs';
+import { browserObservationAtom, type BrowserObservation } from './model';
+import type { ModelReader, ModelWriter } from './modelStore';
 import type { HyperActionKind } from './modelActions';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import {
@@ -33,7 +33,6 @@ export interface SharedDragController {
   handlers: Pick<HyperIntentHandlers, Extract<HyperActionKind, 'shareDrag'>>;
   /** A sidebar that goes away takes the drag it offered with it. */
   release(clientId: string): void;
-  runtimeSignals(): { sharedDrag: SharedDrag | null };
   /** The tabs a shared drag holds, for a sidebar in another window to take. */
   tabIds(token: string, windowId: number): readonly number[] | undefined;
 }
@@ -51,13 +50,13 @@ export function projectSharedDrag(
 
 /** Only tabs the offering sidebar's own window shows, or bookmarks every window shares. */
 export function verifySharedDragItems(
-  snapshot: HyperModelSnapshot,
+  browser: Pick<BrowserObservation, 'bookmarkTree' | 'tabs'>,
   windowId: number,
   references: readonly SharedDragReference[],
 ): SharedDragReference[] {
-  const tabs = new Map(snapshot.browser.tabs.flatMap((tab) =>
+  const tabs = new Map(browser.tabs.flatMap((tab) =>
     tab.id === undefined ? [] : [[tab.id, tab] as const]));
-  const nodes = buildNodeMap(snapshot.browser.bookmarkTree);
+  const nodes = buildNodeMap(browser.bookmarkTree);
   for (const reference of references) {
     if (reference.kind !== 'tab') {
       if (!nodes.has(reference.nodeId)) throw new Error('That bookmark no longer exists.');
@@ -72,49 +71,49 @@ export function verifySharedDragItems(
 }
 
 export function createSharedDragController(dependencies: {
-  readSnapshot(): HyperModelSnapshot;
-  reconcile(): Promise<unknown>;
-  store: HyperModelStore;
+  model: ModelReader;
+  /** The shared drag signal this controller alone writes. */
+  offered: ModelWriter<SharedDrag | null>;
 }): SharedDragController {
+  const { model, offered } = dependencies;
   // A drop in another window and the source's own dragend race to the worker, so a
   // withdrawn drag stops being shown but can still be taken until another replaces it.
-  let current: { clientId: string; drag: SharedDrag; offered: boolean } | undefined;
+  let held: { clientId: string; drag: SharedDrag; offered: boolean } | undefined;
+  const hold = (next: typeof held) => {
+    held = next;
+    offered.set(held?.offered ? held.drag : null);
+  };
   return {
     handlers: {
       shareDrag: intentHandler({
         parse: parseShareDragPayload,
         run: async (payload, client) => {
           if (payload.operation === 'withdraw') {
-            if (current?.drag.token === payload.token && current.clientId === client.clientId) {
-              current = { ...current, offered: false };
-              dependencies.store.set(sharedDragAtom, null);
+            if (held?.drag.token === payload.token && held.clientId === client.clientId) {
+              hold({ ...held, offered: false });
             }
             return;
           }
           if (client.role !== 'sidebar') throw new Error('Only a sidebar can offer a drag.');
-          current = {
+          hold({
             clientId: client.clientId,
             drag: {
-              items: verifySharedDragItems(dependencies.readSnapshot(), client.windowId, payload.items),
+              items: verifySharedDragItems(model.read(browserObservationAtom), client.windowId, payload.items),
               sourceWindowId: client.windowId,
               token: payload.token,
             },
             offered: true,
-          };
-          dependencies.store.set(sharedDragAtom, current.drag);
+          });
         },
         targets: () => [],
       }),
     },
     release(clientId) {
-      if (current?.clientId !== clientId) return;
-      current = undefined;
-      dependencies.store.set(sharedDragAtom, null);
-      void dependencies.reconcile().catch(() => undefined);
+      if (held?.clientId !== clientId) return;
+      hold(undefined);
     },
-    runtimeSignals: () => ({ sharedDrag: dependencies.store.get(sharedDragAtom) }),
     tabIds(token, windowId) {
-      const drag = current?.drag;
+      const drag = held?.drag;
       if (drag?.token !== token || drag.sourceWindowId === windowId) return undefined;
       return drag.items.flatMap((item) => item.kind === 'tab' ? [item.tabId] : []);
     },

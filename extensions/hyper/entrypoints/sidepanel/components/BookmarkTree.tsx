@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import {
   AnimatePresence,
   motion,
@@ -15,11 +16,11 @@ import {
 import {
   Favicon,
   faviconLoadingForTabs,
+  InlineItemTitle,
   type FaviconAudioState,
 } from '@hyper/ui';
 import { pageIdentity } from '../../lib/urlIdentity';
 import { shortcutLabel } from '../../lib/shortcuts';
-import { InlineItemTitle } from '@hyper/ui';
 import { BookmarkCreateActions, BookmarkImportMenu } from './BookmarkMenu';
 import { BookmarkSyncButton } from './BookmarkSyncButton';
 import { SpaceIndicatorGroup } from './SpaceIndicatorGroup';

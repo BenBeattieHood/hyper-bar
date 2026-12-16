@@ -1,4 +1,5 @@
 import { useDroppable } from '@dnd-kit/core';
+import { AppWindow, Bookmark } from 'lucide-react';
 import { BookmarkCreateActions, RecentTabsMenu, type RecentTabsMenuContent } from './BookmarkMenu';
 import { shortcutButtonProps } from '../../lib/shortcuts';
 import type { SidebarSide } from '../lib/sidebarPlacement';
@@ -95,9 +96,9 @@ export function WorkspaceViewToolbar({
     <div className="workspace-view-toolbar">
       <div className="workspace-view-tabs" role="tablist" aria-label="Workspace view">
         {([
-          ['tabs', 'Tabs', tabsDropZone, view === 'tabs', onSelectTabs, 'showTabs'],
-          ['bookmarks', 'Bookmarks', bookmarksDropZone, viewingBookmarks, onSelectBookmarks, 'showBookmarks'],
-        ] as const).map(([id, label, dropZone, active, onSelect, shortcut]) => (
+          ['tabs', 'Tabs', AppWindow, tabsDropZone, view === 'tabs', onSelectTabs, 'showTabs'],
+          ['bookmarks', 'Bookmarks', Bookmark, bookmarksDropZone, viewingBookmarks, onSelectBookmarks, 'showBookmarks'],
+        ] as const).map(([id, label, Icon, dropZone, active, onSelect, shortcut]) => (
           <button
             key={id}
             ref={dropZone.setNodeRef}
@@ -105,6 +106,7 @@ export function WorkspaceViewToolbar({
             id={`workspace-tab-${id}`}
             className={`workspace-view-tab ${id}-trigger${active ? ' is-active' : ''}${dropZone.isOver ? ' is-over' : ''}${dragArmingView === id ? ' is-drag-arming' : ''}`}
             role="tab"
+            aria-label={label}
             aria-selected={active}
             aria-controls={`workspace-panel-${id}`}
             onClick={onSelect}
@@ -112,7 +114,8 @@ export function WorkspaceViewToolbar({
             onPointerLeave={onDragHoverEnd}
             {...shortcutButtonProps(shortcut)}
           >
-            {label}
+            <Icon className="workspace-view-tab-icon" size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="workspace-view-tab-label">{label}</span>
           </button>
         ))}
       </div>

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HyperModelPortClient } from './modelPort';
+import { timedMessagesSource } from './modelSignals';
+import { createModelStore } from './modelStore';
 import {
   createTimedMessages,
   currentTimedMessages,
@@ -10,8 +12,8 @@ import {
 const client: HyperModelPortClient = { clientId: 'sidebar', role: 'sidebar', windowId: 1 };
 
 function install() {
-  const reconcile = vi.fn(async () => undefined);
-  return { messages: createTimedMessages({ now: () => 1_000, reconcile }), reconcile };
+  const store = createModelStore();
+  return { messages: createTimedMessages({ now: () => 1_000, signal: store.writer(timedMessagesSource) }), store };
 }
 
 afterEach(() => {
@@ -21,14 +23,14 @@ afterEach(() => {
 
 describe('timed messages', () => {
   it('shows one message per window, a newer one replacing the older and what it could do', async () => {
-    const { messages } = install();
+    const { messages, store } = install();
     const undo = vi.fn(async () => undefined);
     const first = messages.offer(1, { act: undo, kind: 'undo', text: 'Deleted bookmark' });
     messages.offer(2, { act: undo, kind: 'undo', text: 'Moved bookmark' });
 
     messages.notify(1, 'Copied', 'info');
 
-    expect(Object.keys(messages.runtimeSignals().timedMessages)).toEqual(['1', '2']);
+    expect(Object.keys(store.read(timedMessagesSource))).toEqual(['1', '2']);
     expect(messages.current(1)).toMatchObject({ durationMs: DEFAULT_TIMED_MESSAGE_MS, kind: 'feedback', text: 'Copied' });
     await expect(messages.handlers.actOnTimedMessage.run({ messageId: first }, client))
       .rejects.toThrow('expired');
@@ -109,7 +111,7 @@ describe('timed messages', () => {
 
   it('forgets a message when it expires without acting on it', () => {
     vi.useFakeTimers();
-    const { messages, reconcile } = install();
+    const { messages, store } = install();
     const act = vi.fn(async () => undefined);
     messages.offer(1, { act, kind: 'opt-in', text: 'Deduplicate?' });
 
@@ -119,21 +121,7 @@ describe('timed messages', () => {
 
     expect(messages.current(1)).toBeUndefined();
     expect(act).not.toHaveBeenCalled();
-    expect(reconcile).toHaveBeenCalledTimes(2);
-  });
-
-  it('reports a reconciliation failure', async () => {
-    const failure = new Error('Reconciliation failed.');
-    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const messages = createTimedMessages({
-      reconcile: async () => { throw failure; },
-    });
-
-    messages.notify(1, 'Copied');
-
-    await vi.waitFor(() => {
-      expect(report).toHaveBeenCalledWith('Unable to reconcile timed messages.', failure);
-    });
+    expect(store.read(timedMessagesSource)).toEqual({});
   });
 
   it('gives each message the duration chosen when it shows', () => {
@@ -142,7 +130,7 @@ describe('timed messages', () => {
     const messages = createTimedMessages({
       durationMs: () => seconds * 1_000,
       now: () => 1_000,
-      reconcile: async () => undefined,
+      signal: createModelStore().writer(timedMessagesSource),
     });
 
     messages.notify(1, 'Copied');
@@ -261,6 +249,28 @@ describe('timed messages', () => {
     expect(messages.current(1)).toMatchObject({ kind: 'feedback', text: 'Saved', tone: 'warning' });
     expect(() => messages.handlers.showMessage.targets({ text: ' ', tone: 'info' }, client)).toThrow();
     expect(() => messages.handlers.showMessage.targets({ text: 'Hi', tone: 'loud' }, client)).toThrow();
+  });
+
+  it('settles an offer once whenever it leaves without its action, but not when acted on', async () => {
+    vi.useFakeTimers();
+    const { messages } = install();
+    const settled: string[] = [];
+    const offer = (text: string, tabId?: number) => messages.offer(1, {
+      act: async () => undefined, kind: 'undo', settle: () => settled.push(text), tabId, text,
+    });
+
+    offer('expired');
+    vi.advanceTimersByTime(DEFAULT_TIMED_MESSAGE_MS);
+    offer('replaced');
+    const dismissed = offer('dismissed');
+    await messages.handlers.dismissTimedMessage.run({ messageId: dismissed }, client);
+    offer('tab closed', 5);
+    messages.removeTab(5);
+    const acted = offer('acted');
+    await messages.handlers.actOnTimedMessage.run({ messageId: acted }, client);
+    vi.advanceTimersByTime(DEFAULT_TIMED_MESSAGE_MS);
+
+    expect(settled).toEqual(['expired', 'replaced', 'dismissed', 'tab closed']);
   });
 
   it('drops a message about a tab once that tab closes or leaves its window', () => {

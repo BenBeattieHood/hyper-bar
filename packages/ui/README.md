@@ -1,14 +1,19 @@
 # @hyper/ui
 
-Presentational React components shared by the Hyper extension and the website demo.
+Presentational React components shared by the Hyper extension and the site's live demos.
 
-Keep this package independent from browser extension APIs and application-state services. Browser-specific wiring should remain in `extensions/hyper`; sample-data wiring stays in `apps/site`.
+The package knows nothing about extension APIs or Hyper's model.
+A component that needs an extension resource falls back to the page's origin when there is no `browser` global, so it renders on the site too.
+Each file starts with `'use client'`, so Next.js can import it from a server component.
 
-Current exports:
+## Exports
 
-- `Favicon`
-- `InlineItemTitle`
-- favicon/audio display helpers
-- inline-title timing helpers
+- `Favicon`, with the helpers `accessibleFaviconSource`, `faviconAudioStateForTabs` and `faviconLoadingForTabs`.
+- `InlineItemTitle`, with `useTitleDoubleClick` and `titleClickIntervalStartsEditing`.
 
-Styles are available from `@hyper/ui/styles.css`.
+Import `@hyper/ui/styles.css` for their styles.
+They read the host's `--ink` and `--surface-strong` theme variables.
+
+## Checks
+
+`npm run check -w @hyper/ui` typechecks the package and runs its tests; the root `npm run check` includes it.

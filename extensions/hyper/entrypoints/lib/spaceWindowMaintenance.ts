@@ -1,12 +1,41 @@
+import { browser } from './browser';
 import { createCoalescedAsyncRunner } from './async';
 import { bookmarkableTabUrl, shownSpaces, type BrowserTab, type Space } from './bookmarks';
 import { groupOwnerships } from './groupOwnership';
-import { hyperModelAtom, spaceWindowMaintenanceInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import {
+  browserObservationAtom,
+  commandStatusesAtom,
+  runtimeMetadataAtom,
+  spacesAtom,
+  type BrowserObservation,
+  type RuntimeMetadata,
+} from './model';
+import type { CommandStatusTable } from './modelActions';
+import { identityModelAtom, type ModelReader } from './modelStore';
 import { SupersededTargetError, spaceTarget, windowTarget } from './modelGuards';
 import { ownershipNamesAnotherWindow } from './tabDisposition';
 import { loadTabOwnerships, type TabOwnership } from './tabOwnership';
 import { unroutedTabIds } from './tabs';
 import { getWindowActiveSpaceId, windowById } from './windowState';
+
+/** What window space maintenance reads from the model, and so what it runs on. */
+export interface WindowSpaceInputs {
+  browser: Pick<BrowserObservation, 'tabGroups' | 'windows'>;
+  commands: CommandStatusTable;
+  hyper: { spaces: Space[] };
+  runtime: Pick<RuntimeMetadata, 'activeSpaceIds' | 'groupOwnership'>;
+}
+
+const windowSpaceInputsAtom = identityModelAtom((get): WindowSpaceInputs => {
+  const { tabGroups, windows } = get(browserObservationAtom);
+  const { activeSpaceIds, groupOwnership } = get(runtimeMetadataAtom);
+  return {
+    browser: { tabGroups, windows },
+    commands: get(commandStatusesAtom),
+    hyper: { spaces: get(spacesAtom) },
+    runtime: { activeSpaceIds, groupOwnership },
+  };
+});
 
 /** Each window's space as maintenance last left it; null once a window was offered one and took none. */
 export type WindowSpaces = ReadonlyMap<number, string | null>;
@@ -17,7 +46,7 @@ export interface WindowSpacePlan {
   windowSpaces: Map<number, string | null>;
 }
 
-export const pendingTargets = (snapshot: HyperModelSnapshot): ReadonlySet<string> =>
+export const pendingTargets = (snapshot: Pick<WindowSpaceInputs, 'commands'>): ReadonlySet<string> =>
   new Set(Object.values(snapshot.commands).flatMap((command) =>
     command.phase === 'pending' ? command.targets : []));
 
@@ -30,7 +59,7 @@ const isBusy = (busy: ReadonlySet<string>, windowId: number, space: string | nul
  * command is changing is left to that command, so maintenance only ever follows
  * a settled choice rather than racing one.
  */
-export function planWindowSpaces(snapshot: HyperModelSnapshot, previous: WindowSpaces): WindowSpacePlan {
+export function planWindowSpaces(snapshot: WindowSpaceInputs, previous: WindowSpaces): WindowSpacePlan {
   const windowSpaces = new Map<number, string | null>();
   const needed: number[] = [];
   // An archived space counts as removed: a window showing it takes another.
@@ -62,7 +91,7 @@ export function planWindowSpaces(snapshot: HyperModelSnapshot, previous: WindowS
  * window, and which space owns which group. A change to any of them, from Hyper
  * or from the user recolouring a group in the browser, runs the pass.
  */
-export function groupColourSignature(snapshot: HyperModelSnapshot): string {
+export function groupColourSignature(snapshot: WindowSpaceInputs): string {
   const spaces = snapshot.hyper.spaces.map((space) => space.id);
   const groups = snapshot.browser.tabGroups.map((group) => `${group.id}@${group.windowId}=${group.color}`);
   const owned = groupOwnerships(snapshot.runtime.groupOwnership)
@@ -95,6 +124,7 @@ export function defaultWindowSpaceId(
 export interface SpaceWindowMaintenanceDependencies {
   /** Resolves once the browser has finished restoring windows and their tabs. */
   browserSettled(): Promise<void>;
+  model: ModelReader;
   persistWindowActiveSpace(windowId: number, spaceId: string): Promise<void>;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
   /** Gives every group its space's colour, taking a colour the user gave a group into its space; false to retry. */
@@ -104,8 +134,10 @@ export interface SpaceWindowMaintenanceDependencies {
   routeTab(tabId: number): Promise<void>;
   /** Shows the space a window has selected, with its siblings collapsed, without opening a tab for it. */
   showSpace(spaceId: string, windowId: number): Promise<void>;
-  store: HyperModelStore;
 }
+
+/** How long a refused group recolour waits before trying again. */
+const COLOUR_RETRY_MS = 500;
 
 /**
  * Keeps every window showing a space from changes to the model, whether or not
@@ -117,11 +149,12 @@ export function createSpaceWindowMaintenance(dependencies: SpaceWindowMaintenanc
   let windowSpaces = new Map<number, string | null>();
   let groupOrder: string | undefined;
   let groupColours: string | undefined;
+  let colourRetry: ReturnType<typeof setTimeout> | undefined;
   const needed = new Set<number>();
   const orderOf = (spaces: readonly Space[]) => spaces.map((space) => space.id).join(',');
 
   const showWindowSpace = async (windowId: number) => {
-    const snapshot = dependencies.store.get(hyperModelAtom);
+    const snapshot = dependencies.model.read(windowSpaceInputsAtom);
     const spaces = shownSpaces(snapshot.hyper.spaces);
     const last = windowSpaces.get(windowId);
     // A command admitted since the plan now owns the window; its settlement plans again.
@@ -158,19 +191,23 @@ export function createSpaceWindowMaintenance(dependencies: SpaceWindowMaintenanc
 
   const run = createCoalescedAsyncRunner(async () => {
     await dependencies.browserSettled();
-    const { spaces } = dependencies.store.get(hyperModelAtom).hyper;
+    const { spaces } = dependencies.model.read(windowSpaceInputsAtom).hyper;
     if (spaces.length > 0 && orderOf(spaces) !== groupOrder) {
       groupOrder = orderOf(spaces);
       await dependencies.queueMutation(() => dependencies.reconcileGroupOrder(spaces))
         .catch(() => undefined);
     }
-    const colourSignature = groupColourSignature(dependencies.store.get(hyperModelAtom));
+    const colourSignature = groupColourSignature(dependencies.model.read(windowSpaceInputsAtom));
     if (colourSignature !== groupColours) {
       groupColours = colourSignature;
       const settled = await dependencies.queueMutation(() => dependencies.reconcileGroupColours())
         .catch(() => false);
-      // A refused recolour runs again on the next model change.
-      if (!settled && groupColours === colourSignature) groupColours = undefined;
+      // A refused recolour runs again shortly, as nothing it reads may change.
+      if (!settled && groupColours === colourSignature) {
+        groupColours = undefined;
+        clearTimeout(colourRetry);
+        colourRetry = setTimeout(evaluate, COLOUR_RETRY_MS);
+      }
     }
     for (const windowId of [...needed]) {
       needed.delete(windowId);
@@ -180,7 +217,7 @@ export function createSpaceWindowMaintenance(dependencies: SpaceWindowMaintenanc
 
   const evaluate = () => {
     if (!started) return;
-    const snapshot = dependencies.store.get(hyperModelAtom);
+    const snapshot = dependencies.model.read(windowSpaceInputsAtom);
     const plan = planWindowSpaces(snapshot, windowSpaces);
     windowSpaces = plan.windowSpaces;
     for (const windowId of plan.needed) needed.add(windowId);
@@ -193,7 +230,7 @@ export function createSpaceWindowMaintenance(dependencies: SpaceWindowMaintenanc
       void run().catch(() => undefined);
     }
   };
-  dependencies.store.sub(spaceWindowMaintenanceInputAtom, evaluate);
+  dependencies.model.react(windowSpaceInputsAtom, evaluate);
 
   return {
     /** Begins once startup has restored what it can, so maintenance never races it. */

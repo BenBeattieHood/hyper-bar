@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   browserCommandActions,
@@ -11,7 +12,6 @@ const capabilities: BrowserCommandCapabilities = {
   duplicateTab: true,
   navigateBack: true,
   navigateForward: true,
-  openSidebar: true,
   restoreClosedTab: true,
   splitViewTabs: 2,
   tabZoom: true,

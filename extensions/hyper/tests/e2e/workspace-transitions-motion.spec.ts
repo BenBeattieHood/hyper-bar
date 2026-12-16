@@ -4,7 +4,7 @@ import {
 } from '@playwright/test';
 import { waitForActivationQuiescence } from './fixtures/activation';
 import { localBookmarksRootId } from './fixtures/localBookmarks';
-import { readHyperPreferences } from './fixtures/preferences';
+import { readHyperPreferences, saveHyperPreference } from './fixtures/preferences';
 import { exposeMotionTabsAsAudible } from './helpers/media';
 import {
   createMotionFixture,
@@ -137,6 +137,8 @@ test('animates spaces and compact workspace views directionally', () => withProf
     });
     return { bookmark: bookmark.id, inner: inner.id, nested: nested.id, outer: outer.id };
   }, await localBookmarksRootId(worker, fixture.secondSpaceId));
+  // Starts in one list, then turns it off to animate the compact views.
+  await saveHyperPreference(worker, 'combineTabsAndBookmarks', true);
   const eitherNode = (firstId: string, copyId: string, suffix = '') =>
     `[data-bookmark-node-id="${firstId}"]${suffix}, [data-bookmark-node-id="${copyId}"]${suffix}`;
   await openSidepanel(sidepanelPage, worker);

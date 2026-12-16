@@ -22,6 +22,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
+import { useSidebarPortalRoot } from '../hooks/useSidebarRoot';
 import { isWithin, listen } from '../lib/listen';
 import './ContextMenu.css';
 
@@ -135,6 +136,7 @@ function ContextMenuPopover({
   request: ContextMenuRequest;
 }) {
   const returnFocus = useRef<HTMLElement | null>(request.returnFocus ?? null);
+  const portalRoot = useSidebarPortalRoot();
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const requestClose = useCallback(() => {
@@ -243,7 +245,7 @@ function ContextMenuPopover({
   };
 
   return (
-    <FloatingPortal>
+    <FloatingPortal root={portalRoot}>
       <FloatingFocusManager context={context} initialFocus={0} modal={false} returnFocus={returnFocus}>
         <div
           ref={refs.setFloating}

@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { concurrentFailures } from './async';
 import type { BookmarkNode, BrowserTab, Space } from './bookmarks';
 import { type EffectFence, tabTarget } from './modelGuards';
@@ -615,6 +617,11 @@ export function isBlankTabPage(
     'chrome://newtab',
     'edge://newtab',
   ].includes(page);
+}
+
+/** A blank tab page that is a new tab page, which `about:blank` is not. */
+export function isNewTabPage(url: string | undefined, hyperNewTabUrl: string): boolean {
+  return isBlankTabPage(url, hyperNewTabUrl) && comparablePageUrl(url as string) !== 'about:blank';
 }
 
 /**

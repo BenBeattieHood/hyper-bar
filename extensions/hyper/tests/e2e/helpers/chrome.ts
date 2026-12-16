@@ -68,8 +68,6 @@ export interface BookmarkSeed {
   children?: BookmarkSeed[];
   /** Names the created node's ID in the returned record. */
   key?: string;
-  /** Makes this folder its parent space's bookmarks or tabs root; `title` is then ignored. */
-  spaceRoot?: 'bookmarks' | 'tabs';
   title?: string;
   url?: string;
 }
@@ -90,14 +88,9 @@ export async function seedBookmarks<Key extends string = never>(
     if (!parent) throw new Error('Chrome bookmark bar was not created');
     const ids: Record<string, string> = {};
     const create = async (seed: Seed, parentId: string) => {
-      const title = seed.spaceRoot === 'bookmarks'
-        ? `bookmarks ${JSON.stringify({ hyper: { spaceBookmarks: true, spaceId: parentId } })}`
-        : seed.spaceRoot === 'tabs'
-          ? `tabs ${JSON.stringify({ hyper: { spaceTabs: true, spaceId: parentId } })}`
-          : seed.title ?? '';
       const node = await bookmarks.create({
         parentId,
-        title,
+        title: seed.title ?? '',
         ...(seed.url === undefined ? {} : { url: seed.url }),
       });
       if (seed.key) ids[seed.key] = node.id;
@@ -108,51 +101,77 @@ export async function seedBookmarks<Key extends string = never>(
   }, { parentId, roots: seeds }) as Record<Key, string>;
 }
 
-/**
- * Hyper's folder with favourites, an optional global bookmarks folder and one
- * space. Keys: `hyper`, `favourites`, `globalBookmarks`, `spaces`, `space`,
- * `spaceTabs` and `spaceBookmarks`, besides any keys in the given children.
- */
-export function hyperSeed({
-  bookmarks = [],
-  favourites = [],
-  globalBookmarks,
-  space = 'Space',
-  tabs,
-}: {
-  bookmarks?: BookmarkSeed[];
-  favourites?: BookmarkSeed[];
-  globalBookmarks?: BookmarkSeed[];
-  space?: string;
-  /** Gives the space a tabs root, before its bookmarks root, holding these. */
-  tabs?: BookmarkSeed[];
-} = {}): BookmarkSeed {
-  return {
-    key: 'hyper',
-    title: 'hyper',
-    children: [
-      { key: 'favourites', title: 'favourites', children: favourites },
-      ...globalBookmarks ? [{ key: 'globalBookmarks', title: 'bookmarks', children: globalBookmarks }] : [],
-      {
-        key: 'spaces',
-        title: 'spaces',
-        children: [{
-          key: 'space',
-          title: space,
-          children: [
-            ...tabs ? [{ key: 'spaceTabs', spaceRoot: 'tabs' as const, children: tabs }] : [],
-            { key: 'spaceBookmarks', spaceRoot: 'bookmarks', children: bookmarks },
-          ],
-        }],
-      },
-    ],
-  };
+/** The folders Hyper repairs on startup, with its first space and that space's two roots. */
+export interface HyperStructureIds {
+  favourites: string;
+  globalBookmarks: string;
+  hyper: string;
+  space: string;
+  spaceBookmarks: string;
+  spaces: string;
+  spaceTabs: string;
 }
 
-type HyperSeedKey = 'favourites' | 'globalBookmarks' | 'hyper' | 'space' | 'spaceBookmarks' | 'spaces' | 'spaceTabs';
+/**
+ * Waits for the bookmark structure Hyper repairs on startup. A fixture builds on
+ * it, since one seeded alongside that repair merges with it into two spaces.
+ */
+export async function repairedHyperStructure(worker: Worker): Promise<HyperStructureIds> {
+  const folder = (parent: BookmarkNode | undefined, title: string) =>
+    parent?.children?.find((node) => !node.url && visibleTitle(node.title) === title);
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const bar = (await callChrome<BookmarkNode[]>(worker, 'bookmarks.getTree'))[0]?.children?.[0];
+    const hyper = folder(bar, 'hyper');
+    const spaces = folder(hyper, 'spaces');
+    const space = spaces?.children?.find((node) => !node.url);
+    const ids = {
+      favourites: folder(hyper, 'favourites')?.id,
+      globalBookmarks: folder(hyper, 'bookmarks')?.id,
+      hyper: hyper?.id,
+      space: space?.id,
+      spaceBookmarks: folder(space, 'bookmarks')?.id,
+      spaces: spaces?.id,
+      spaceTabs: folder(space, 'tabs')?.id,
+    };
+    if (Object.values(ids).every((id) => id !== undefined)) return ids as HyperStructureIds;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('Hyper did not repair its bookmark structure');
+}
 
-/** Seeds `hyperSeed(options)` and returns its keyed IDs. */
-export const seedHyperSpace = <Key extends string = never>(
+/**
+ * Names Hyper's first space `space` and seeds each folder of its structure,
+ * returning the structure's IDs and those of any keyed seeds.
+ */
+export async function seedHyperSpace<Key extends string = never>(
   worker: Worker,
-  options?: Parameters<typeof hyperSeed>[0],
-) => seedBookmarks<Key | HyperSeedKey>(worker, [hyperSeed(options)]);
+  {
+    bookmarks = [],
+    favourites = [],
+    globalBookmarks = [],
+    space = 'Space',
+    tabs = [],
+  }: {
+    bookmarks?: BookmarkSeed[];
+    favourites?: BookmarkSeed[];
+    globalBookmarks?: BookmarkSeed[];
+    space?: string;
+    tabs?: BookmarkSeed[];
+  } = {},
+): Promise<Record<Key | keyof HyperStructureIds, string>> {
+  const structure = await repairedHyperStructure(worker);
+  const [current] = await callChrome<BookmarkNode[]>(worker, 'bookmarks.get', structure.space);
+  await callChrome(worker, 'bookmarks.update', structure.space, {
+    title: `${space}${current?.title.slice(visibleTitle(current.title).length) ?? ''}`,
+  });
+  let ids: Record<string, string> = { ...structure };
+  for (const [seeds, parentId] of [
+    [favourites, structure.favourites],
+    [globalBookmarks, structure.globalBookmarks],
+    [tabs, structure.spaceTabs],
+    [bookmarks, structure.spaceBookmarks],
+  ] as const) {
+    if (seeds.length > 0) ids = { ...ids, ...await seedBookmarks<string>(worker, seeds, parentId) };
+  }
+  return ids as Record<Key | keyof HyperStructureIds, string>;
+}

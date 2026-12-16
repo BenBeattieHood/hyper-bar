@@ -1,3 +1,6 @@
+import { atom, type Atom, type Getter } from 'jotai/vanilla';
+import { selectAtom } from 'jotai/vanilla/utils';
+
 /**
  * Rebuilds `next` reusing every part of `previous` that did not change.
  *
@@ -73,4 +76,21 @@ export function preserveIdentity<T>(previous: T, next: T): T {
     if (identical && (!hasPreviousKey || !Object.is(value, previousValue))) identical = false;
   }
   return identical ? previous : merged as T;
+}
+
+/** `preserveIdentity` as a `selectAtom` selector, defined once because `selectAtom` memoises by selector. */
+const keepIdentity = <Value>(next: Value, previous?: Value): Value => preserveIdentity(previous as Value, next);
+
+/**
+ * A derived atom that hands back its previous value, piece by piece, wherever
+ * the new one is equal (`preserveIdentity`). Jotai only recomputes a derived
+ * atom when an atom it read changed identity, so keeping identity here is what
+ * stops an unchanged slice from rederiving everything downstream of it.
+ *
+ * Jotai's own `selectAtom` holds the previous value per store, so this needs no
+ * access to Jotai's internals. Its first read has no previous value, which
+ * `preserveIdentity` already treats as a change.
+ */
+export function identityAtom<Value>(read: (get: Getter) => Value): Atom<Value> {
+  return selectAtom(atom(read), keepIdentity<Value>);
 }

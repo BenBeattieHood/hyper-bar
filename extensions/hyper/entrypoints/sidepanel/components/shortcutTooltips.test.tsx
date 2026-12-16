@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Space } from '../../lib/bookmarks';
 import { SHORTCUT_IDS, SHORTCUTS, shortcutLabel, type ShortcutId } from '../../lib/shortcuts';
+import { SidebarViewProvider } from '../hooks/useSidebarView';
 import { BookmarkCreateActions } from './BookmarkMenu';
 import { GlobalBookmarksButton } from './FavouritesGrid';
 import { SidebarTopbar } from './SidebarTopbar';
@@ -20,10 +21,13 @@ const spaces: Space[] = Array.from({ length: 10 }, (_, index) => ({
 } as Space));
 const firstSpace = spaces[0] as Space;
 
+// A static render runs no effects, so the view never connects to a model.
 const render = (element: ReactElement) => renderToStaticMarkup(
-  <DndContext>
-    <SortableContext items={[]}>{element}</SortableContext>
-  </DndContext>,
+  <SidebarViewProvider>
+    <DndContext>
+      <SortableContext items={[]}>{element}</SortableContext>
+    </DndContext>
+  </SidebarViewProvider>,
 );
 
 const decode = (text: string) => text
@@ -71,7 +75,6 @@ function renderSidebarControls(): string {
     render(
       <SidebarTopbar
         activeSpace={firstSpace}
-        browserState={stub({ tabs: [], timedMessage: undefined })}
         clearSelectedTabsAfter={(operation) => operation}
         commandActions={[]}
         itemMenu={() => []}
@@ -103,20 +106,17 @@ function renderSidebarControls(): string {
         archivePanel={stub({ arming: false, open: false })}
         archivedSpaces={[]}
         armingSpaceId={undefined}
-        browserState={stub({ isBackingOperationPending: false, spaceGroupColours: {} })}
         createSpace={asyncNoop}
         dragOverTarget={undefined}
         extensionOrigin="chrome-extension://hyper"
-        focusAudibleTab={asyncNoop}
         mediaControls={stub({ displayTabs: [] })}
         mediaControlsDragDisabled={false}
-        mediaReturnTab={undefined}
         noticeOnFailure={() => noop}
+        nowPlaying={{ open: asyncNoop, toggleMuted: asyncNoop, view: undefined }}
         openSpaceMenu={noop}
         reduceMotion
         selectSpace={async () => true}
         spaces={spaces}
-        toggleAudibleTabMuted={asyncNoop}
         spaceInsertion={undefined}
       />,
     ),

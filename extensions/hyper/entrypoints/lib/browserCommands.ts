@@ -14,7 +14,6 @@ export type BrowserCommandIntent =
   | { kind: 'detachTab'; payload: { tabId: number } }
   | { kind: 'duplicateTab'; payload: { tabId: number } }
   | { kind: 'navigateTabHistory'; payload: { direction: 'back' | 'forward'; tabId: number } }
-  | { kind: 'openSidebar'; payload: EmptyPayload }
   | { kind: 'reloadTab'; payload: { tabId: number } }
   | { kind: 'restoreClosedTab'; payload: { sessionId?: string } }
   | { kind: 'setTabMuted'; payload: { muted: boolean; tabId: number } }
@@ -157,7 +156,6 @@ export const browserCommandActionKinds: readonly BrowserCommandIntent['kind'][] 
   'detachTab',
   'duplicateTab',
   'navigateTabHistory',
-  'openSidebar',
   'reloadTab',
   'restoreClosedTab',
   'setTabMuted',

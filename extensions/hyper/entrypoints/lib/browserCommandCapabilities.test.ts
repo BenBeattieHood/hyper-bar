@@ -23,7 +23,6 @@ describe('browser command capabilities', () => {
       duplicateTab: true,
       navigateBack: true,
       navigateForward: true,
-      openSidebar: false,
       restoreClosedTab: true,
       splitViewTabs: 2,
       tabZoom: true,
@@ -37,12 +36,5 @@ describe('browser command capabilities', () => {
     expect(readBrowserCommandCapabilities({ tabs: { createSplit: () => undefined }, windows: {} })
       .splitViewTabs).toBe(0);
     expect(readBrowserCommandCapabilities()).toEqual(noBrowserCommandCapabilities);
-  });
-
-  it('reports the native sidebar opener without inspecting it in a view', () => {
-    expect(readBrowserCommandCapabilities({ sidePanel: { open: () => undefined }, windows: {} })
-      .openSidebar).toBe(true);
-    expect(readBrowserCommandCapabilities({ sidebarAction: { open: () => undefined }, windows: {} })
-      .openSidebar).toBe(true);
   });
 });

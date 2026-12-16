@@ -1,33 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserTab } from '../../lib/bookmarks';
-import type { FaviconAudioState } from '../components/Favicon';
+import { tabDisplayTitle, tabDisplayUrl } from '../../lib/tabs';
+import type { FaviconAudioState } from '@hyper/ui';
+import type { NowPlayingMedia, NowPlayingReturnTarget } from '../components/NowPlaying';
 import { errorMessage, type Notify } from '../lib/notify';
-import type { useBrowserState } from './useBrowserState';
 import { useMediaControls } from './useMediaControls';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 
 export function useNowPlaying({
   activeWindowTab,
-  browserState,
   clearSelectedTabsAfter,
   showNotice,
 }: {
   activeWindowTab: BrowserTab | undefined;
-  browserState: BrowserStateApi;
   clearSelectedTabsAfter<Result>(operation: Promise<Result>): Promise<Result>;
   showNotice: Notify;
 }) {
+  const { controlRemoteNowPlaying, focusTab, setTabMuted } = useSidebarActions();
+  const currentWindowId = useSidebarState('currentWindowId');
+  const remoteReturn = useSidebarState('nowPlayingReturn');
+  const tabs = useSidebarState('tabs');
   const [mediaReturnTabId, setMediaReturnTabId] = useState<number>();
   const previousActiveTabIdRef = useRef<number | undefined>(undefined);
   const pendingMediaReturnTabIdRef = useRef<number | undefined>(undefined);
-  const mediaControls = useMediaControls({
-    currentWindowId: browserState.currentWindowId,
-    media: browserState,
-    tabs: browserState.tabs,
-  });
+  const mediaControls = useMediaControls();
+  const { remote } = mediaControls;
   const audioStateByTabId = useMemo(() => Object.fromEntries(
-    browserState.tabs.flatMap((tab) => {
+    tabs.flatMap((tab) => {
       if (tab.id === undefined) return [];
       const controlledState = tab.id === mediaControls.controlledTabId
         ? mediaControls.playbackState
@@ -39,7 +38,7 @@ export function useNowPlaying({
       return audioState ? [[tab.id, audioState] as const] : [];
     }),
   ), [
-    browserState.tabs,
+    tabs,
     mediaControls.controlledTabId,
     mediaControls.playbackState,
   ]);
@@ -61,10 +60,34 @@ export function useNowPlaying({
     previousActiveTabIdRef.current = activeTabId;
   }, [activeWindowTab?.id, selectedMediaTab?.id]);
   const mediaReturnTab = activeWindowTab?.id === selectedMediaTab?.id
-    ? browserState.tabs.find((tab) =>
+    ? tabs.find((tab) =>
         tab.id === mediaReturnTabId &&
-        tab.windowId === browserState.currentWindowId)
+        tab.windowId === currentWindowId)
     : undefined;
+
+  const media: NowPlayingMedia | undefined = selectedMediaTab
+    ? {
+        favIconUrl: selectedMediaTab.favIconUrl,
+        muted: selectedMediaTab.mutedInfo?.muted === true,
+        tab: selectedMediaTab,
+        title: tabDisplayTitle(selectedMediaTab, 'Playing audio'),
+        url: tabDisplayUrl(selectedMediaTab),
+      }
+    : remote && {
+        favIconUrl: remote.favIconUrl,
+        muted: remote.muted,
+        title: remote.title,
+        url: remote.siteUrl ?? '',
+      };
+  // A return to another window outranks one within this window: it is the
+  // tab the user was on when they came here for the music.
+  const returnTo: NowPlayingReturnTarget | undefined = !media
+    ? undefined
+    : remoteReturn
+      ? { title: remoteReturn.title }
+      : mediaReturnTab && mediaReturnTab.id !== selectedMediaTab?.id
+        ? { tab: mediaReturnTab, title: tabDisplayTitle(mediaReturnTab, 'Previous tab') }
+        : undefined;
 
   const focusAudibleTab = async (tab: BrowserTab) => {
     try {
@@ -75,15 +98,40 @@ export function useNowPlaying({
         }
       }
       // Activating it moves the window to its space.
-      await clearSelectedTabsAfter(browserState.focusTab(tab));
+      await clearSelectedTabsAfter(focusTab(tab));
     } catch (error) {
       showNotice(errorMessage(error, 'The audio tab could not be focused'));
     }
   };
-  const toggleAudibleTabMuted = async (tab: BrowserTab) => {
-    if (tab.id === undefined) return;
+  /** Goes to what Now Playing's source button shows: the media, or the tab to return to. */
+  const openNowPlaying = async () => {
+    if (remoteReturn && returnTo && !returnTo.tab) {
+      try {
+        await controlRemoteNowPlaying({ action: 'return' });
+      } catch (error) {
+        showNotice(errorMessage(error, 'The previous tab could not be focused'));
+      }
+      return;
+    }
+    const tab = returnTo?.tab ?? media?.tab;
+    if (tab) {
+      await focusAudibleTab(tab);
+      return;
+    }
+    if (!remote) return;
     try {
-      await browserState.setTabMuted(tab.id, !tab.mutedInfo?.muted);
+      await controlRemoteNowPlaying({ action: 'focus' });
+    } catch (error) {
+      showNotice(errorMessage(error, 'The audio tab could not be focused'));
+    }
+  };
+  const toggleNowPlayingMuted = async () => {
+    try {
+      if (selectedMediaTab?.id !== undefined) {
+        await setTabMuted(selectedMediaTab.id, !selectedMediaTab.mutedInfo?.muted);
+      } else if (remote) {
+        await controlRemoteNowPlaying({ action: 'setMuted', muted: !remote.muted });
+      }
     } catch (error) {
       showNotice(errorMessage(error, 'The audio tab could not be muted'));
     }
@@ -93,7 +141,10 @@ export function useNowPlaying({
     audioStateByTabId,
     focusAudibleTab,
     mediaControls,
-    mediaReturnTab,
-    toggleAudibleTabMuted,
+    nowPlaying: {
+      open: openNowPlaying,
+      toggleMuted: toggleNowPlayingMuted,
+      view: media && { media, ...(returnTo ? { returnTo } : {}) },
+    },
   };
 }

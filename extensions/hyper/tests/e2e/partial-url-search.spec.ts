@@ -23,7 +23,10 @@ test('finds GitHub pages from every source with a partial URL query', async () =
 
     await expect(sidepanel.getByRole('option', { name: /GitHub favourite/i })).toBeVisible();
     await expect(sidepanel.getByRole('option', { name: /GitHub bookmark/i })).toBeVisible();
-    await expect(sidepanel.getByRole('option', { name: /github-tab\.test/i })).toBeVisible();
+    // The tab's page also has a history entry by now, so this asks for the tab's own result.
+    await expect(sidepanel.locator('[role="option"][id^="command-result-item-tab-"]', {
+      hasText: 'github-tab.test',
+    })).toBeVisible();
     await expect(sidepanel.getByRole('option', { name: /github-history\.test/i })).toBeVisible();
   }, { channel: process.env.HYPER_BROWSER_CHANNEL ?? 'chromium' });
 });

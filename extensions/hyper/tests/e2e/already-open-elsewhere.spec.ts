@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Worker } from '@playwright/test';
+import { saveHyperPreference } from './fixtures/preferences';
 import { routeLinkPage, withHyper } from './helpers/extension';
 import { answerNotice, selectSpace, spaceDot } from './helpers/sidebar';
 import { createSecondSpace } from './helpers/spaces';
@@ -27,7 +28,7 @@ async function withPageOpenInAnotherSpace(
 }
 
 const acceptSwitch = (page: Page) =>
-  answerNotice(page, 'Already open in Space 1. Switch instead?', 'Yes, do it', 'lucide-check');
+  answerNotice(page, 'Link open in Space 1. Switch?', 'Yes, do it', 'lucide-check');
 
 const pageTabs = async (worker: Worker) =>
   (await tabsUnder(worker, 'https://already-open.test/')).map(({ id, url }) => ({ id, url }));
@@ -67,5 +68,28 @@ test('a link opening a page open in another space in a new tab offers it, and th
     ]));
     await expect.poll(async () => (await pageTabs(worker)).length).toBe(2);
     await expect.poll(async () => (await navigationState(worker, [original])).activeTabId).toBe(original);
+  });
+});
+
+test('at Max following a link to a page open in another space switches there at once, and Undo comes back to open it here', async () => {
+  await withPageOpenInAnotherSpace(async ({ original, page, source, sourceTab, worker }) => {
+    await saveHyperPreference(worker, 'deduplication', 'max');
+    await source.click('#same');
+
+    await expect.poll(() => navigationState(worker, [original, sourceTab])).toMatchObject({
+      activeTabId: original,
+      urlsByTabId: { [original]: ORIGINAL, [sourceTab]: LINK_PAGE },
+    });
+    await expect(spaceDot(page, 'Space 1')).toHaveAttribute('aria-current', 'page');
+    await answerNotice(page, 'Switched to Space 1', 'Undo', 'lucide-undo-2');
+
+    await expect.poll(() => navigationState(worker, [original, sourceTab])).toMatchObject({
+      activeTabId: sourceTab,
+      urlsByTabId: { [original]: ORIGINAL, [sourceTab]: ORIGINAL },
+    });
+    await expect(spaceDot(page, 'Second space')).toHaveAttribute('aria-current', 'page');
+    // The copy is the user's choice now, so it is not switched away from again.
+    await page.waitForTimeout(1_000);
+    await expect(page.locator('.topbar .countdown-notice')).toHaveCount(0);
   });
 });

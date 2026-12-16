@@ -1,14 +1,30 @@
+import { browser } from './browser';
+import type { HyperSettingKey } from './hyperSettings';
+
+export type SidebarDestination = 'tabs' | 'search' | 'settings';
+
+const destinationMessageTypes: Record<SidebarDestination, string> = {
+  search: 'hyper:show-search',
+  settings: 'hyper:show-settings',
+  tabs: 'hyper:show-tabs',
+};
+
 /**
  * Asks the browser sidebar of a window to show a destination, retrying while it
- * loads. Only that window's own sidebar answers.
+ * loads. Only that window's own sidebar answers. Settings may name the row to show.
  */
 export async function showSidebarDestination(
   windowId: number,
-  destination: 'tabs' | 'search',
+  destination: SidebarDestination,
+  setting?: HyperSettingKey,
 ): Promise<void> {
-  const type = destination === 'search' ? 'hyper:show-search' : 'hyper:show-tabs';
+  const message = {
+    type: destinationMessageTypes[destination],
+    windowId,
+    ...(setting ? { setting } : {}),
+  };
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    const response = await browser.runtime.sendMessage({ type, windowId })
+    const response = await browser.runtime.sendMessage(message)
       .catch(() => undefined) as {
         destination?: string;
         type?: string;

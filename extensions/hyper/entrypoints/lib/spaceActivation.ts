@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { deriveSpaces, openableSpace } from './bookmarks';
 import { ensureHyperBookmarkStructure } from './bookmarkStorage';
 import { classifyLiveTab } from './model';

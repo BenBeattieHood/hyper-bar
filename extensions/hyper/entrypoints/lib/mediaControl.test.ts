@@ -9,7 +9,14 @@ import {
   selectMediaControlTarget,
   setTabMediaPlayback,
 } from './mediaControl';
-import { backgroundMusicTabIds, mediaControlTabs } from './mediaState';
+import {
+  backgroundMusicTabIds,
+  currentNowPlayingReturn,
+  mediaControlTabs,
+  nowPlayingReturnFace,
+  remoteNowPlaying,
+  remoteNowPlayingFace,
+} from './mediaState';
 
 const target = (frameId: number, elementIndex: number, state: 'paused' | 'playing') =>
   ({ tabId: 17, frameId, elementIndex, state });
@@ -221,5 +228,55 @@ describe('backgroundMusicTabIds', () => {
 
   it('lists nothing while Now Playing is hidden', () => {
     expect(backgroundMusicTabIds([music, { ...other, audible: false }], 3)).toEqual([]);
+  });
+});
+
+describe('remoteNowPlaying', () => {
+  const tab = (id: number, windowId: number, overrides: Partial<BrowserTab> = {}) =>
+    ({ id, windowId, title: `Tab ${id}`, url: `https://site${id}.example/page?q=1`, ...overrides }) as BrowserTab;
+  const pick = (tabs: BrowserTab[], windowId = 1, windows = [1, 2, 3]) =>
+    remoteNowPlaying(tabs, windowId, windows, {}, {})?.tab.id;
+
+  it('shows another window\'s music only while this window has none', () => {
+    expect(pick([tab(1, 1, { active: true }), tab(5, 2, { audible: true })])).toBe(5);
+    expect(pick([tab(1, 1, { audible: true }), tab(5, 2, { audible: true })])).toBeUndefined();
+  });
+
+  it('prefers music still playing, then the most recently used, and never an unlisted or incognito window', () => {
+    const paused = tab(5, 2, { lastAccessed: 9 });
+    const playing = tab(6, 3, { audible: true, lastAccessed: 1 });
+    expect(remoteNowPlaying([paused, playing], 1, [1, 2, 3], {}, { 2: 5 })?.tab.id).toBe(6);
+    expect(pick([tab(5, 2, { audible: true, lastAccessed: 1 }), tab(6, 3, { audible: true, lastAccessed: 2 })]))
+      .toBe(6);
+    expect(pick([tab(5, 2, { audible: true })], 1, [1])).toBeUndefined();
+    expect(pick([tab(5, 2, { audible: true, incognito: true })])).toBeUndefined();
+  });
+
+  it('shows only the music\'s face, never its tab, page or a URL for a title', () => {
+    const source = remoteNowPlaying([tab(5, 2, { audible: true, title: ' ' })], 1, [1, 2], {}, {});
+    expect(source && remoteNowPlayingFace(source)).toEqual({
+      audible: true,
+      muted: false,
+      siteUrl: 'https://site5.example',
+      title: 'Playing audio',
+    });
+  });
+});
+
+describe('Now Playing return', () => {
+  const media = { id: 5, windowId: 2, active: true, title: 'Radio' } as BrowserTab;
+  const origin = { id: 1, windowId: 1, active: true, title: 'Inbox' } as BrowserTab;
+  const record = { mediaTabId: 5, returnTabId: 1 };
+
+  it('stands while the media is in front of its window, offered only there', () => {
+    expect(currentNowPlayingReturn([media, origin], record)).toBe(record);
+    expect(nowPlayingReturnFace([media, origin], 2, record)).toEqual({ title: 'Inbox' });
+    expect(nowPlayingReturnFace([media, origin], 1, record)).toBeUndefined();
+  });
+
+  it('lapses once the media leaves the front, either tab closes or both share a window', () => {
+    expect(currentNowPlayingReturn([{ ...media, active: false }, origin], record)).toBeNull();
+    expect(currentNowPlayingReturn([media], record)).toBeNull();
+    expect(currentNowPlayingReturn([media, { ...origin, windowId: 2 }], record)).toBeNull();
   });
 });

@@ -42,11 +42,12 @@ test('the empty bookmarks list fits the narrowest list', async () => {
 
     // The narrowest list in the panel keeps the whole label beside the icon.
     await page.setViewportSize({ width: 150, height: 900 });
+    await page.getByRole('tab', { name: 'Bookmarks' }).click();
     await expect(message).toHaveText('No bookmarks found');
     await expectWithinList(message, list);
     await expectWithinList(importButton, list);
     await expectWithinList(label, list);
-    await page.screenshot({ path: 'logs/bookmark-empty-list-150.png' });
+    await page.screenshot({ path: test.info().outputPath('bookmark-empty-list-150.png') });
   });
 });
 

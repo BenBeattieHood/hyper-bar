@@ -3,8 +3,11 @@ import type { ComponentProps, CSSProperties } from 'react';
 interface SettingsSliderProps {
   id: string;
   inputProps: ComponentProps<'input'> & { max: number; min: number; step: number; value: number };
-  maxLabel: string;
-  minLabel: string;
+  /**
+   * The words under the rail: one per stop, the current one marked, or else
+   * just the two ends.
+   */
+  labels: readonly string[];
 }
 
 /** The values a stepped slider can stop at, each with its share of the thumb's travel. */
@@ -22,7 +25,7 @@ const shareStyle = (share: number) => ({ '--settings-slider-share': share }) as 
  * colour of the rail where it sits. The input paints only its thumb, above the
  * rail, so the thumb covers the dot it rests on.
  */
-export function SettingsSlider({ id, inputProps, maxLabel, minLabel }: SettingsSliderProps) {
+export function SettingsSlider({ id, inputProps, labels }: SettingsSliderProps) {
   const { max, min, step, value } = inputProps;
   const stops = sliderStops(min, max, step);
   const railStyle = {
@@ -45,8 +48,14 @@ export function SettingsSlider({ id, inputProps, maxLabel, minLabel }: SettingsS
         <input id={id} {...inputProps} />
       </span>
       <span className="settings-slider-scale" aria-hidden="true">
-        <span>{minLabel}</span>
-        <span>{maxLabel}</span>
+        {labels.map((label, index) => (
+          <span
+            key={label}
+            className={labels.length === stops.length && stops[index]?.value === value ? 'is-current' : undefined}
+          >
+            {label}
+          </span>
+        ))}
       </span>
     </span>
   );

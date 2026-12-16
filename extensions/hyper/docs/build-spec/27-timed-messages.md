@@ -87,7 +87,9 @@ Any other message in between, or the message going, ends the run, and the next o
 | "Deduplicate?" after a kept duplicate opens ([§13.5](13-opening-reuse-and-deduplication.md)) | a) Tick | `duplicateController.ts` |
 | "Fix play/pause?" while Now Playing can only mute a page Hyper's script cannot reach ([§17.3](17-tabs-tab-folders-and-media.md)) | a) Tick | `mediaAccessOffers.ts` |
 | "Deduplicated tab" after a link to an open page is sent back or closed ([§13.4](13-opening-reuse-and-deduplication.md)) | b) Cross | `navigationDedupe.ts` |
-| "Already open in [space]. Switch instead?" after the user opens a page another space shows ([§13.6](13-opening-reuse-and-deduplication.md)) | a) Tick | `crossSpaceDuplicates.ts` |
+| "Duplicate prevented" when Deduplication is on Max and a copy is closed ([§13.8](13-opening-reuse-and-deduplication.md)) | c) Undo | `navigationDedupe.ts` |
+| "Link open in [space]. Switch?" after the user opens a page another space shows ([§13.6](13-opening-reuse-and-deduplication.md)) | a) Tick | `crossSpaceDuplicates.ts` |
+| "Switched to [space]" when Deduplication is on Max and Hyper goes to the space that has the page ([§13.6](13-opening-reuse-and-deduplication.md)) | c) Undo | `crossSpaceDuplicates.ts` |
 | "Linked to bookmark" after a tab links itself ([§14](14-tab-naming.md)) | b) Cross | `tabBookmarkLinkController.ts` |
 | "Deleted bookmark", "Deleted folder" or "Deleted N items" | c) Undo | `deleteBookmark` in `bookmarkIntentHandlers.ts` |
 | "Closed tab" or "Closed N items" when other sessions' tabs are closed ([§20.2](20-drag-and-drop-contract.md)) | c) Undo | `deleteBookmark` in `bookmarkIntentHandlers.ts` |

@@ -30,6 +30,7 @@ A tolerant candidate must consume every normalized query character in order with
 Return at most 18 actionable UI results.
 
 With nothing typed, sidebar Search shows the last 10 picks, then the commands.
+In the sidebar the list covers the whole sidebar below the top bar, edge to edge, hiding everything behind it.
 In new-tab and page Search the list shows only while the page and the input have focus and the input holds a query; leaving the page, for another window or the address bar, hides it.
 Each recent row has an `x` button, and `Shift+Delete` on a selected recent row, that forgets the pick everywhere.
 
@@ -42,6 +43,14 @@ Music commands act on the tab Now Playing shows in the window ([§17.3](17-tabs-
 Every Search surface offers them: the sidebar and new tab page build them from their projection, and the background contributes them to page Search with the tab they act on.
 Their ids name the choice, such as `media:pause`, not the tab, so a pick lifts the same command for the next tab that plays ([decision 38](../decisions/38-music-commands-follow-now-playing.md)).
 A command that fails says why, and one for a tab that left the window is refused.
+
+Setting commands reach Hyper's own Settings, named from the same catalogue as the Settings page (`hyperSettings.ts`) and found by the setting's title, detail and section:
+
+- each switch offers to turn it the other way, such as "Turn on Autofolders" or "Turn off page text search", flips it in place through `setPreference`, and confirms with a notice such as "Turned on Autofolders";
+- "Change message timing" opens the sidebar on Settings at the Message timing slider, which is focused and briefly highlighted, through the `showSettings` intent; a surface that cannot open the sidebar does not offer it.
+
+Every Search surface offers them, built like music commands: the background contributes them to page Search, which may flip only those switches.
+Their ids name the setting, such as `setting:autofolders`, not the way it turns, so a pick stays ranked whichever way the switch is now ([decision 65](../decisions/65-settings-in-search.md)).
 
 Aggregate duplicate live tabs in the same window by `pageIdentity()` and retain ordered exact destinations:
 
@@ -65,8 +74,9 @@ Keyboard:
 
 - Up/Down selects results.
 - Enter activates selected result.
+- `Ctrl+Enter`, or `Command+Enter` on macOS, opens the selected result in a new tab, as a modified click does.
 - Escape closes the current Search surface.
-- `Alt+Enter`, `Ctrl+Enter`, and `Command+Enter` execute the direct web-search target when the parsed input is a search query.
+- `Alt+Enter` executes the direct web-search target when the parsed input is a search query.
 - When the browser has no default search engine, new-tab and page Search say so above the brand mark and link to the browser's search engine setting (`edge://settings/search` in Edge, `chrome://settings/search` otherwise).
 - Hyper's own keys are listed in `SHORTCUTS` ([Keyboard shortcuts](#keyboard-shortcuts)).
 
@@ -92,7 +102,7 @@ Requirements:
 
 - one overlay per page, reused and refocused;
 - its Hyper mark and search field drawn at the same size and position as the new tab page's in the same viewport, with host layout declared `!important` so page CSS cannot move them;
-- source tab/window encoded in the extension URL;
+- source tab/window and the token the background issued to the tab's overlay encoded in the extension URL;
 - navigation applies to the source context;
 - backdrop/Escape close and restore previous page focus; a click on the iframe's transparent area around the mark, field, results and notice counts as backdrop, but an open item menu is dismissed first;
 - light/dark page background awareness;
@@ -135,10 +145,16 @@ A closing sidebar is announced only after a one-second settle, so a sidebar relo
 - `inpage.html` is web-accessible, so any website could frame it.
   The port admits it only with the token the background issued to Hyper's content script in that tab ([model §4](../model/04-store-and-transport.md)); the random token is kept in session storage so a frame can reconnect after a worker restart, and forgotten when the tab closes.
   An in-page sidebar never evicts or counts as the browser's sidebar.
+- page Search's frame is web-accessible too, so the port admits it only with the token the background sent its overlay in that tab, kept the same way, and gives the New Tab role only to a tab's own top-level page ([decision 74](../decisions/74-a-webpage-cannot-drive-hyper-through-its-frames.md)).
+  The content script opens and closes page Search only for key presses the user made, never ones a page's script dispatches.
+- Both frames take a press only once the browser has reported them in plain view for half a second, and stop taking keys other than Escape once they have been covered for half a second ([decision 75](../decisions/75-hyper-frames-in-pages-act-only-when-seen.md)).
+  A press the page covered shows a short notice at the foot of the frame.
+  Both hosts pin opacity, visibility, filters, clipping, masks, blend mode, zoom and transforms with `!important`, so a page cannot fade or distort them.
 
 ## 21.3 New-tab host
 
 Reuse CommandBar with the Hyper mark, one local inspiration line, and a live notice region.
+The mark's colours and the field's border turn on the compositor, so a new tab left open does no work per frame ([decision 76](../decisions/76-turning-gradients-run-on-the-compositor.md)).
 Focus unless the user already interacted.
 Exclude folders and extension-owned tabs where appropriate, but retain shared history.
 `Ctrl+P` / `Command+P` focuses local Search and suppresses Print.

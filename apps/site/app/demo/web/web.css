@@ -1,0 +1,60 @@
+.web-viewport {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  container: hyper-browser-page / inline-size;
+}
+
+.web-viewport[hidden] {
+  display: none;
+}
+
+.web-scroll {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  /* A page's scrollbars and form controls follow its own colour scheme, not the browser's theme. */
+  color-scheme: light;
+}
+
+/* Pages of sites with a dark mode set `[data-color-scheme='dark'] .site-<name>` rules beside their light ones. */
+.web-scroll[data-color-scheme='dark'] {
+  background: #121212;
+  color-scheme: dark;
+}
+
+/* Chromium's status bubble: the address of the link under the pointer, at the page's bottom left. */
+.web-status {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  max-width: min(66%, 640px);
+  overflow: hidden;
+  padding: 3px 8px;
+  border: 1px solid #c7c7c7;
+  border-bottom: 0;
+  border-left: 0;
+  border-top-right-radius: 4px;
+  background: #f1f3f4;
+  color: #3c4043;
+  font: 12px/16px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hyper-browser-window[data-theme='dark'] .web-status {
+  border-color: #4c4c4c;
+  background: #333333;
+  color: #e3e3e3;
+}
+
+.web-newtab,
+.web-help {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}

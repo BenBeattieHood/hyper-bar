@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it } from 'vitest';
 import { recentlyClosedTabsFromSessions } from './recentlyClosed';
 import { testTab } from './testFixtures';

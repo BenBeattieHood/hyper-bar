@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  createHyperModelStore,
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   hyperModelAtom,
-  setCommandStatusesAtom,
 } from './model';
 import {
   createHyperModelReconciler,
@@ -27,7 +26,7 @@ describe('Hyper model reconciler', () => {
     const firstRead = new Promise<void>((resolve) => {
       releaseFirstRead = resolve;
     });
-    const reconciler = createHyperModelReconciler(createHyperModelStore(), {
+    const reconciler = createHyperModelReconciler(createHyperModel(), {
       readSources: async () => {
         sourceReads += 1;
         if (sourceReads === 1) await firstRead;
@@ -55,7 +54,7 @@ describe('Hyper model reconciler', () => {
 
   it('commits a bounded-attempt snapshot when observations never settle', async () => {
     let sourceReads = 0;
-    const reconciler = createHyperModelReconciler(createHyperModelStore(), {
+    const reconciler = createHyperModelReconciler(createHyperModel(), {
       readSources: async () => {
         sourceReads += 1;
         const reads = sourceReads;
@@ -83,7 +82,7 @@ describe('Hyper model reconciler', () => {
       const streamReads = READ_BURST + 10;
       let sourceReads = 0;
       const waits: number[] = [];
-      const reconciler = createHyperModelReconciler(createHyperModelStore(), {
+      const reconciler = createHyperModelReconciler(createHyperModel(), {
         readSources: async () => {
           sourceReads += 1;
           const read = sourceReads;
@@ -109,8 +108,8 @@ describe('Hyper model reconciler', () => {
   });
 
   const storeWithPendingCommand = () => {
-    const store = createHyperModelStore();
-    store.set(setCommandStatusesAtom, {
+    const store = createHyperModel();
+    store.setCommandStatuses({
       command: {
         clientId: 'client-1',
         commandId: 'command',
@@ -185,7 +184,7 @@ describe('Hyper model reconciler', () => {
       phase: 'succeeded',
       settledRevision: 3,
     });
-    expect(store.get(hyperModelAtom).commands.command?.phase).toBe('succeeded');
+    expect(store.read(hyperModelAtom).commands.command?.phase).toBe('succeeded');
   });
 
   it('keeps a successful effect pending while a failed proof read retries', async () => {
@@ -224,7 +223,7 @@ describe('Hyper model reconciler', () => {
     vi.useFakeTimers();
     try {
       let sourceReads = 0;
-      const reconciler = createHyperModelReconciler(createHyperModelStore(), {
+      const reconciler = createHyperModelReconciler(createHyperModel(), {
         readSources: async () => {
           sourceReads += 1;
           if (sourceReads === 1) throw new Error('The browser read failed.');
@@ -248,7 +247,7 @@ describe('Hyper model reconciler', () => {
     vi.useFakeTimers();
     try {
       let sourceReads = 0;
-      const reconciler = createHyperModelReconciler(createHyperModelStore(), {
+      const reconciler = createHyperModelReconciler(createHyperModel(), {
         readSources: async () => {
           sourceReads += 1;
           throw new Error('The browser read failed.');

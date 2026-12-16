@@ -101,7 +101,7 @@ The tab strip's restored title and a bookmark made from a tab take `tabPageTitle
 
 ## Projections
 
-`HyperProjection` (`entrypoints/lib/model.ts`) holds the derived interpretations, and read atoms expose slices of the same root.
+`HyperProjection` (`entrypoints/lib/model.ts`) holds the derived interpretations; each is its own derived atom over the root, and slice atoms expose each source ([§4](04-store-and-transport.md)).
 `projectHyperModelForClient` (`entrypoints/lib/modelPort.ts`) sends a `HyperSidebarProjection` to the sidebar and normal newtab, declared in the same file.
 It is scoped to the client's non-private window: tabs, ownerships, dispositions, links, names and titles are those of that window only, `commands` are the client's own, and `sharedDrag` is sent only to a sidebar.
 `installationId?` names this installation's backings apart from other sessions'.

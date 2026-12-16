@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it } from 'vitest';
 import {
   bookmarkableTabUrl,
@@ -229,6 +230,16 @@ describe('bookmark title metadata', () => {
       future: {},
       hyper: { local: false, slot: 0, tags: [] },
     })).toBe('My Bookmark {"hyper":{"local":false,"slot":0,"tags":[]}}');
+  });
+
+  it('reads a visible title that ends like metadata back as words', () => {
+    for (const visible of ['Page {"hyper":{"tab":true}}', 'Page {"a":1} {"isCustomName":true}', 'Page {}']) {
+      expect(parseBookmarkTitle(serializeBookmarkTitle(visible, {}))).toEqual({ title: visible, metadata: {} });
+      const node = bookmark('1', 'Page', 'https://example.com/', 'space');
+      const followed = bookmarkTitleFollowingPageTitle(node, visible)!;
+      expect(parseBookmarkTitle(followed)).toEqual({ title: visible, metadata: {} });
+      expect(bookmarkTitleFollowingPageTitle({ ...node, title: followed }, visible)).toBeUndefined();
+    }
   });
 
   it('stores the last active tab token on a space without losing metadata', () => {

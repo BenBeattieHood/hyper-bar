@@ -4,8 +4,10 @@ interface MutableReference<Value> {
 
 interface LatestSpaceSelectorDependencies {
   deletingSpaceRef: MutableReference<boolean>;
-  pendingActiveSpaceIdRef: MutableReference<string | null>;
-  reproject(): void;
+  /** Shows the space on screen until the model reports it or the hold is released. */
+  holdActiveSpace(spaceId: string): void;
+  /** Hands the active space back to the model, if the hold is still on this space. */
+  releaseActiveSpace(spaceId: string): void;
   runSpaceActivation<Result>(operation: () => Promise<Result>): Promise<Result>;
   spaceActivationVersion: MutableReference<number>;
   /** Resolves once the model admits the choice, carrying its eventual settlement. */
@@ -24,8 +26,7 @@ export function createLatestSpaceSelector(dependencies: LatestSpaceSelectorDepen
       throw new Error('Wait for the current space deletion to finish.');
     }
     const activationVersion = ++dependencies.spaceActivationVersion.current;
-    dependencies.pendingActiveSpaceIdRef.current = activeSpaceId;
-    dependencies.reproject();
+    dependencies.holdActiveSpace(activeSpaceId);
     const admitted = await dependencies.runSpaceActivation(async () =>
       activationVersion === dependencies.spaceActivationVersion.current
         ? dependencies.admitSpaceSelection(activeSpaceId)
@@ -34,10 +35,7 @@ export function createLatestSpaceSelector(dependencies: LatestSpaceSelectorDepen
     // The settling revision already names whatever space the model ended on, so
     // the hold retires here either way; holding past it would let the view
     // contradict the model if anything else moved the window in the meantime.
-    if (dependencies.pendingActiveSpaceIdRef.current === activeSpaceId) {
-      dependencies.pendingActiveSpaceIdRef.current = null;
-      dependencies.reproject();
-    }
+    dependencies.releaseActiveSpace(activeSpaceId);
     return succeeded;
   };
 }

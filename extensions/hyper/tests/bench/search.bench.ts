@@ -1,5 +1,6 @@
 import { afterAll, bench, describe } from 'vitest';
-import { commitHyperModelAtom, hyperModelAtom } from '../../entrypoints/lib/model';
+import { hyperModelAtom } from '../../entrypoints/lib/model';
+import { historySearchItemsSource } from '../../entrypoints/lib/modelSignals';
 import { createSearchController } from '../../entrypoints/lib/searchController';
 import { SharedSearchIndex } from '../../entrypoints/lib/searchIndex';
 import { searchRecordsForWindow } from '../../entrypoints/lib/searchProjection';
@@ -15,8 +16,9 @@ const controller = createSearchController({
   extensionOrigin: () => 'chrome-extension://hyper/',
   history: { deleteUrl: async () => undefined, search: async () => [] },
   reconcile: async () => undefined,
+  historyItems: profile.store.writer(historySearchItemsSource),
+  model: profile.store,
   selectionStorage: { set: async () => undefined },
-  store: profile.store,
 });
 await controller.initialize();
 const client = { role: 'newtab' as const, windowId: WINDOW_ID };
@@ -34,10 +36,10 @@ const typeOut = async (query: string) => {
   }
 };
 /** A reconciliation that changed nothing still commits a new revision. */
-const commitAgain = () => profile.store.set(commitHyperModelAtom, {
-  sources: profile.store.get(hyperModelAtom),
+const commitAgain = () => profile.store.commit({
+  sources: profile.store.read(hyperModelAtom),
 });
-const records = searchRecordsForWindow(profile.store.get(hyperModelAtom), WINDOW_ID)!;
+const records = searchRecordsForWindow(profile.store.read(hyperModelAtom), WINDOW_ID)!;
 
 const firstQueryAfterOpen: number[] = [];
 afterAll(() => {

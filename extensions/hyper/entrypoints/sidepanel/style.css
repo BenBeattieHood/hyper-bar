@@ -1,4 +1,5 @@
 @import "./base.css";
+@import "@hyper/ui/styles.css";
 
 :root {
   --surface: rgba(255, 255, 255, 0.58);
@@ -38,6 +39,11 @@ body {
   background: var(--canvas-gradient);
 }
 
+/* Every width rule below sizes against this, so the sidebar can sit in a wider page. */
+.sidebar-root {
+  container: hyper-sidebar / inline-size;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -58,10 +64,10 @@ body {
     var(--surface-control)
   );
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
-  container: hyper-sidebar / inline-size;
   color: var(--ink);
 }
 
@@ -309,17 +315,21 @@ body {
     box-shadow 160ms ease;
 }
 
-/* Its gradient and mask come from the command bar's border in CommandBar.css. */
-.search-command-shell::before {
+/* Its gradient and mask come from the command bar's border in CommandBar.css; it turns only while Search is open. */
+.search-command-shell > .command-bar-border {
   z-index: 2;
   inset: 0;
   border-radius: 8px;
   clip-path: inset(0 0 0 100% round 8px);
+  /* As on the command bar's underway line, a surface of its own lets the clip trim the turning colours as one piece. */
+  filter: opacity(1);
   opacity: 0;
   transition:
     clip-path 260ms cubic-bezier(0.4, 0, 0.2, 1),
     opacity 140ms ease;
-  animation: command-border-spin 15s linear infinite;
+}
+
+.search-command-shell > .command-bar-border::before {
   animation-play-state: paused;
 }
 
@@ -333,10 +343,13 @@ body {
   box-shadow: 0 5px 18px color-mix(in srgb, var(--shadow) 52%, transparent);
 }
 
-.search-command-shell.is-open::before {
+.search-command-shell.is-open > .command-bar-border::before {
+  animation-play-state: running;
+}
+
+.search-command-shell.is-open > .command-bar-border {
   clip-path: inset(0 0 0 0 round 8px);
   opacity: 1;
-  animation-play-state: running;
   transition-delay: 45ms;
   transition-duration: 280ms, 120ms;
   transition-timing-function: cubic-bezier(0.2, 0.75, 0.25, 1), ease;
@@ -346,6 +359,21 @@ body {
   position: absolute;
   z-index: 1;
   inset: 0;
+}
+
+/* Search's results cover the sidebar's body, the grid row under the top bar, edge to edge. */
+.search-results-layer {
+  position: absolute;
+  z-index: 4;
+  grid-area: 2 / 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.search-results-content {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
 }
 
 .search-command-action {
@@ -375,8 +403,10 @@ body {
   border-radius: 6px;
 }
 
+/* The icons share one cell, so the outgoing one never pushes the incoming one aside while they cross-fade. */
 .search-command-action > span {
   display: grid;
+  grid-area: 1 / 1;
   place-items: center;
 }
 
@@ -398,7 +428,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .search-command-shell::after,
-  .search-command-shell::before {
+  .search-command-shell > .command-bar-border {
     transition-duration: 0ms;
   }
 }
@@ -530,6 +560,20 @@ body {
 .settings-toggle-row:disabled {
   cursor: wait;
   opacity: 0.58;
+}
+
+/* Marks the row a Search pick opened Settings at, then fades back. */
+.settings-toggle-row.is-revealed,
+.settings-slider-row.is-revealed {
+  animation: settings-row-revealed 1600ms ease-out;
+}
+
+@keyframes settings-row-revealed {
+  0%,
+  45% {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-control));
+  }
 }
 
 .settings-row-icon,
@@ -1051,178 +1095,6 @@ body {
 
 .global-bookmarks-button > svg {
   flex: 0 0 auto;
-}
-
-.item-title-input {
-  min-width: 0;
-  height: auto;
-  margin: -2px -5px;
-  padding: 2px 5px;
-  border: 0;
-  color: var(--ink);
-  background: var(--surface-strong);
-  outline: none;
-  text-overflow: clip;
-}
-
-.item-title-input:focus,
-.item-title-input:focus-visible {
-  outline: 0;
-  outline-offset: 0;
-  box-shadow: none;
-}
-
-.favicon {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  overflow: hidden;
-  border-radius: 5px;
-  color: #fff;
-  background: transparent;
-  font-size: 9px;
-  font-weight: 750;
-}
-
-.favicon-visual {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: inherit;
-  background: var(--favicon-colour);
-}
-
-.favicon.has-image .favicon-visual {
-  background: transparent;
-}
-
-.favicon.is-loading .favicon-visual {
-  opacity: 0.5;
-}
-
-.favicon-large {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  font-size: 13px;
-  box-shadow: 0 2px 5px rgba(34, 31, 26, 0.12);
-}
-
-.favicon img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: transparent;
-}
-
-.favicon-loading-spinner {
-  position: absolute;
-  inset: 1px;
-  z-index: 2;
-  box-sizing: border-box;
-  border: 2px solid color-mix(in srgb, var(--ink) 28%, transparent);
-  border-top-color: var(--ink);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: favicon-loading-spin 700ms linear infinite;
-}
-
-@keyframes favicon-loading-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.favicon-audio-overlay {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 10px;
-  height: 10px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--ink);
-  background: transparent;
-  pointer-events: none;
-}
-
-.favicon-audio-overlay > rect {
-  fill: currentColor;
-  transform-box: fill-box;
-  transform-origin: bottom;
-  animation: favicon-audio-level 700ms ease-in-out infinite alternate;
-  transition:
-    x 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    y 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    width 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    height 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 260ms ease-in-out,
-    transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.favicon-audio-overlay > .audio-pause-half {
-  animation-delay: -420ms;
-}
-
-.favicon-audio-overlay > .audio-equaliser-outer.is-right {
-  animation-delay: -180ms;
-}
-
-.favicon-audio-overlay.is-paused > rect {
-  y: 2px;
-  height: 6px;
-  animation: none;
-  transform: scaleY(1);
-}
-
-.favicon-audio-overlay.is-paused > .audio-equaliser-outer {
-  width: 0;
-  height: 0;
-  opacity: 0;
-}
-
-.favicon-audio-overlay.is-paused > .audio-equaliser-outer.is-left {
-  x: 2px;
-  y: 5px;
-}
-
-.favicon-audio-overlay.is-paused > .audio-equaliser-outer.is-right {
-  x: 8px;
-  y: 5px;
-}
-
-.favicon-audio-overlay.is-paused > .audio-pause-half.is-left {
-  x: 2px;
-}
-
-.favicon-audio-overlay.is-paused > .audio-pause-half.is-right {
-  x: 6px;
-}
-
-@keyframes favicon-audio-level {
-  from {
-    transform: scaleY(0.35);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .favicon-loading-spinner,
-  .favicon-audio-overlay > rect {
-    animation: none;
-  }
-
-  .favicon-audio-overlay > rect {
-    transition: none;
-  }
 }
 
 .tab-count {
@@ -2203,6 +2075,16 @@ body {
   font-weight: 650;
   line-height: 1;
   white-space: nowrap;
+}
+
+.workspace-view-tab-icon {
+  display: none;
+  flex: 0 0 auto;
+}
+
+.workspace-view-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .workspace-view-tab:hover,
@@ -3786,99 +3668,573 @@ body {
   }
 }
 
+@container hyper-sidebar (max-width: 300px) {
+  .topbar {
+    padding-inline: 10px;
+  }
+
+  .favourites-section {
+    --favourites-padding-inline: 10px;
+  }
+
+  .favourites-grid {
+    gap: 6px;
+  }
+
+  .favourite-title {
+    font-size: 9px;
+  }
+}
+
 @container hyper-sidebar (width < 240px) {
-  .tree-row, .tab-row, .tab-split-row, .tree-drop-placeholder { --tree-indent: 0px; }
+  /* Two labels and the list actions no longer fit, so each view is named by its icon. */
+  .workspace-view-tab {
+    padding: 0 6px;
+  }
+
+  .workspace-view-tab-icon {
+    display: block;
+  }
+
+  .workspace-view-tab-label {
+    display: none;
+  }
+
+  .tree-row,
+  .tab-row,
+  .tab-split-row,
+  .tree-drop-placeholder {
+    --tree-indent: 0px;
+  }
 }
+
+/* The header keeps room for the space title: Search steps aside first, then Settings.
+   useWorkspaceLayout mirrors these breakpoints, closing each when the sidebar narrows past it. Search still opens by shortcut. */
 @container hyper-sidebar (width < 225px) {
-  .search-command-shell:not(.is-open) { display: none; }
-  .topbar-actions:not(.is-search-open) { padding-right: 0; }
+  .search-command-shell:not(.is-open) {
+    display: none;
+  }
+
+  .topbar-actions:not(.is-search-open) {
+    padding-right: 0;
+  }
 }
-@container hyper-sidebar (width < 190px) { .settings-button { display: none; } }
+
+@container hyper-sidebar (width < 190px) {
+  .settings-button {
+    display: none;
+  }
+}
+
+/* Only the favourites and the spaces bar fit. useWorkspaceLayout mirrors this breakpoint.
+   The favourites stack in one column of full-width tiles, each named under its icon,
+   washed in its space's colour and joined to its neighbours in the same space. */
 @container hyper-sidebar (width < 150px) {
-  .favourites-grid { --favourites-row-gap: 6px; grid-template-columns: minmax(0, 1fr); gap: var(--favourites-row-gap); }
-  .favourite-slot { height: 50px; aspect-ratio: auto; }
-  .favourite-tile { --tile-space-wash: color-mix(in srgb, var(--tile-space-colour) 14%, transparent); gap: 4px; padding: 0 5px; }
-  .favourite-title { display: block; max-height: none; text-overflow: clip; white-space: nowrap; }
-  .favourites-grid .favourite-tile.has-space { background: var(--tile-space-wash); box-shadow: none; }
-  .favourites-grid .favourite-tile-wrap:hover .favourite-tile.has-space:not(.is-active), .favourites-grid .favourite-slot.is-hovered .favourite-tile.has-space:not(.is-active) { background: color-mix(in srgb, var(--tile-space-colour) 20%, transparent); }
-  .favourites-grid .favourite-tile.is-active.has-space { background: color-mix(in srgb, var(--tile-space-colour) 30%, var(--surface-hover)); }
-  .favourite-tile.is-open::after, .favourite-tile.is-recent.has-space::after { display: none; }
-  .favourite-slot.joins-previous .favourite-tile { border-top-left-radius: 0; border-top-right-radius: 0; }
-  .favourite-slot.joins-next .favourite-tile { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-  .favourite-slot.joins-previous .favourite-tile::before { position: absolute; top: calc(-1px - var(--favourites-row-gap)); right: -1px; left: -1px; height: var(--favourites-row-gap); background: var(--tile-space-wash); content: ""; pointer-events: none; transition: background 150ms ease; }
-  .global-bookmarks-slot, .tree-workspace > .tree-section { display: none; }
-  .tree-workspace > .space-pagination { margin-top: auto; }
-  .topbar { --search-shell-gutter: 10px; min-height: 0; padding: 0; border-bottom: 0; background: transparent; backdrop-filter: none; }
-  .topbar-space-title { padding: 2px 5px; }
-  .topbar-space-title .space-title-input { height: 30px; font-size: 12px; text-align: center; }
-  .topbar.has-search { min-height: 52px; padding: 7px 5px; border-bottom: 1px solid var(--line); background: var(--topbar); backdrop-filter: blur(18px); }
-  .topbar.is-settings { min-height: 44px; padding: 5px; background: var(--topbar); backdrop-filter: blur(18px); }
-  .topbar:not(.has-search):has(.countdown-notice) { min-height: 34px; padding: 2px 5px; }
+  .favourites-grid {
+    --favourites-row-gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--favourites-row-gap);
+  }
+
+  .favourite-slot {
+    height: 50px;
+    aspect-ratio: auto;
+  }
+
+  .favourite-tile {
+    --tile-space-wash: color-mix(in srgb, var(--tile-space-colour) 14%, transparent);
+    gap: 4px;
+    padding: 0 5px;
+  }
+
+  .favourite-title {
+    display: block;
+    max-height: none;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  .favourites-grid .favourite-tile.has-space {
+    background: var(--tile-space-wash);
+    box-shadow: none;
+  }
+
+  .favourites-grid .favourite-tile-wrap:hover .favourite-tile.has-space:not(.is-active),
+  .favourites-grid .favourite-slot.is-hovered .favourite-tile.has-space:not(.is-active) {
+    background: color-mix(in srgb, var(--tile-space-colour) 20%, transparent);
+  }
+
+  .favourites-grid .favourite-tile.is-active.has-space {
+    background: color-mix(in srgb, var(--tile-space-colour) 30%, var(--surface-hover));
+  }
+
+  /* The wash shows the space, so the line under the icon would repeat it. */
+  .favourite-tile.is-open::after,
+  .favourite-tile.is-recent.has-space::after {
+    display: none;
+  }
+
+  .favourite-slot.joins-previous .favourite-tile {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .favourite-slot.joins-next .favourite-tile {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  /* Bridges the row gap to the tile above, outside this tile's 1px border. */
+  .favourite-slot.joins-previous .favourite-tile::before {
+    position: absolute;
+    top: calc(-1px - var(--favourites-row-gap));
+    right: -1px;
+    left: -1px;
+    height: var(--favourites-row-gap);
+    background: var(--tile-space-wash);
+    content: "";
+    pointer-events: none;
+    transition: background 150ms ease;
+  }
+
+  .global-bookmarks-slot,
+  .tree-workspace > .tree-section {
+    display: none;
+  }
+
+  .tree-workspace > .space-pagination {
+    margin-top: auto;
+  }
+
+  /* The header keeps to the space's title in compact text. */
+  .topbar {
+    --search-shell-gutter: 10px;
+    min-height: 0;
+    padding: 0;
+    border-bottom: 0;
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .topbar-space-title {
+    padding: 2px 5px;
+  }
+
+  .topbar-space-title .space-title-input {
+    height: 30px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .topbar.has-search {
+    min-height: 52px;
+    padding: 7px 5px;
+    border-bottom: 1px solid var(--line);
+    background: var(--topbar);
+    backdrop-filter: blur(18px);
+  }
+
+  .topbar.is-settings {
+    min-height: 44px;
+    padding: 5px;
+    background: var(--topbar);
+    backdrop-filter: blur(18px);
+  }
+
+  /* A timed message takes the header as the title does. */
+  .topbar:not(.has-search):has(.countdown-notice) {
+    min-height: 34px;
+    padding: 2px 5px;
+  }
 }
+
 @container hyper-sidebar (max-width: 189px) {
-  .settings-page { padding-inline: 8px; }
-  .space-pagination { padding-inline: 5px; }
-  .space-pagination-items { gap: 2px; }
-  .empty-tree-action { gap: 4px; padding: 0 6px; }
+  .settings-page {
+    padding-inline: 8px;
+  }
+
+  .space-pagination {
+    padding-inline: 5px;
+  }
+
+  .space-pagination-items {
+    gap: 2px;
+  }
+
+  /* Tight enough for the whole label at the narrowest list, 150px wide. */
+  .empty-tree-action {
+    gap: 4px;
+    padding: 0 6px;
+  }
 }
+
 @container hyper-sidebar (max-width: 99px) {
-  .settings-page { padding-inline: 4px; }
-  .settings-section { padding-inline: 0; }
-  .topbar-actions { display: none; }
-  .topbar:not(.has-search):has(.countdown-notice) .topbar-space-title { display: block; }
-  .topbar.is-settings:has(.countdown-notice) .settings-topbar { flex: 1 1 auto; width: 100%; }
-  .topbar.is-settings:has(.countdown-notice) .settings-topbar h1 { display: block; }
-  .topbar.has-search .topbar-actions { display: flex; width: 100%; }
-  .favourites-section { --favourites-padding-bottom: 6px; --favourites-padding-inline: 5px; padding-top: 8px; }
-  .favourites-grid { min-height: 0; }
-  .editor-backdrop { padding: 3px; }
-  .editor-heading { grid-template-columns: minmax(0, 1fr) 28px; gap: 4px; padding: 6px; }
-  .editor-heading-icon, .editor-heading p { display: none; }
-  .bookmark-editor form, .space-delete-body { min-width: 0; padding: 8px 6px 6px; overflow: hidden; }
-  .bookmark-editor form label, .bookmark-editor form input, .bookmark-editor form select, .editor-actions { width: 100%; min-width: 0; max-width: 100%; }
+  .settings-page {
+    padding-inline: 4px;
+  }
+
+  .settings-section {
+    padding-inline: 0;
+  }
+
+  .topbar-actions {
+    display: none;
+  }
+
+  /* Too narrow for a message, so the space keeps its title. */
+  .topbar:not(.has-search):has(.countdown-notice) .topbar-space-title {
+    display: block;
+  }
+
+  .topbar.is-settings:has(.countdown-notice) .settings-topbar {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .topbar.is-settings:has(.countdown-notice) .settings-topbar h1 {
+    display: block;
+  }
+
+  .topbar.has-search .topbar-actions {
+    display: flex;
+    width: 100%;
+  }
+
+  .favourites-section {
+    --favourites-padding-bottom: 6px;
+    --favourites-padding-inline: 5px;
+    padding-top: 8px;
+  }
+
+  .favourites-grid {
+    min-height: 0;
+  }
+
+  .editor-backdrop {
+    padding: 3px;
+  }
+
+  .editor-heading {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .editor-heading-icon,
+  .editor-heading p {
+    display: none;
+  }
+
+  .bookmark-editor form,
+  .space-delete-body {
+    min-width: 0;
+    padding: 8px 6px 6px;
+    overflow: hidden;
+  }
+
+  .bookmark-editor form label,
+  .bookmark-editor form input,
+  .bookmark-editor form select,
+  .editor-actions {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
+
 @container hyper-sidebar (max-width: 49px) {
-  .settings-page { padding-inline: 1px; }
-  .settings-topbar { gap: 2px; }
-  .settings-topbar .icon-button { flex-basis: 24px; width: 24px; height: 24px; }
-  .settings-topbar h1 { font-size: 10px; }
-  .topbar.has-search { padding: 4px 2px; }
-  .bookmark-menu-popover { width: calc(100cqw - 4px); padding: 2px; }
-  .bookmark-menu-popover button { display: grid; grid-template-columns: 1fr; justify-items: center; min-height: 28px; gap: 0; padding: 0; }
-  .bookmark-menu-popover button span, .bookmark-menu-popover button kbd { display: none; }
-  .space-pagination { --space-pagination-inline-inset: 2px; }
-  .space-pagination:has(.now-playing-transition) { grid-template-columns: 28px minmax(0, 1fr); }
-  .space-pagination-items { gap: 1px; }
-  .add-space-button { width: 18px; height: 20px; }
-  .editor-heading h2 { font-size: 10px; }
-  .editor-actions { align-items: stretch; flex-direction: column-reverse; }
-  .space-delete-prompt .editor-actions { flex-direction: column; }
-  .space-delete-body p { font-size: 9.5px; }
-  .editor-actions button { width: 100%; min-width: 0; max-width: 100%; padding-inline: 3px; overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-page {
+    padding-inline: 1px;
+  }
+
+  .settings-topbar {
+    gap: 2px;
+  }
+
+  .settings-topbar .icon-button {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .settings-topbar h1 {
+    font-size: 10px;
+  }
+
+  .topbar.has-search {
+    padding: 4px 2px;
+  }
+
+  .bookmark-menu-popover {
+    width: calc(100cqw - 4px);
+    padding: 2px;
+  }
+
+  .bookmark-menu-popover button {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    min-height: 28px;
+    gap: 0;
+    padding: 0;
+  }
+
+  .bookmark-menu-popover button span,
+  .bookmark-menu-popover button kbd {
+    display: none;
+  }
+
+  .space-pagination {
+    --space-pagination-inline-inset: 2px;
+  }
+
+  .space-pagination:has(.now-playing-transition) {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .space-pagination-items {
+    gap: 1px;
+  }
+
+  .add-space-button {
+    width: 18px;
+    height: 20px;
+  }
+
+  .editor-heading h2 {
+    font-size: 10px;
+  }
+
+  .editor-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .space-delete-prompt .editor-actions {
+    flex-direction: column;
+  }
+
+  .space-delete-body p {
+    font-size: 9.5px;
+  }
+
+  .editor-actions button {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 3px;
+    overflow: hidden;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
+
 @media (prefers-color-scheme: dark) {
-  :root { color: #f0f3f2; background: #182125; --canvas: #182125; --canvas-deep: #11181b; --surface: rgba(37,45,48,.74); --surface-strong: #242c2f; --surface-control: rgba(255,255,255,.07); --surface-hover: rgba(255,255,255,.12); --ink: #f0f3f2; --muted: #adb8bb; --faint: #7e8d91; --line: rgba(240,245,246,.13); --line-strong: rgba(240,245,246,.24); --accent: #83afc0; --accent-soft: rgba(91,140,159,.24); --accent-strong: #b2d2dd; --warm: #df8178; --focus: #8cc1d4; --topbar: rgba(24,33,37,.9); --grid-line: rgba(235,244,246,.025); --overlay: rgba(4,7,8,.48); --shadow: rgba(0,0,0,.38); --space-pagination-opaque-background: var(--canvas); --list-hover-background: var(--surface-control); --tab-group-grey: #84817e; --tab-group-blue: #69a1fa; --tab-group-red: #cf87da; --tab-group-yellow: #c1a256; --tab-group-green: #4a89ba; --tab-group-pink: #ee5fb7; --tab-group-purple: #b696ff; --tab-group-cyan: #4cb4b7; --tab-group-orange: #df8e64; }
-  .favourite-title, .folder-item { color: var(--ink); }
-  .settings-slider input::-webkit-slider-thumb { background: var(--ink); }
-  .settings-slider input::-moz-range-thumb { background: var(--ink); }
-  .section-add-button:hover, .section-add-button:focus-visible { background: var(--surface-control); }
-  .tab-folder-row.drop-inside .tab-folder-content { background: var(--accent-soft); }
-  .tab-folder-row.drop-inside.is-invalid-drop .tab-folder-content { background: color-mix(in srgb, var(--warm) 12%, transparent); }
-  .favourite-tile { background: var(--surface-control); box-shadow: 0 2px 8px var(--shadow); }
-  .favourite-tile-wrap:hover .favourite-tile, .favourite-slot.is-hovered .favourite-tile { background: var(--surface-hover); box-shadow: 0 5px 14px var(--shadow); }
-  .favourite-tile.is-open { background: var(--surface-hover); }
-  .favourite-tile.is-active:is(.is-pinned, .is-recent) { background: color-mix(in srgb, var(--tile-space-colour) 30%, var(--surface-hover)); }
-  .favourite-placeholder { border-color: var(--line); background: rgba(255,255,255,.035); }
-  .favourite-tile.is-recent { background: rgba(255,255,255,.02); box-shadow: none; }
-  .global-bookmarks-button { border-color: var(--line); }
-  .global-bookmarks-button:hover, .global-bookmarks-button:focus-visible { border-color: color-mix(in srgb, var(--ink) 24%, transparent); background: var(--surface-hover); box-shadow: 0 5px 14px var(--shadow); }
-  .global-bookmarks-button.is-active { border-color: transparent; background: transparent; }
-  .bookmark-menu-popover, .bookmark-editor { border-color: var(--line); background: var(--surface-strong); box-shadow: 0 18px 60px var(--shadow); }
-  .bookmark-menu-popover button:hover, .bookmark-menu-popover button:focus-visible, .editor-heading > button:hover { background: var(--surface-hover); }
-  .bookmark-editor input, .bookmark-editor select { border-color: var(--line); color: var(--ink); background: var(--surface-control); }
-  .space-pagination { background: color-mix(in srgb, var(--canvas) 88%, transparent); }
-  .space-pagination-marker { background: var(--faint); }
-  .editor-backdrop { background: var(--overlay); }
-  .drag-overlay { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-strong); background: var(--surface-strong); box-shadow: 0 10px 28px var(--shadow); }
+  :root {
+    color: #f0f3f2;
+    background: #182125;
+    --canvas: #182125;
+    --canvas-deep: #11181b;
+    --surface: rgba(37, 45, 48, 0.74);
+    --surface-strong: #242c2f;
+    --surface-control: rgba(255, 255, 255, 0.07);
+    --surface-hover: rgba(255, 255, 255, 0.12);
+    --ink: #f0f3f2;
+    --muted: #adb8bb;
+    --faint: #7e8d91;
+    --line: rgba(240, 245, 246, 0.13);
+    --line-strong: rgba(240, 245, 246, 0.24);
+    --accent: #83afc0;
+    --accent-soft: rgba(91, 140, 159, 0.24);
+    --accent-strong: #b2d2dd;
+    --warm: #df8178;
+    --focus: #8cc1d4;
+    --topbar: rgba(24, 33, 37, 0.9);
+    --grid-line: rgba(235, 244, 246, 0.025);
+    --overlay: rgba(4, 7, 8, 0.48);
+    --shadow: rgba(0, 0, 0, 0.38);
+    --space-pagination-opaque-background: var(--canvas);
+    --list-hover-background: var(--surface-control);
+    --tab-group-grey: #84817e;
+    --tab-group-blue: #69a1fa;
+    --tab-group-red: #cf87da;
+    --tab-group-yellow: #c1a256;
+    --tab-group-green: #4a89ba;
+    --tab-group-pink: #ee5fb7;
+    --tab-group-purple: #b696ff;
+    --tab-group-cyan: #4cb4b7;
+    --tab-group-orange: #df8e64;
+  }
+
+  .favourite-title,
+  .folder-item {
+    color: var(--ink);
+  }
+
+  .settings-slider input::-webkit-slider-thumb {
+    background: var(--ink);
+  }
+
+  .settings-slider input::-moz-range-thumb {
+    background: var(--ink);
+  }
+
+  .section-add-button:hover,
+  .section-add-button:focus-visible {
+    background: var(--surface-control);
+  }
+
+  .tab-folder-row.drop-inside .tab-folder-content {
+    background: var(--accent-soft);
+  }
+
+  .tab-folder-row.drop-inside.is-invalid-drop .tab-folder-content {
+    background: color-mix(in srgb, var(--warm) 12%, transparent);
+  }
+
+  .favourite-tile {
+    background: var(--surface-control);
+    box-shadow: 0 2px 8px var(--shadow);
+  }
+
+  .favourite-tile-wrap:hover .favourite-tile,
+  .favourite-slot.is-hovered .favourite-tile {
+    background: var(--surface-hover);
+    box-shadow: 0 5px 14px var(--shadow);
+  }
+
+  .favourite-tile.is-open {
+    background: var(--surface-hover);
+  }
+
+  .favourite-tile.is-active:is(.is-pinned, .is-recent) {
+    background: color-mix(in srgb, var(--tile-space-colour) 30%, var(--surface-hover));
+  }
+
+  .favourite-placeholder {
+    border-color: var(--line);
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  .favourite-tile.is-recent {
+    background: rgba(255, 255, 255, 0.02);
+    box-shadow: none;
+  }
+
+  .global-bookmarks-button {
+    border-color: var(--line);
+  }
+
+  .global-bookmarks-button:hover,
+  .global-bookmarks-button:focus-visible {
+    border-color: color-mix(in srgb, var(--ink) 24%, transparent);
+    background: var(--surface-hover);
+    box-shadow: 0 5px 14px var(--shadow);
+  }
+
+  .global-bookmarks-button.is-active {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .bookmark-menu-popover,
+  .bookmark-editor {
+    border-color: var(--line);
+    background: var(--surface-strong);
+    box-shadow: 0 18px 60px var(--shadow);
+  }
+
+  .bookmark-menu-popover button:hover,
+  .bookmark-menu-popover button:focus-visible,
+  .editor-heading > button:hover {
+    background: var(--surface-hover);
+  }
+
+  .bookmark-editor input,
+  .bookmark-editor select {
+    border-color: var(--line);
+    color: var(--ink);
+    background: var(--surface-control);
+  }
+
+  .space-pagination {
+    background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  }
+
+  .space-pagination-marker {
+    background: var(--faint);
+  }
+
+  .editor-backdrop {
+    background: var(--overlay);
+  }
+
+  .drag-overlay {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent-strong);
+    background: var(--surface-strong);
+    box-shadow: 0 10px 28px var(--shadow);
+  }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A Settings row that opens a menu, its chevron where a switch would sit. */
+.settings-menu-chevron {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.settings-menu-row[aria-expanded="true"] .settings-menu-chevron {
+  transform: rotate(180deg);
+}
+
+/* A slider whose stops are named under it needs no value beside it. */
+.settings-slider-row.has-stop-labels > span:nth-child(2) {
+  grid-column: 2 / -1;
+}
+
+.settings-slider-row.has-stop-labels .settings-slider-scale {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.settings-slider-row.has-stop-labels .settings-slider-scale > span:last-child {
+  text-align: right;
+}
+
+.settings-slider-scale > .is-current {
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.menu-checkbox {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-strong);
+}
+
+.bookmark-menu-popover [role="menuitemcheckbox"][aria-checked="true"] .menu-checkbox {
+  border-color: var(--accent);
+  color: var(--surface-strong);
+  background: var(--accent);
+}
+
+.bookmark-menu-popover [role="menuitemcheckbox"][aria-checked="true"] .menu-checkbox svg {
+  color: inherit;
+}

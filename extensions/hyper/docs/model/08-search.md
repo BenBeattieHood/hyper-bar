@@ -16,6 +16,7 @@ A pick that no longer exists falls back to another record for the same page, the
 
 The port's `search-query` sends text, bounded presentation-only command descriptors, optional folders and limit; it never supplies browser records or a claimed active space.
 For page-search the worker contributes space-switch and music command descriptors because that role has no projection; a music descriptor names the tab it acts on as `tabId`, so the frame can run it without knowing the window's tabs.
+It contributes setting command descriptors too; a switch's descriptor carries the `preference` it sets, so the frame can flip it without the preferences.
 `search-result` carries request ID, revision and `SharedSearchResult` (`command`, `item` or `navigate`); `search-error` is correlated too.
 Query and result focus are local; activating a result submits a normal intent resolved against current entities.
 A stale result alone cannot mutate the model.

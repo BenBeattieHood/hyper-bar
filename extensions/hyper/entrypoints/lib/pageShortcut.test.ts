@@ -31,8 +31,9 @@ describe('page open shortcut', () => {
     const url = searchOverlayUrl('chrome-extension://hyper/newtab.html', {
       tabId: 42,
       windowId: 7,
-    });
+    }, 'issued');
 
+    expect(new URL(url).searchParams.get('token')).toBe('issued');
     expect(parseSearchOverlaySource(url)).toEqual({ tabId: 42, windowId: 7 });
     expect(parseSearchOverlaySource(
       'chrome-extension://hyper/newtab.html?mode=search-overlay&sourceTabId=x&sourceWindowId=7',

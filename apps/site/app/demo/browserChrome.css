@@ -2,6 +2,12 @@
   color-scheme: dark;
 }
 
+/* An explicit scheme on both themes, so the frames inside the window (new tab,
+   help, pages) follow the window's theme rather than the device's. */
+.hyper-browser-window[data-theme='light'] {
+  color-scheme: light;
+}
+
 /* The browser theme is represented explicitly by this sandbox attribute. Do not
    depend on the iframe's media query, since browser chrome and web-page colour
    scheme preferences can differ. */
@@ -45,58 +51,6 @@
   --command-border-pink: #df8bd5;
 }
 
-/* Explicit light mode must also win when the host device prefers dark mode. */
-.hyper-browser-window[data-theme='light'] {
-  color-scheme: light;
-}
-:root:has(.hyper-browser-window[data-theme='light']) {
-  color: #25292a;
-  background: #e8ecee;
-  --canvas: #e8ecee;
-  --canvas-deep: #dce3e6;
-  --surface: rgba(255, 255, 255, 0.58);
-  --surface-strong: #f8faf9;
-  --surface-control: rgba(255, 255, 255, 0.52);
-  --surface-hover: rgba(255, 255, 255, 0.82);
-  --ink: #25292a;
-  --muted: #697378;
-  --faint: #8b969a;
-  --line: rgba(35, 45, 48, 0.14);
-  --line-strong: rgba(35, 45, 48, 0.24);
-  --accent: #5c8497;
-  --accent-soft: #d7e5eb;
-  --accent-strong: #385f71;
-  --warm: #c35f58;
-  --focus: #467f99;
-  --topbar: rgba(235, 240, 241, 0.88);
-  --grid-line: rgba(44, 58, 63, 0.035);
-  --overlay: rgba(28, 34, 36, 0.2);
-  --shadow: rgba(28, 36, 39, 0.18);
-  --canvas-gradient: linear-gradient(135deg, var(--canvas-deep) 0%, var(--canvas) 58%, var(--surface-strong) 100%);
-  --space-pagination-opaque-background: rgb(237, 235, 228);
-  --list-hover-background: rgba(255, 255, 255, 0.38);
-  --row-selected-background: color-mix(in srgb, var(--accent) 8%, transparent);
-  --row-hover-background: color-mix(in srgb, var(--accent) 12%, transparent);
-  --row-active-background: color-mix(in srgb, var(--accent) 18%, transparent);
-  --tab-group-grey: #706d6b;
-  --tab-group-blue: #296eeb;
-  --tab-group-red: #c239b3;
-  --tab-group-yellow: #986f0b;
-  --tab-group-green: #004e8c;
-  --tab-group-pink: #e3008c;
-  --tab-group-purple: #8230ff;
-  --tab-group-cyan: #038387;
-  --tab-group-orange: #ca5010;
-}
-.hyper-browser-window[data-theme='light'] .favourite-placeholder {
-  border-color: var(--line);
-  background: rgba(255, 255, 255, 0.38);
-}
-.hyper-browser-window[data-theme='light'] .favourite-tile.is-recent {
-  background: var(--surface-control);
-  box-shadow: none;
-}
-
 .hyper-browser-window {
   --chrome-bg: #ffffff;
   --chrome-panel: #ffffff;
@@ -105,32 +59,53 @@
   --chrome-line: transparent;
   --chrome-text: #3f3f40;
   --chrome-muted: #5f6368;
-  --chrome-tab-text: #8e8f91;
+  --chrome-tab-text: #474747;
   --chrome-address: #f2f2f3;
   --chrome-accent: #3b82f6;
   --chrome-omnibar-text: #3f3f40;
   --chrome-tabstrip: #e4e4e5;
+  --chrome-separator: #b4b4b6;
+  --chrome-tab-hover: rgba(255, 255, 255, .5);
+  --chrome-chip-text: #ffffff;
+  --chrome-control-hover: rgba(0, 0, 0, .08);
+  --chrome-toolbar-line: #d9d9db;
+  --chrome-icon-disabled: #b4b4b6;
+  --chrome-icon-pressed: #dcdcde;
+  --chrome-address-line: #e3e3e5;
+  --chrome-popup: #ffffff;
+  --chrome-popup-line: #e3e3e5;
+  --chrome-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   height: 100dvh;
   min-height: 0;
   display: grid;
-  grid-template-rows: 34px 38px 45px minmax(0, 1fr);
+  grid-template-rows: 39px 40px minmax(0, 1fr);
   color: var(--chrome-text);
   background: var(--chrome-bg);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--chrome-font);
 }
 
 .hyper-browser-window[data-theme='dark'] {
-  --chrome-bg: #39393b;
-  --chrome-panel: #39393b;
-  --chrome-tab: #39393b;
-  --chrome-tab-inactive: #1f1f23;
+  --chrome-bg: #333333;
+  --chrome-panel: #333333;
+  --chrome-tab: #333333;
+  --chrome-tab-inactive: #000000;
   --chrome-line: transparent;
-  --chrome-text: #f1f3f4;
-  --chrome-muted: #f1f3f4;
-  --chrome-tab-text: #97979a;
-  --chrome-address: #1c1c1d;
-  --chrome-omnibar-text: #97979a;
-  --chrome-tabstrip: #1f1f23;
+  --chrome-text: #fafafa;
+  --chrome-muted: #c7c7c7;
+  --chrome-tab-text: #fafafa;
+  --chrome-address: #242424;
+  --chrome-address-line: #4c4c4c;
+  --chrome-omnibar-text: #9c9c9c;
+  --chrome-tabstrip: #000000;
+  --chrome-separator: #595959;
+  --chrome-tab-hover: #1f1f1f;
+  --chrome-chip-text: #000000;
+  --chrome-control-hover: rgba(255, 255, 255, .1);
+  --chrome-icon-disabled: #969696;
+  --chrome-icon-pressed: #595959;
+  --chrome-toolbar-line: #3f3f3f;
+  --chrome-popup: #242424;
+  --chrome-popup-line: #3a3a3a;
 }
 .hyper-browser-window[data-browser='edge'][data-theme='light'] { --chrome-accent: #0f6cbd; }
 .hyper-browser-window[data-browser='edge'][data-theme='dark'] { --chrome-accent: #69afe7; }
@@ -154,138 +129,316 @@
 .hyper-browser-window[data-browser='brave'][data-theme='light'] { --chrome-accent: #e54827; }
 .hyper-browser-window[data-browser='brave'][data-theme='dark'] { --chrome-accent: #ff8b6b; }
 
-.hyper-browser-titlebar {
-  display: grid;
-  grid-template-columns: 90px 1fr;
-  align-items: center;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--chrome-line);
-  color: var(--chrome-muted);
-  background: var(--chrome-panel);
-  font-size: 10px;
-}
-.hyper-browser-window[data-platform='mac'] .hyper-browser-titlebar { direction: ltr; }
-.browser-window-controls,
-.browser-window-actions { display: flex; align-items: center; gap: 7px; }
-.browser-window-actions { justify-content: flex-end; }
-.browser-window-actions button {
-  display: grid;
-  place-items: center;
-}
-.browser-window-actions button {
-  width: 25px;
-  height: 23px;
-  padding: 0;
-  border: 0;
-  color: var(--chrome-muted);
-  background: transparent;
-  line-height: 1;
-  pointer-events: none;
-}
-.browser-window-controls i { width: 7px; height: 7px; border-radius: 50%; background: #aeb4ba; }
-.hyper-browser-window[data-platform='mac'] .browser-window-controls i:nth-child(1) { background: #ff5f57; }
-.hyper-browser-window[data-platform='mac'] .browser-window-controls i:nth-child(2) { background: #febc2e; }
-.hyper-browser-window[data-platform='mac'] .browser-window-controls i:nth-child(3) { background: #28c840; }
-.hyper-browser-window[data-platform='mac'] .browser-window-actions { visibility: hidden; }
-.hyper-browser-window[data-platform='other'] .browser-window-controls { visibility: hidden; }
-.browser-window-title { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--chrome-muted); text-overflow: ellipsis; white-space: nowrap; }
-.browser-window-title i { width: 12px; height: 12px; flex: 0 0 auto; border-radius: 4px; background: var(--chrome-accent); }
-
 .hyper-browser-tabs {
   display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  padding: 5px 8px 0;
+  align-items: flex-start;
+  min-width: 0;
   overflow: hidden;
-  border-bottom: 0;
   background: var(--chrome-tabstrip);
 }
-.hyper-browser-tabs .browser-window-actions { margin-left: auto; padding-left: 4px; }
-.browser-tab-group { display: flex; align-items: flex-end; gap: 3px; min-width: 0; }
-.browser-tab-group.is-collapsed { flex: 0 0 42px; }
-.browser-tab-group-collapsed {
+/* Measured from Chrome on macOS: a 39px strip whose tab contents centre 18.5px down. */
+.browser-window-controls { display: flex; flex: 0 0 auto; gap: 9px; margin-top: 12px; padding: 0 9px 0 13px; }
+.browser-window-controls i { width: 14px; height: 14px; border-radius: 50%; background: #ff5f57; }
+.browser-window-controls i:nth-child(2) { background: #febc2e; }
+.browser-window-controls i:nth-child(3) { background: #28c840; }
+.hyper-browser-window[data-platform='other'] .browser-window-controls { display: none; }
+.hyper-browser-window[data-platform='other'] .browser-tab-list { margin-left: 8px; }
+.browser-tab-list { display: flex; flex: 0 1 auto; align-self: stretch; align-items: flex-end; min-width: 0; }
+.browser-tab-group { position: relative; display: flex; flex: 0 1 auto; align-self: stretch; align-items: flex-end; min-width: 0; }
+/* Only tabs give up width when the strip is full; a collapsed group keeps its chip and spacing. */
+.browser-tab-group.is-collapsed { flex-shrink: 0; }
+/* The group's line runs along the top from its chip, over its tabs, stopping short of the last tab's corner. */
+.browser-tab-group:not(.is-collapsed)::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  left: 6px;
+  right: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tab-group-colour);
+}
+.browser-tab-group-chip {
   display: flex;
+  flex: 0 0 auto;
+  align-self: flex-start;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  width: 42px;
-  height: 32px;
-  padding: 0;
+  min-width: 24px;
+  max-width: 120px;
+  height: 20px;
+  margin: 11px 7px 0 6px;
+  padding: 0 6px;
+  overflow: hidden;
   border: 0;
-  border-radius: 9px 9px 0 0;
-  color: var(--chrome-tab-text);
-  background: var(--chrome-tab-inactive);
+  border-radius: 5px;
+  color: var(--chrome-chip-text);
+  background: var(--tab-group-colour);
+  font: 700 12px/1 var(--chrome-font);
+  white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
-.browser-tab-group-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tab-group-colour); }
-.browser-tab-group-count { font-size: 9px; }
+.browser-tab-group-chip:focus-visible { outline: 2px solid var(--chrome-accent); outline-offset: 1px; }
+.browser-tab-group-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--chrome-chip-text); }
 .browser-tab-button {
+  position: relative;
   display: flex;
+  flex: 0 1 240px;
   align-items: center;
-  gap: 7px;
-  max-width: 170px;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 9px 9px 0 0;
+  gap: 8px;
+  height: 36px;
+  min-width: 44px;
+  padding: 0 7px 5px 8px;
+  border-radius: 10px 10px 0 0;
   color: var(--chrome-tab-text);
-  background: var(--chrome-tab-inactive);
-  font-size: 10px;
+  /* The separator before the tab, which the browser hides beside the active or hovered tab. */
+  background: linear-gradient(var(--chrome-separator), var(--chrome-separator)) left 0 top 6px / 1px 20px no-repeat;
+  font: 13px/16px var(--chrome-font);
   white-space: nowrap;
+  cursor: pointer;
 }
-.hyper-browser-window[data-browser='firefox'] .browser-tab-button { border-radius: 5px 5px 0 0; }
-.browser-tab-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.browser-tab-button small { margin-left: auto; font-size: 11px; }
-.browser-tab-button.is-active { color: var(--chrome-text); background: var(--chrome-tab); }
-.browser-tab-add { width: 28px; height: 28px; border: 0; color: var(--chrome-muted); background: transparent; cursor: pointer; }
+.browser-tab-button:is(:first-child, .browser-tab-group-chip + *, .is-active, :hover, .is-active + *, :hover + *) { background-image: none; }
+.browser-tab-group.is-collapsed + .browser-tab-button { background-image: none; }
+.browser-tab-button:not(.is-active):hover { background-color: var(--chrome-tab-hover); }
+.browser-tab-button:focus-visible { outline: 2px solid var(--chrome-accent); outline-offset: -2px; }
+.browser-tab-button .favicon { flex: 0 0 auto; }
+.browser-tab-button > span:not(.favicon) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  /* Long titles fade out rather than ending in an ellipsis. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+.browser-tab-button.is-active { z-index: 1; color: var(--chrome-text); background-color: var(--chrome-tab); }
+/* The active tab's feet curve out into the toolbar it joins. */
+.browser-tab-button.is-active::before,
+.browser-tab-button.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+.browser-tab-button.is-active::before { left: -10px; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--chrome-tab) 10px); }
+.browser-tab-button.is-active::after { right: -10px; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--chrome-tab) 10px); }
+.browser-tab-close {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--chrome-text);
+  background: transparent;
+  cursor: pointer;
+}
+.browser-tab-close:hover { background: var(--chrome-control-hover); }
+.browser-tab-add {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 5px 0 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--chrome-text);
+  background: transparent;
+  cursor: pointer;
+}
+.browser-tab-add:hover { background: var(--chrome-control-hover); }
+.browser-window-actions { display: flex; flex: 0 0 auto; gap: 2px; margin: 5px 0 0 auto; padding: 0 6px 0 12px; color: var(--chrome-muted); }
+.hyper-browser-window[data-platform='mac'] .browser-window-actions { display: none; }
+.browser-window-actions i { display: grid; place-items: center; width: 32px; height: 28px; }
 
 .hyper-browser-toolbar {
-  display: grid;
-  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 9px;
-  border-bottom: 2px solid var(--active-tab-group-colour);
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border-bottom: 1px solid var(--chrome-toolbar-line);
   background: var(--chrome-panel);
 }
 .browser-toolbar-button {
   display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--chrome-text);
+  background: transparent;
+  cursor: pointer;
+}
+.browser-toolbar-button:disabled { color: var(--chrome-icon-disabled); cursor: default; }
+.browser-toolbar-button:not(:disabled):hover { background: var(--chrome-control-hover); }
+.browser-toolbar-button svg,
+.browser-window-actions svg,
+.browser-tab-add svg,
+.browser-tab-close svg {
+  display: block;
+  flex: 0 0 auto;
+}
+.browser-address {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px 0 5px;
+  border: 1px solid var(--chrome-address-line);
+  border-radius: 16px;
+  color: var(--chrome-omnibar-text);
+  background: var(--chrome-address);
+}
+.browser-address:has(input:focus) { border-color: var(--chrome-accent); }
+.browser-address-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--chrome-omnibar-text);
+  background: transparent;
+}
+button.browser-address-icon { cursor: pointer; }
+button.browser-address-icon:hover { background: var(--chrome-control-hover); }
+button.browser-address-icon[aria-expanded='true'] { background: var(--chrome-icon-pressed); }
+.browser-address-icon svg { display: block; }
+.browser-address-field { position: relative; flex: 1 1 auto; min-width: 0; margin-left: 4px; }
+.browser-address-field input,
+.browser-address-display {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  font: 14px/20px var(--chrome-font);
+  white-space: nowrap;
+}
+.browser-address-field input { color: var(--chrome-text); background: transparent; }
+/* Away from focus the address shows its host emphasised, as the browser formats it; typing shows the plain text. */
+.browser-address-display { position: absolute; inset: 0; overflow: hidden; color: var(--chrome-omnibar-text); pointer-events: none; }
+.browser-address-display b { color: var(--chrome-text); font-weight: inherit; }
+.browser-address-field.is-formatted:not(:focus-within) input { color: transparent; }
+.browser-address-field:focus-within .browser-address-display { display: none; }
+
+/* Edge on Windows 11, measured at 1.5x: one surface holds floating rounded tabs, the toolbar and the caption buttons. */
+.hyper-browser-window[data-platform='windows'] {
+  --chrome-bg: #f3f3f3;
+  --chrome-panel: #f3f3f3;
+  --chrome-tabstrip: #f3f3f3;
+  --chrome-tab: #ffffff;
+  --chrome-text: #1a1a1a;
+  --chrome-tab-text: #1a1a1a;
+  --chrome-muted: #1a1a1a;
+  --chrome-address: #ffffff;
+  --chrome-address-line: transparent;
+  --chrome-omnibar-text: #616161;
+  --chrome-separator: #d1d1d1;
+  --chrome-tab-hover: rgba(0, 0, 0, .05);
+  --chrome-icon-disabled: #a0a0a0;
+  --chrome-toolbar-line: transparent;
+  grid-template-rows: 44px 35px minmax(0, 1fr);
+}
+.hyper-browser-window[data-platform='windows'][data-theme='dark'] {
+  --chrome-bg: #0a0a0a;
+  --chrome-panel: #0a0a0a;
+  --chrome-tabstrip: #0a0a0a;
+  --chrome-tab: #3b3b3b;
+  --chrome-text: #ffffff;
+  --chrome-tab-text: #ffffff;
+  --chrome-muted: #ffffff;
+  --chrome-address: #2b2b2b;
+  --chrome-omnibar-text: #999999;
+  --chrome-separator: #3b3b3b;
+  --chrome-tab-hover: rgba(255, 255, 255, .07);
+  --chrome-icon-disabled: #8e8e8e;
+  --chrome-popup: #2b2b2b;
+}
+.hyper-browser-window[data-platform='windows'] .browser-window-controls { display: none; }
+.hyper-browser-window[data-platform='windows'] .browser-tab-list { margin-left: 7px; }
+.hyper-browser-window[data-platform='windows'] .browser-tab-button {
+  flex-basis: 236px;
+  align-self: flex-start;
+  height: 32px;
+  margin-top: 9px;
+  padding: 0 7px 0 8px;
+  gap: 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background-position: left 0 top 8px;
+  background-size: 1px 16px;
+}
+.hyper-browser-window[data-platform='windows'] .browser-tab-button.is-active::before,
+.hyper-browser-window[data-platform='windows'] .browser-tab-button.is-active::after { content: none; }
+.hyper-browser-window[data-platform='windows'] .browser-tab-group-chip { margin-top: 15px; }
+/* Edge underlines a group's tabs rather than drawing its line along the top. */
+.hyper-browser-window[data-platform='windows'] .browser-tab-group:not(.is-collapsed)::before { top: auto; bottom: 0; }
+.hyper-browser-window[data-platform='windows'] .browser-tab-add { margin: 11px 0 0 9px; border-radius: 4px; }
+.hyper-browser-window[data-platform='windows'] .browser-window-actions { gap: 0; margin: 0 0 0 auto; padding: 0 0 0 12px; }
+.hyper-browser-window[data-platform='windows'] .browser-window-actions i { width: 46px; height: 40px; }
+.hyper-browser-window[data-platform='windows'] .hyper-browser-toolbar { align-items: center; padding: 1px 6px 4px 8px; }
+.hyper-browser-window[data-platform='windows'] .browser-toolbar-button { width: 40px; height: 30px; border-radius: 4px; }
+.hyper-browser-window[data-platform='windows'] .browser-toolbar-button svg { width: 26px; height: 26px; }
+.hyper-browser-window[data-platform='windows'] .browser-toolbar-button[aria-label='Reload page'] svg { width: 20px; height: 20px; }
+.hyper-browser-window[data-platform='windows'] .browser-address { height: 30px; margin-left: 4px; padding-left: 14px; border-radius: 15px; }
+.hyper-browser-window[data-platform='windows'] .browser-address-icon { color: var(--chrome-text); }
+.hyper-browser-window[data-platform='windows'] .browser-address-icon svg { width: 18px; height: 18px; }
+.hyper-browser-window[data-platform='windows'] .browser-address-field { margin-left: 10px; }
+
+.browser-site-info {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 3px);
+  left: -1px;
+  width: min(380px, calc(100vw - 24px));
+  padding: 6px 0 10px;
+  border: 1px solid var(--chrome-popup-line);
+  border-radius: 14px;
+  color: var(--chrome-text);
+  background: var(--chrome-popup);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  font: 14px/20px var(--chrome-font);
+  cursor: default;
+}
+.browser-site-info:focus { outline: 0; }
+.browser-site-info header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 6px 16px; }
+.browser-site-info h2 { min-width: 0; margin: 0; overflow: hidden; font: 600 14px/20px var(--chrome-font); text-overflow: ellipsis; white-space: nowrap; }
+.browser-site-info-close {
+  display: grid;
+  flex: 0 0 auto;
   place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  color: var(--chrome-muted);
+  border-radius: 50%;
+  color: var(--chrome-text);
   background: transparent;
   cursor: pointer;
 }
-.browser-toolbar-button svg,
-.browser-window-actions button svg,
-.browser-tab-add svg,
-.browser-tab-button small svg {
-  display: block;
-  flex: 0 0 auto;
-}
-.browser-toolbar-button svg { width: 15px; height: 15px; }
-.browser-toolbar-button:hover { color: var(--chrome-text); background: color-mix(in srgb, var(--chrome-text) 8%, transparent); }
-.hyper-browser-window[data-browser='edge'] .browser-toolbar-button,
-.hyper-browser-window[data-browser='firefox'] .browser-toolbar-button { border-radius: 50%; }
-.browser-address {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  height: 31px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--chrome-omnibar-text);
-  background: var(--chrome-address);
-}
-
-.browser-address span { color: var(--chrome-accent); font-size: 10px; }
-.browser-address input { min-width: 0; padding: 0; border: 0; outline: 0; color: var(--chrome-omnibar-text); background: transparent; font-size: 11px; }
+.browser-site-info-close:hover { background: var(--chrome-control-hover); }
+.browser-site-info section { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 14px; padding: 12px 24px; }
+.browser-site-info section + section { border-top: 1px solid var(--chrome-popup-line); }
+.browser-site-info section svg { display: block; margin-top: 2px; }
+.browser-site-info strong { font-weight: 400; }
+.browser-site-info p { grid-column: 2; margin: 4px 0 0; color: var(--chrome-omnibar-text); font-size: 13px; line-height: 18px; }
 
 .hyper-browser-content {
   display: grid;
@@ -294,32 +447,11 @@
   overflow: hidden;
   background: #e6e9e5;
 }
-.browser-page {
-  position: relative;
-  overflow: auto;
-  min-width: 0;
-  padding: clamp(24px, 3vw, 42px);
-  color: #202525;
-  background: linear-gradient(135deg, #f3f4ef, #dbe2dc);
-}
-.hyper-browser-window[data-theme='dark'] .browser-page { color: #e6e9e7; background: linear-gradient(135deg, #272b2c, #1e2324); }
-.hyper-browser-window[data-theme='dark'] .browser-page h2 { color: #f3f4f2; }
-.hyper-browser-window[data-theme='dark'] .browser-page p { color: #aab4b5; }
-.browser-page-kicker { margin: 0 0 12px; color: #667175; font-size: 9px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
-.browser-page h2 { max-width: 520px; margin: 0 0 13px; color: #202525; font-size: clamp(24px, 3vw, 42px); line-height: 1.02; letter-spacing: -.05em; }
-.browser-page p { max-width: 520px; color: #667175; font-size: 12px; line-height: 1.6; }
-.browser-page-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
-.browser-page-card { min-height: 96px; padding: 14px; border: 1px solid rgba(30, 40, 42, .12); border-radius: 10px; background: rgba(255, 255, 255, .68); }
-.hyper-browser-window[data-theme='dark'] .browser-page-card { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.06); }
-.hyper-browser-window[data-theme='dark'] .browser-page-card strong { color: #dfe3e2; }
-.browser-page-card strong { display: block; margin-bottom: 8px; color: #2c3435; font-size: 11px; }
-.browser-page-card span { display: block; width: 68%; height: 5px; margin: 6px 0; border-radius: 5px; background: #c9d0ce; }
-.hyper-browser-window[data-theme='dark'] .browser-page-card span { background: #4a5152; }
-.browser-page-card span:nth-child(3) { width: 45%; }
+.browser-page-area { position: relative; min-width: 0; min-height: 0; background: #fff; }
+.hyper-browser-window[data-theme='dark'] .browser-page-area { background: #202124; }
 .browser-extension { position: relative; min-width: 0; min-height: 0; height: 100%; overflow: hidden; border-left: 1px solid rgba(0, 0, 0, .2); background: #e8ecee; }
 .hyper-browser-window[data-theme='dark'] .browser-extension { background: #182125; }
-.browser-extension-iframe { display: block; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; overflow: auto; background: #e8ecee; }
-.hyper-browser-window[data-theme='dark'] .browser-extension-iframe { background: #182125; }
+.browser-extension .sidebar-root,
 .browser-extension .app-shell { height: 100%; min-height: 0; }
 .browser-extension .workspace-scroll { min-height: 0; }
 .browser-content-resize-handle { position: absolute; z-index: 10; left: 0; top: 0; width: 6px; height: 100%; padding: 0; border: 0; cursor: ew-resize; touch-action: none; background: transparent; }
@@ -328,14 +460,9 @@
 
 @media (max-width: 820px) {
   .hyper-browser-content { grid-template-columns: minmax(0, 1fr) minmax(280px, 42%); }
-  .browser-page { padding: 25px 22px; }
-  .browser-page-cards { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
   .hyper-browser-content { grid-template-columns: 1fr; }
-  .browser-page { display: none; }
+  .browser-page-area { display: none; }
   .browser-extension { border-left: 0; }
-  .browser-tab-button { max-width: 110px; }
-  .hyper-browser-toolbar { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  .hyper-browser-toolbar .browser-toolbar-button:nth-child(2) { display: none; }
 }

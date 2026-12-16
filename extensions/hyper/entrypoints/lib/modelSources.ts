@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { sessionStorageArea } from './sessionValues';
 import type {
   BrowserObservation,
@@ -15,10 +16,9 @@ import { findHyperRootFolder } from './bookmarks';
 import { INSTALLATION_ID_KEY } from './bookmarkStorage';
 import { readBrowserCommandCapabilities } from './browserCommandCapabilities';
 import { readRecentlyClosedTabs } from './recentlyClosed';
-import type { SharedDrag } from './sharedDrag';
-import { currentTimedMessages, type TimedMessage } from './timedMessages';
-import { currentTabContents, type TabContentSnapshots } from './tabContent';
-import type { SearchItem } from './search';
+import { currentTimedMessages } from './timedMessages';
+import { currentTabContents } from './tabContent';
+import type { RuntimeSignalValues } from './modelSignals';
 import {
   parseSearchSelectionHistory,
   SEARCH_SELECTION_HISTORY_KEY,
@@ -26,8 +26,8 @@ import {
 import {
   currentMediaRetainedTabIds,
   currentMediaUnreachableTabIds,
+  currentNowPlayingReturn,
   currentTabMediaStates,
-  type TabMediaStates,
 } from './mediaState';
 
 /**
@@ -37,19 +37,8 @@ import {
  * a query answers about the page a tab holds rather than how many pages it has
  * held, so both are carried alongside the observation.
  */
-export interface RuntimeSignals {
-  bookmarkImportActiveCount: number;
-  contentSnapshots: TabContentSnapshots;
-  contentVersions: Readonly<Record<number, number>>;
-  historySearchItems: readonly SearchItem[];
+export interface RuntimeSignals extends RuntimeSignalValues {
   mediaControlAvailable: boolean;
-  mediaNavigationVersions: Readonly<Record<number, number>>;
-  mediaRetainedTabIds: Readonly<Record<number, number>>;
-  mediaStates: TabMediaStates;
-  mediaUnreachableTabIds: readonly number[];
-  sharedDrag: SharedDrag | null;
-  statuses: ReadonlyMap<number, 'complete' | 'loading'>;
-  timedMessages: Readonly<Record<number, TimedMessage>>;
 }
 
 const noRuntimeSignals: RuntimeSignals = {
@@ -59,6 +48,7 @@ const noRuntimeSignals: RuntimeSignals = {
   historySearchItems: [],
   mediaControlAvailable: false,
   mediaNavigationVersions: {},
+  mediaReturn: null,
   mediaRetainedTabIds: {},
   mediaStates: {},
   mediaUnreachableTabIds: [],
@@ -97,7 +87,7 @@ async function readRuntimeMetadata(
   const [tabOwnerships, sessionValues, localValues, activeSpaceEntries] = await Promise.all([
     loadTabOwnerships(observation.tabs),
     sessionStorageArea()?.get(null).catch(() => ({} as Record<string, unknown>)) ??
-    Promise.resolve({} as Record<string, unknown>),
+      Promise.resolve({} as Record<string, unknown>),
     browser.storage.local.get([INSTALLATION_ID_KEY, SEARCH_SELECTION_HISTORY_KEY]),
     Promise.all(observation.windows.flatMap((window) => window.id === undefined
       ? []
@@ -131,6 +121,7 @@ async function readRuntimeMetadata(
       ? { installationId: localValues[INSTALLATION_ID_KEY] }
       : {}),
     mediaControlAvailable: signals.mediaControlAvailable,
+    mediaReturn: currentNowPlayingReturn(observation.tabs, signals.mediaReturn),
     mediaRetainedTabIds: currentMediaRetainedTabIds(observation.tabs, signals.mediaRetainedTabIds),
     mediaStates: currentTabMediaStates(
       observation.tabs,

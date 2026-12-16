@@ -11,6 +11,7 @@ import {
   type BrowserTab,
 } from './bookmarks';
 import { addToMapList } from './collections';
+import { HELP_SEARCH_ITEMS } from './helpSearch';
 import { normalWindowTabs, type HyperModelSnapshot } from './model';
 import { buildSearchItems, type SearchItem } from './search';
 import { pageIdentity, tabUrl } from './urlIdentity';
@@ -78,6 +79,7 @@ export function searchRecordsForWindow(
         tabs,
       }),
       ...historyItemsWithTabFavicons(snapshot),
+      ...HELP_SEARCH_ITEMS,
     ],
   };
 }

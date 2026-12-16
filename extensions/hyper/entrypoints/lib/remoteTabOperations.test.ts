@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   bookmarkTarget,

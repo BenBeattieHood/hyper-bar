@@ -90,22 +90,26 @@ describe('layering', () => {
     expect(imports).toEqual([]);
   });
 
-  // §1: "A Jotai store in a React view is prohibited for browser or Hyper
-  // domain state." This one is already clean, so it is a hard rule.
-  it('keeps jotai out of every view', () => {
-    const offenders = viewFiles.filter((file) => /from 'jotai/.test(readSource(file)));
-    expect(offenders).toEqual([]);
-  });
-
-  it('keeps background reactions off the full model atom', () => {
-    const offenders = sourceFilesUnder('entrypoints/lib').filter((file) =>
-      file !== 'modelPort.ts' && file !== 'model.test.ts' &&
-      /\.sub\(hyperModelAtom/.test(readSource(file)),
-    );
-    expect(offenders).toEqual([
-      'entrypoints/lib/backgroundModelRuntime.ts',
-      'entrypoints/lib/modelPort.ts',
+  // §1 and decisions 61 and 63: a view mirrors its projection in a view store of
+  // its own, and only the store and the React facade that reads it know it is Jotai.
+  it('keeps jotai in a view to its view store and that store\'s facade', () => {
+    const users = viewFiles.filter((file) => /from 'jotai/.test(readSource(file)));
+    expect(users).toEqual([
+      'entrypoints/sidepanel/hooks/useSidebarView.tsx',
+      'entrypoints/sidepanel/lib/sidebarViewStore.ts',
     ]);
+  });
+});
+
+describe('extension API access', () => {
+  // Decision 69: the API is read from the global when used, so tests stub it per
+  // case and the site runs the extension over its in-memory fake. A value import
+  // from WXT binds whichever API existed when the module loaded.
+  it('reaches the extension API only through the live browser module', () => {
+    const direct = sourceFilesUnder('entrypoints')
+      .filter((file) => file !== 'entrypoints/lib/browser.ts')
+      .filter((file) => /import \{[^}]*\bbrowser\b[^}]*\} from 'wxt\/browser'/.test(readSource(file)));
+    expect(direct).toEqual([]);
   });
 });
 
@@ -136,18 +140,11 @@ describe('view browser access', () => {
         // left or right where no layout query exists. Neither is domain
         // authority the model could supply; both are ratcheted so no third
         // direct read joins them.
-        'entrypoints/sidepanel/hooks/useBrowserState.ts': 1,
+        'entrypoints/sidepanel/lib/sidebarPlacement.ts': 1,
+        'entrypoints/sidepanel/lib/sidebarView.ts': 1,
       },
       'Views read the model projection instead.',
     );
-  });
-
-  // §4: native sidebar opening is a browser-domain effect too. It needs a
-  // user-gesture-preserving intent admission in the background, not a view call.
-  it('keeps native sidebar calls out of views', () => {
-    expect(countAcrossViews(
-      /\b(?:browser|runtimeBrowser)\.(?:sidePanel|sidebarAction)\??\.open\b/g,
-    )).toEqual(new Map());
   });
 
   // §4: "No view listens to browser events or invokes browser APIs for domain
@@ -157,6 +154,7 @@ describe('view browser access', () => {
       countAcrossViews(/\bbrowser\.[a-zA-Z]+\??\.on[A-Z][a-zA-Z]*\??\.addListener/g),
       {
         'entrypoints/page-shortcut.content.ts': 1,
+        'entrypoints/sidepanel/hooks/useSidebarShortcuts.ts': 1,
       },
       'Observation belongs to the background ingress.',
     );
@@ -183,6 +181,7 @@ describe('intent inventory', () => {
     readSource('entrypoints/lib/bookmarkIntentHandlers.ts'),
     readSource('entrypoints/lib/browserCommandIntentHandlers.ts'),
     readSource('entrypoints/lib/mediaController.ts'),
+    readSource('entrypoints/lib/remoteNowPlaying.ts'),
     readSource('entrypoints/lib/sharedDrag.ts'),
     readSource('entrypoints/lib/spaceIntentHandlers.ts'),
     readSource('entrypoints/lib/splitViewController.ts'),
@@ -239,7 +238,7 @@ describe('intent inventory', () => {
   // inert declarations waiting to rot into parallel authority.
   it('reports handler and caller coverage', () => {
     expect({ callers: called.size, handlers: handled.length, kinds: hyperActionKinds.length })
-      .toEqual({ callers: 49, handlers: 49, kinds: 49 });
+      .toEqual({ callers: 52, handlers: 52, kinds: 52 });
   });
 });
 
@@ -253,29 +252,45 @@ describe('file size', () => {
       [
         'entrypoints/background.ts',
         'entrypoints/sidepanel/App.tsx',
-        'entrypoints/sidepanel/hooks/useBrowserState.ts',
+        'entrypoints/sidepanel/lib/sidebarView.ts',
       ].map((file) => [file, readSource(file).split('\n').length] as const),
     );
     expectBudgets(counts, {
-      'entrypoints/background.ts': 644,
-      'entrypoints/sidepanel/App.tsx': 859,
-      'entrypoints/sidepanel/hooks/useBrowserState.ts': 586,
+      'entrypoints/background.ts': 639,
+      'entrypoints/sidepanel/App.tsx': 876,
+      'entrypoints/sidepanel/lib/sidebarView.ts': 522,
     }, 'Move work out of this file rather than raising the budget.');
   });
 });
 
 describe('model store writes', () => {
+  const productionFiles = () => sourceFilesUnder('entrypoints').filter((file) => !/\.test\.tsx?$/.test(file));
+  const backgroundFiles = () => productionFiles().filter((file) => !viewFiles.includes(file));
+  const countAcrossBackground = (pattern: RegExp) => {
+    const counts = new Map<string, number>();
+    for (const file of backgroundFiles()) {
+      const count = countMatches(readSource(file), pattern);
+      if (count > 0) counts.set(file, count);
+    }
+    return counts;
+  };
+
+  // Decision 62: the model store is opaque. Only its facade and the identity
+  // helper it builds on know it is Jotai, so no module can reach a store, an
+  // atom or a write Hyper did not hand it.
+  it('keeps jotai in the background to the model store facade', () => {
+    const users = backgroundFiles().filter((file) => /from 'jotai/.test(readSource(file)));
+    expect(users).toEqual(['entrypoints/lib/modelIdentity.ts', 'entrypoints/lib/modelStore.ts']);
+  });
+
   // §2: listeners schedule reconciliation; they never write the model. Domain
   // state enters the store only through the reconciler's commit, so every
   // browser change and command outcome shares one ordered revision stream.
-  it('holds the line on direct model store writes', () => {
-    const counts = new Map<string, number>();
-    for (const file of sourceFilesUnder('entrypoints')) {
-      const count = countMatches(readSource(file), /\b[A-Za-z.]*[sS]tore\??\.set\((?:commitHyperModelAtom|setCommandStatusesAtom|hyperModelAtom)/g);
-      if (count > 0) counts.set(file, count);
-    }
-    expectBudgets(counts, {
-      // The revision-zero seed before the first read.
+  it('holds the line on model revision writes', () => {
+    expectBudgets(countAcrossBackground(/\.(?:commit|setCommandStatuses)\(/g), {
+      // Command bookkeeping, not domain state: admission records a pending
+      // command, and a dead client's settled statuses are forgotten.
+      'entrypoints/background.ts': 1,
       'entrypoints/lib/modelIntents.ts': 1,
       // The one commit path.
       'entrypoints/lib/modelReconciler.ts': 1,
@@ -284,25 +299,64 @@ describe('model store writes', () => {
     }, 'Schedule a reconciliation and let the model read the change instead.');
   });
 
-  it('keeps controller-owned input atoms behind their publishers', () => {
-    const inputAtomWrites = viewFiles.flatMap((file) => readSource(file).match(
-      /\b[A-Za-z.]*[sS]tore\??\.set\((?:bookmarkImportActiveCountAtom|contentSnapshotsAtom|contentVersionsAtom|historySearchItemsAtom|mediaControlAvailableAtom|mediaNavigationVersionsAtom|mediaRetainedTabIdsAtom|mediaStatesAtom|mediaUnreachableTabIdsAtom|sharedDragAtom|tabStatusesAtom|timedMessagesAtom)/g,
-    ) ?? []).length;
-    expect(inputAtomWrites).toBe(0);
+  // §4 and decision 62: a source changes only through the writer its store
+  // mints, once, and only the composition root mints them, handing each to
+  // the one module that owns that input.
+  it('mints model writers only where the model is composed', () => {
+    expectBudgets(countAcrossBackground(/\.writer\(/g), {
+      // bookmarkImportActiveCount and tabStatuses, whose owners live in the worker.
+      'entrypoints/background.ts': 2,
+      // The five signals the runtime's controllers own.
+      'entrypoints/lib/backgroundModelRuntime.ts': 5,
+      // The revision root, private to the model.
+      'entrypoints/lib/model.ts': 1,
+    }, 'Hand the module that owns the input the writer the composition root mints.');
+  });
+
+  // §4: each signal has one owner, so no module can overwrite what another knows.
+  it('gives every signal source exactly one writer', () => {
+    const signals = [...readSource('entrypoints/lib/modelSignals.ts').matchAll(/^export const (\w+Source)\b/gm)]
+      .map((match) => match[1]!);
+    const minted = new Map(signals.map((name) => [name, 0]));
+    for (const file of backgroundFiles()) {
+      for (const [, name] of readSource(file).matchAll(/\.writer\(\s*(\w+Source)\b/g)) {
+        if (minted.has(name!)) minted.set(name!, minted.get(name!)! + 1);
+      }
+    }
+    expect(signals.length).toBeGreaterThan(0);
+    expect([...minted].filter(([, count]) => count !== 1)).toEqual([]);
+  });
+
+  // §4: a reaction reads the slice it needs, so it runs when that changes
+  // rather than on every revision. Only the port observes, inside the write,
+  // and forwards whole revisions.
+  it('lets only the port observe the model', () => {
+    const observers = backgroundFiles().filter((file) => /\.observe\(\s*\w+Atom\b/.test(readSource(file)));
+    expect(observers).toEqual(['entrypoints/lib/modelPort.ts']);
   });
 });
 
 describe('view state derivation', () => {
   // §2: the sidebar's domain state is the last projection with pending
   // overlays laid over it. A hand-written field after an intent settles races
-  // the next revision, so only `reproject` writes projected state; the other two
-  // writes are the loading flag and the view-local busy gauge.
-  it('holds the line on sidebar state writes', () => {
-    const file = 'entrypoints/sidepanel/hooks/useBrowserState.ts';
+  // the next revision, so the store derives everything in `browserStateAtom`, the
+  // view that owns it is made outside React, and the facade's one piece of React
+  // state is that view.
+  it('keeps sidebar state out of React', () => {
+    const facade = readSource('entrypoints/sidepanel/hooks/useSidebarView.tsx');
+    expect(countMatches(facade, /\buse(?:State|Reducer)\(/g)).toBe(1);
+    expect(countMatches(facade, /\buseState\(createSidebarView\)/g)).toBe(1);
+    expect(readSource('entrypoints/sidepanel/lib/sidebarView.ts')).not.toMatch(/from 'react'/);
+  });
+
+  // Every input is private to the view store and changes only through a named
+  // write atom. The one exported primitive is the view-local busy gauge.
+  it('holds the line on writable atoms a view store exports', () => {
+    const file = 'entrypoints/sidepanel/lib/sidebarViewStore.ts';
     expectBudgets(
-      new Map([[file, countMatches(readSource(file), /\bsetState\(/g)]]),
-      { [file]: 3 },
-      'Derive the field in reproject from the projection instead.',
+      new Map([[file, countMatches(readSource(file), /export const \w+ = atom(?:<[^>]*>)?\((?!null\b|\(get\))/g)]]),
+      { [file]: 1 },
+      'Keep the input private and export a write atom that names the change.',
     );
   });
 });

@@ -217,8 +217,15 @@ function contentLeadsOpeningGeometry(samples: AnimationSample[]): boolean {
 
 function contentTrailsClosingGeometry(samples: AnimationSample[]): boolean {
   const fullHeight = Math.max(...samples.map((sample) => sample.height));
-  const halfwaySample = samples.find((sample) => sample.height <= fullHeight / 2);
-  return Boolean(halfwaySample && halfwaySample.opacity >= 0.6);
+  const halfHeight = fullHeight / 2;
+  const index = samples.findIndex((sample) => sample.height <= halfHeight);
+  const halfwaySample = samples[index];
+  const before = samples[index - 1];
+  if (!halfwaySample || !before) return false;
+  if (halfwaySample.height >= fullHeight / 4) return halfwaySample.opacity >= 0.6;
+  // A stalled frame skipped past halfway, so estimate the opacity there from the samples either side.
+  const progress = (before.height - halfHeight) / (before.height - halfwaySample.height);
+  return before.opacity + (halfwaySample.opacity - before.opacity) * progress >= 0.6;
 }
 
 async function waitForStableFolderTree(
@@ -594,10 +601,17 @@ test('keeps successful bookmark scope changes out of the header', async () => {
 test('uses direct bookmark and folder creation controls', async () => {
   await withBookmarkFixture('folder-actions', async ({ context, fixture, worker }) => {
     await saveHyperPreference(worker, 'autofolders', false);
+    await saveHyperPreference(worker, 'combineTabsAndBookmarks', true);
     const sidepanelPage = await context.newPage();
     await openTab(worker, 'https://example.com/opening-animation-child?open-tab=1');
     await sidepanelPage.setViewportSize({ width: 720, height: 900 });
     await sidepanelPage.goto(sidepanelUrl(worker), { waitUntil: 'domcontentloaded' });
+    // The model learns of the tab in a later reconcile, so a fresh sidebar loads once it has.
+    await expect(sidepanelPage.getByRole('button', {
+      exact: true,
+      name: 'Opening animation folder, contains bookmarks open as tabs',
+    })).toBeVisible();
+    await sidepanelPage.reload({ waitUntil: 'domcontentloaded' });
     const tabsHeaderActions = sidepanelPage.getByRole('group', {
       name: 'Create tab-list items',
     });

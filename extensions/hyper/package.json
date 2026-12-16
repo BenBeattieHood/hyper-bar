@@ -5,8 +5,17 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./demo": "./demo.ts",
-    "./demo.css": "./entrypoints/sidepanel/style.css"
+    "./demo": "./demo/index.ts",
+    "./demo/background": "./demo/background.ts",
+    "./demo/newtab": "./demo/HyperNewTab.tsx",
+    "./demo/sidebar": "./demo/HyperSidebar.tsx",
+    "./demo.css": "./entrypoints/sidepanel/style.css",
+    "./demo/newtab.css": "./entrypoints/newtab/style.css",
+    "./demo/helpembed.css": "./entrypoints/helpembed/pieces.css",
+    "./help": "./entrypoints/help/HelpPage.tsx",
+    "./help.css": "./entrypoints/help/help.css",
+    "./help/topics": "./entrypoints/lib/helpTopics.ts",
+    "./help/search": "./entrypoints/lib/helpSearch.ts"
   },
   "scripts": {
     "dev": "wxt --port 3006",
@@ -20,12 +29,12 @@
     "compile": "tsc --noEmit",
     "test:e2e": "npm run build:e2e && playwright test",
     "test:e2e:quiet": "npm run build:e2e --silent && playwright test --reporter=line",
+    "test:e2e:sandboxed": "node ../../scripts/e2e-runner/client.ts",
     "test": "vitest run --pool=threads",
     "test:quiet": "vitest run --pool=threads --reporter=dot --silent=passed-only",
     "bench:search": "vitest bench --run tests/bench/search.bench.ts",
     "check": "npm run compile --silent && npm run test:quiet --silent",
     "verify": "npm run compile && npm test && npm run build && npm run build:firefox",
-    "index": "node scripts/generateIndex.ts",
     "prepare:wxt": "wxt prepare"
   },
   "dependencies": {
@@ -33,7 +42,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@floating-ui/react": "^0.27.20",
-    "@hyper/ui": "file:../../packages/ui",
+    "@hyper/ui": "*",
     "flexsearch": "^0.8.212",
     "jotai": "^2.20.3",
     "lucide-react": "^1.30.0",
@@ -42,13 +51,13 @@
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@hyper/fake-browser": "*",
     "@playwright/test": "^1.62.1",
     "@types/node": "^26.2.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@wxt-dev/module-react": "^1.2.2",
-    "typescript": "^5.9.3",
-    "vite": "^7.2.2",
+    "typescript": "^7.0.2",
     "vitest": "^4.1.10",
     "wxt": "^0.21.3"
   }

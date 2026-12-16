@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import { MAX_FAVOURITES } from '../../lib/bookmarks';
 import { favouriteRowColumns } from '../lib/favouriteBar';
+import { useSidebarWidth } from './useSidebarRoot';
 import { LISTS_HIDDEN_WIDTH } from './useWorkspaceLayout';
 
 /** The bar's slots that show, laid out in its grid; the hidden global bookmarks button is not one. */
@@ -44,24 +45,22 @@ function rowColumns(grid: HTMLElement): number {
  */
 export function useFavouriteSlotCount(gridRef: RefObject<HTMLElement | null>): { columns: number; slotCount: number } {
   const [layout, setLayout] = useState({ columns: MAX_FAVOURITES + 1, slotCount: MAX_FAVOURITES });
+  const listsHidden = useSidebarWidth() < LISTS_HIDDEN_WIDTH;
   useLayoutEffect(() => {
     const grid = gridRef.current;
     const scroll = grid?.closest<HTMLElement>('.workspace-scroll');
     const spacesBar = scroll?.querySelector<HTMLElement>(':scope > .tree-workspace > .space-pagination');
     const workspace = spacesBar?.parentElement;
     if (!grid || !scroll || !spacesBar || !workspace) return;
-    const shell = grid.closest<HTMLElement>('.app-shell');
-    if (!shell) return;
     const update = () => {
       const columns = rowColumns(grid);
-      const listsHidden = shell.getBoundingClientRect().width < LISTS_HIDDEN_WIDTH;
       const slotCount = listsHidden ? fittingFavouriteSlotCount(grid, scroll, spacesBar) : columns - 1;
       setLayout((current) => current.columns === columns && current.slotCount === slotCount ? current : { columns, slotCount });
     };
     const observer = new ResizeObserver(update);
-    for (const element of [grid, scroll, workspace, spacesBar, shell]) observer.observe(element);
+    for (const element of [grid, scroll, workspace, spacesBar]) observer.observe(element);
     update();
     return () => observer.disconnect();
-  }, [gridRef]);
+  }, [gridRef, listsHidden]);
   return layout;
 }

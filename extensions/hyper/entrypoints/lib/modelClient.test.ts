@@ -125,6 +125,28 @@ describe('createHyperModelClient', () => {
     expect(latest().sent.at(-1)).toEqual({ sequence: 2, type: 'ack' });
   });
 
+  it('applies a patch to the projection it holds, and asks again for one that does not fit', () => {
+    const { latest, projections, welcome } = harness();
+    welcome();
+    latest().emit({ ops: [{ op: 'set', path: ['revision'], value: 2 }], revision: 2, sequence: 2, type: 'patch' });
+
+    expect(projections.at(-1)).toEqual({ payload: { revision: 2 }, revision: 2 });
+    expect(latest().sent.at(-1)).toEqual({ sequence: 2, type: 'ack' });
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      latest().emit({ ops: [{ op: 'set', path: ['missing', 'title'], value: 'x' }], revision: 3, sequence: 3, type: 'patch' });
+    } finally {
+      error.mockRestore();
+    }
+
+    expect(projections).toHaveLength(2);
+    expect(latest().sent.at(-1)).toEqual({ type: 'resync' });
+    latest().emit({ payload: { revision: 3 }, revision: 3, sequence: 4, type: 'snapshot' });
+    expect(projections.at(-1)).toEqual({ payload: { revision: 3 }, revision: 3 });
+    expect(latest().sent.at(-1)).toEqual({ sequence: 4, type: 'ack' });
+  });
+
   it('reconnects after the background worker sleeps', () => {
     const { latest, ports, runTimers, welcome } = harness();
     welcome();

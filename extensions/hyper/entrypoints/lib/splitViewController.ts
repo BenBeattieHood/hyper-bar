@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { sessionStorageArea } from './sessionValues';
 import { bookmarkById } from './bookmarkStorage';
 import { createCoalescedAsyncRunner } from './async';
@@ -9,8 +11,15 @@ import {
   type BookmarkNode,
   type BrowserTab,
 } from './bookmarks';
-import { hyperModelAtom, splitViewInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
-import type { HyperActionKind } from './modelActions';
+import {
+  browserObservationAtom,
+  commandStatusesAtom,
+  runtimeMetadataAtom,
+  type BrowserObservation,
+  type RuntimeMetadata,
+} from './model';
+import type { CommandStatusTable, HyperActionKind } from './modelActions';
+import { identityModelAtom, type ModelReader } from './modelStore';
 import { intentHandler, type HyperIntentHandlers } from './modelIntents';
 import { parseSplitTabPayload } from './modelIntentPayloads';
 import { bookmarkTarget, spaceTarget, tabTarget, windowTarget } from './modelGuards';
@@ -67,6 +76,23 @@ function splitViewFolders(tree: BookmarkNode[]): Array<StoredSplit & { folder: B
   return found;
 }
 
+/** What keeping splits in step reads from the model, and so what it runs on. */
+interface SplitViewInputs {
+  browser: Pick<BrowserObservation, 'bookmarkTree' | 'tabs'>;
+  commands: CommandStatusTable;
+  runtime: Pick<RuntimeMetadata, 'commandCapabilities' | 'tabOwnerships'>;
+}
+
+const splitViewInputsAtom = identityModelAtom((get): SplitViewInputs => {
+  const { bookmarkTree, tabs } = get(browserObservationAtom);
+  const { commandCapabilities, tabOwnerships } = get(runtimeMetadataAtom);
+  return {
+    browser: { bookmarkTree, tabs },
+    commands: get(commandStatusesAtom),
+    runtime: { commandCapabilities, tabOwnerships },
+  };
+});
+
 /**
  * What keeps stored splits and the browser's in step. A split made in the
  * browser is stored. A stored pair open apart in one window is split again,
@@ -75,7 +101,7 @@ function splitViewFolders(tree: BookmarkNode[]): Array<StoredSplit & { folder: B
  * window keeps it, and anything a running command is changing is left to it.
  */
 export function planSplitViews(
-  snapshot: HyperModelSnapshot,
+  snapshot: SplitViewInputs,
   seenSplitTabIds: ReadonlySet<number>,
 ): SplitViewPlan {
   const plan: SplitViewPlan = { dissolve: [], resplit: [], store: [] };
@@ -146,7 +172,7 @@ export function planSplitViews(
       tabs.some((tab) => busy.has(tabTarget(tab.id!))) ||
       backingIds.some((backingId) => busy.has(bookmarkTarget(backingId))) ||
       folderId !== undefined &&
-      backingIds.every((backingId) => splitFolderIdByBackingId.get(backingId) === folderId)
+        backingIds.every((backingId) => splitFolderIdByBackingId.get(backingId) === folderId)
     ) continue;
     plan.store.push({ backingIds, spaceId, tabIds: tabs.map((tab) => tab.id!) });
   }
@@ -159,6 +185,7 @@ export interface SplitViewControllerDependencies {
   dissolveSplitViewFolder(spaceId: string, folderId: string): Promise<void>;
   gatherSplitViewFolder(spaceId: string, backingIds: readonly string[]): Promise<unknown>;
   getTabOwnership(tabId: number): Promise<TabOwnership | undefined>;
+  model: ModelReader;
   /** Opens a page in a new tab of a space, split beside a tab when `splitWith` names one. */
   openTabInSpace(options: {
     active: boolean;
@@ -170,7 +197,6 @@ export interface SplitViewControllerDependencies {
     windowId: number;
   }): Promise<{ tab: Browser.tabs.Tab }>;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
-  store: HyperModelStore;
 }
 
 export interface SplitViewController {
@@ -191,7 +217,7 @@ export function createSplitViewController(
     : tabById(tabId);
 
   const tabIdByBackingId = () => new Map(Object.entries(
-    dependencies.store.get(hyperModelAtom).runtime.tabOwnerships,
+    dependencies.model.read(splitViewInputsAtom).runtime.tabOwnerships,
   ).flatMap(([tabId, ownership]) =>
     ownership.backingId ? [[ownership.backingId, Number(tabId)] as const] : []));
 
@@ -322,7 +348,7 @@ export function createSplitViewController(
 
   const currentPlan = (): SplitViewPlan | undefined => {
     if (!started || !seenSplitTabIds) return undefined;
-    const snapshot = dependencies.store.get(hyperModelAtom);
+    const snapshot = dependencies.model.read(splitViewInputsAtom);
     noteSeenSplits(seenSplitTabIds, snapshot.browser.tabs);
     const plan = planSplitViews(snapshot, seenSplitTabIds);
     return { ...plan, store: plan.store.filter((item) => !failedStores.has(storeKey(item))) };
@@ -347,8 +373,7 @@ export function createSplitViewController(
       void maintain().catch(() => undefined);
     }
   };
-
-  dependencies.store.sub(splitViewInputAtom, evaluate);
+  dependencies.model.react(splitViewInputsAtom, evaluate);
 
   return {
     handlers: {

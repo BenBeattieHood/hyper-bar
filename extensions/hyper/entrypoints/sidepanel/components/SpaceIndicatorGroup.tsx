@@ -7,6 +7,7 @@ import {
   type MouseEvent,
 } from 'react';
 import type { Space } from '../../lib/bookmarks';
+import { preventMiddleClickAutoscroll } from '../lib/itemGesture';
 import { listen } from '../lib/listen';
 
 const COLLAPSE_DISTANCE_PX = 20;
@@ -122,8 +123,9 @@ export function SpaceIndicatorGroup({
         onSelect(space, { moveToCurrentWindow: event.metaKey || event.ctrlKey });
       }}
       onAuxClick={closeOnMiddleClick(space)}
-      onMouseDown={(event) => event.button === 1 && event.preventDefault()}
+      onMouseDown={preventMiddleClickAutoscroll}
       aria-label={actionLabel(space)}
+      title={space.title}
     >
       <motion.span
         className="bookmark-space-indicator"

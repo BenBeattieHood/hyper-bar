@@ -10,6 +10,7 @@ import {
   openExtensionsInDeveloperMode,
   openRestartedSidepanel,
   pinExtensionHost,
+  untilSeen,
   withUserDataDir,
   type Profile,
 } from './helpers/extension';
@@ -127,6 +128,7 @@ test('takes page Search down before reloading Hyper from it', async () => {
       return search !== undefined;
     }).toBe(true);
     await expect(updateNotice(search!)).toBeVisible();
+    await untilSeen(search!);
 
     const reloadedWorker = nextHyperWorker(context, worker, 10_000);
     await updateNotice(search!).getByRole('button', { name: 'Reload Hyper' }).click({ timeout: 5_000 });
@@ -154,6 +156,7 @@ test('the in-page sidebar says to reload its page once Hyper has reloaded from i
     await page.mouse.click(mark.x, mark.y);
     await expect(host).toHaveAttribute('data-open', 'true');
     await expect(updateNotice(sidebar!)).toBeVisible();
+    await untilSeen(sidebar!);
 
     const reloadedWorker = nextHyperWorker(context, worker, 10_000);
     await updateNotice(sidebar!).getByRole('button', { name: 'Reload Hyper' }).click({ timeout: 5_000 });

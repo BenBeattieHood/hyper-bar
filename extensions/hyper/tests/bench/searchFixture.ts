@@ -1,12 +1,12 @@
+import type { Browser } from 'wxt/browser';
 import type { BookmarkNode } from '../../entrypoints/lib/bookmarks';
 import { tabBackingBookmarkTitle, tabFolderBookmarkTitle } from '../../entrypoints/lib/bookmarks';
 import {
-  commitHyperModelAtom,
-  createHyperModelStore,
+  createHyperModel,
   emptyBrowserObservation,
   emptyRuntimeMetadata,
   type HyperModelSources,
-  type HyperModelStore,
+  type HyperModel,
 } from '../../entrypoints/lib/model';
 import type { SearchItem } from '../../entrypoints/lib/search';
 import type { SearchCommand } from '../../entrypoints/lib/searchIndex';
@@ -44,7 +44,7 @@ function random(seed: number): () => number {
 export interface SearchBenchmarkProfile {
   commands: SearchCommand[];
   sources: HyperModelSources;
-  store: HyperModelStore;
+  store: HyperModel;
 }
 
 export function searchBenchmarkProfile(): SearchBenchmarkProfile {
@@ -149,8 +149,8 @@ export function searchBenchmarkProfile(): SearchBenchmarkProfile {
       tabOwnerships,
     },
   };
-  const store = createHyperModelStore();
-  store.set(commitHyperModelAtom, { sources });
+  const store = createHyperModel();
+  store.commit({ sources });
   const commands: SearchCommand[] = Array.from({ length: 60 }, (_, index) => ({
     detail: 'Hyper',
     icon: 'settings',

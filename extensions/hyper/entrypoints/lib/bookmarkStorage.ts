@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import {
   BOOKMARKS_FOLDER_TITLE,
   bookmarkableTabUrl,
@@ -1052,7 +1054,7 @@ async function backingIsAdoptableExactCandidate(
 export type TabBackingPlace = { after: string } | { previous?: string; next: string };
 
 /** The node holding a backing's place in its space's tab tree: the backing, or its split view, which takes no third tab. */
-async function tabTreeUnit(
+export async function tabTreeUnit(
   backingId: string,
   spaceId: string,
 ): Promise<Browser.bookmarks.BookmarkTreeNode | undefined> {
@@ -1080,7 +1082,8 @@ const besideTreeNode = (node: Browser.bookmarks.BookmarkTreeNode | undefined, of
     ? { parentId: node.parentId, index: node.index + offset }
     : undefined;
 
-async function tabTreePlace(
+/** The folder and index a tab tree place names, or none once its neighbours have left the space. */
+export async function tabTreePlace(
   place: TabBackingPlace,
   spaceId: string,
 ): Promise<{ parentId: string; index: number } | undefined> {
@@ -1286,4 +1289,15 @@ export async function removeTabBackingBookmark(
       (!location.backingToken && pageIdentity(node.url) === identity)
     ));
   if (match) await browser.bookmarks.remove(match.id);
+}
+
+/** Hands every bookmark change to `handle`, naming the kind where the browser does. */
+export function followBookmarkChanges(
+  handle: (bookmarkId?: string, change?: 'created' | 'moved' | 'removed' | 'updated') => void,
+): void {
+  browser.bookmarks.onCreated.addListener((id) => handle(id, 'created'));
+  browser.bookmarks.onChanged.addListener((id) => handle(id, 'updated'));
+  browser.bookmarks.onChildrenReordered.addListener((id) => handle(id));
+  browser.bookmarks.onMoved.addListener((id) => handle(id, 'moved'));
+  browser.bookmarks.onRemoved.addListener((id) => handle(id, 'removed'));
 }

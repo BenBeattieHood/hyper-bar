@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { type BookmarkNode, type BrowserTab } from '../../lib/bookmarks';
 import { flattenVisibleTree } from '../lib/drag';
-import { indexVisibleSpaceIds, type ProjectedBrowserState } from '../lib/projectionState';
+import { indexVisibleSpaceIds } from '../lib/projectionState';
+import { useSidebarState } from './useSidebarView';
 
 function collectIds(nodes: readonly BookmarkNode[], ids = new Set<string>()): Set<string> {
   for (const node of nodes) {
@@ -17,18 +18,18 @@ function collectIds(nodes: readonly BookmarkNode[], ids = new Set<string>()): Se
  * shows wherever the tab has wandered.
  */
 export function useGlobalBookmarkTree({
-  browserState,
   collapsedIds,
   globalBookmarks,
 }: {
-  browserState: Pick<
-    ProjectedBrowserState,
-    'globalBookmarksFolderId' | 'remoteSpacePresence' | 'tabBookmarkLinks' | 'tabSpaceIds' | 'tabs'
-  >;
   collapsedIds: Set<string>;
   globalBookmarks: BookmarkNode[];
 }) {
-  const rootId = browserState.globalBookmarksFolderId ?? undefined;
+  const globalBookmarksFolderId = useSidebarState('globalBookmarksFolderId');
+  const remoteSpacePresence = useSidebarState('remoteSpacePresence');
+  const tabBookmarkLinks = useSidebarState('tabBookmarkLinks');
+  const tabSpaceIds = useSidebarState('tabSpaceIds');
+  const tabs = useSidebarState('tabs');
+  const rootId = globalBookmarksFolderId ?? undefined;
   const items = useMemo(
     () => flattenVisibleTree(globalBookmarks, rootId ?? '', collapsedIds, false),
     [collapsedIds, globalBookmarks, rootId],
@@ -36,14 +37,13 @@ export function useGlobalBookmarkTree({
   const matchingTabsByBookmarkId = useMemo(() => {
     const ids = collectIds(globalBookmarks);
     const matches = new Map<string, BrowserTab[]>();
-    for (const tab of browserState.tabs) {
-      const link = tab.id === undefined ? undefined : browserState.tabBookmarkLinks[tab.id];
+    for (const tab of tabs) {
+      const link = tab.id === undefined ? undefined : tabBookmarkLinks[tab.id];
       if (!link || !ids.has(link.bookmarkId)) continue;
       matches.set(link.bookmarkId, [...matches.get(link.bookmarkId) ?? [], tab]);
     }
     return matches;
-  }, [browserState.tabBookmarkLinks, browserState.tabs, globalBookmarks]);
-  const { remoteSpacePresence, tabSpaceIds, tabs } = browserState;
+  }, [tabBookmarkLinks, tabs, globalBookmarks]);
   const spaceIdsByPageIdentity = useMemo(
     () => indexVisibleSpaceIds({ remoteSpacePresence, tabSpaceIds, tabs }, globalBookmarks),
     [globalBookmarks, remoteSpacePresence, tabSpaceIds, tabs],

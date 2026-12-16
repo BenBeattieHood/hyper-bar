@@ -1,3 +1,4 @@
+import { browser } from '../../lib/browser';
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import {
   isBookmarkFolder,
@@ -5,6 +6,7 @@ import {
   type BookmarkNode,
   type Space,
 } from '../../lib/bookmarks';
+import { isHyperSettingKey, type HyperSettingKey } from '../../lib/hyperSettings';
 import { userNewTabShownMessageType } from '../../lib/pageShortcut';
 import {
   matchesShortcut,
@@ -12,14 +14,18 @@ import {
   spaceShortcutId,
   type ShortcutId,
 } from '../../lib/shortcuts';
-import { isInPageSidebar } from '../lib/sidebarPlacement';
-import type { useBrowserState } from './useBrowserState';
+import { revealSetting } from '../lib/settingsReveal';
+import { isFramedSidebar } from '../lib/sidebarPlacement';
 import { listen } from '../lib/listen';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
+import { useSidebarState } from './useSidebarView';
 
 /** What each sidebar shortcut does; Search runs the same functions. */
 export type SidebarShortcutActions = Partial<Record<ShortcutId, () => void>>;
+
+/** The shortcuts' actions, plus opening Settings at a row, which Search and other views ask for. */
+export type SidebarCommandActions = SidebarShortcutActions & {
+  showSetting(setting: HyperSettingKey): Promise<boolean>;
+};
 
 const TEXT_FIELD = 'input, textarea, [contenteditable="true"]';
 
@@ -44,7 +50,6 @@ export function useSidebarShortcuts(options: {
   actionsDisabled: boolean;
   addCurrentPage(parentId: string, destination: string): Promise<void>;
   bookmarksOpen: boolean;
-  browserState: BrowserStateApi;
   closeBookmarks(): void;
   createFolder(parentId: string): Promise<unknown>;
   createSpace(): Promise<void>;
@@ -65,20 +70,26 @@ export function useSidebarShortcuts(options: {
   settingsOpen: boolean;
   spaces: readonly Space[];
   stepSpace(offset: number): void;
-}): SidebarShortcutActions {
+}): SidebarCommandActions {
   const {
     activeSpace,
-    browserState,
     nodeMap,
     searchRef,
     setBookmarksOpen,
     setSearchOpen,
     setSettingsOpen,
   } = options;
+  const currentWindowId = useSidebarState('currentWindowId');
+  const favouritesFolderId = useSidebarState('favouritesFolderId');
   const showList = (show: () => void) => {
     setSettingsOpen(false);
     options.globalPanel.close();
     show();
+  };
+  const showSetting = (setting: HyperSettingKey) => {
+    setSearchOpen(false);
+    setSettingsOpen(true);
+    return revealSetting(setting);
   };
   const actions: SidebarShortcutActions = {
     search: () => {
@@ -101,7 +112,7 @@ export function useSidebarShortcuts(options: {
       void options.addCurrentPage(parentId, (folder && visibleBookmarkTitle(folder)) || activeSpace.title);
     },
     addFavourite: () => {
-      if (browserState.favouritesFolderId) void options.addCurrentPage(browserState.favouritesFolderId, 'favourites');
+      if (favouritesFolderId) void options.addCurrentPage(favouritesFolderId, 'favourites');
     },
     createTabFolder: () => {
       if (options.actionsDisabled) return;
@@ -144,14 +155,22 @@ export function useSidebarShortcuts(options: {
     };
     const onMessage = (message: unknown) => {
       const { type, windowId } = (message ?? {}) as { type?: unknown; windowId?: unknown };
-      if (windowId !== browserState.currentWindowId) return;
+      if (windowId !== currentWindowId) return;
       // The background alone can tell a user's new tab from Hyper's own.
       if (type === userNewTabShownMessageType) return void setSearchOpen(false);
       // The toolbar button opens the browser's sidebar, which must be the one to answer.
-      if ((type !== 'hyper:show-tabs' && type !== 'hyper:show-search') || isInPageSidebar()) return;
+      if (
+        (type !== 'hyper:show-tabs' && type !== 'hyper:show-search' && type !== 'hyper:show-settings') ||
+        isFramedSidebar()
+      ) return;
+      const shown = (destination: 'search' | 'settings' | 'tabs') =>
+        ({ type: 'hyper:destination-shown', destination, windowId: currentWindowId });
+      if (type === 'hyper:show-settings') {
+        const { setting } = message as { setting?: unknown };
+        if (!isHyperSettingKey(setting)) return;
+        return showSetting(setting).then((revealed) => revealed ? shown('settings') : undefined);
+      }
       setSettingsOpen(false);
-      const shown = (destination: 'search' | 'tabs') =>
-        ({ type: 'hyper:destination-shown', destination, windowId: browserState.currentWindowId });
       if (type === 'hyper:show-search') {
         setSearchOpen(true);
         return focusSearchInput().then((focused) => focused ? shown('search') : undefined);
@@ -160,11 +179,9 @@ export function useSidebarShortcuts(options: {
       setBookmarksOpen(false);
       return shown('tabs');
     };
-    const runtime = (globalThis as typeof globalThis & { browser?: { runtime?: typeof browser.runtime } }).browser?.runtime;
-    if (!runtime?.onMessage) return;
-    runtime.onMessage.addListener(onMessage);
-    return () => runtime.onMessage.removeListener(onMessage);
-  }, [browserState.currentWindowId]);
+    browser.runtime.onMessage.addListener(onMessage);
+    return () => browser.runtime.onMessage.removeListener(onMessage);
+  }, [currentWindowId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -209,5 +226,5 @@ export function useSidebarShortcuts(options: {
     return listen([window, 'keydown', onKeyDown]);
   }, []);
 
-  return actions;
+  return { ...actions, showSetting };
 }

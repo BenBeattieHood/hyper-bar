@@ -86,7 +86,7 @@ test('the space menu archives a space out of pagination and the archived list br
     await expect.poll(() => rowTitles(page)).toEqual([firstTitle]);
     // Covered once the reveal has finished.
     await expect(page.locator('.workspace-stack.is-covered')).toHaveCount(1);
-    await page.screenshot({ path: 'logs/space-archive-panel.png' });
+    await page.screenshot({ path: test.info().outputPath('space-archive-panel.png') });
 
     // Clicking an archived space does nothing; its menu unarchives it.
     await row(page, firstTitle).click();
@@ -146,7 +146,7 @@ test('a space dropped on another dot lands beside its nearer edge', async () => 
     expect(await dot(page, 'Overflow space 1').boundingBox()).toEqual(overflowBounds);
     await expect(dot(page, 'Overflow space 1')).toHaveCSS('transform', 'none');
     await expect(page.locator('.space-drag-overlay')).toHaveCSS('opacity', '0.4');
-    await page.screenshot({ path: 'logs/space-reorder-before.png' });
+    await page.screenshot({ path: test.info().outputPath('space-reorder-before.png') });
     await page.mouse.up();
     await expect.poll(() => dotTitles(page))
       .toEqual(['Second space', firstTitle, 'Overflow space 1', 'Overflow space 2']);
@@ -196,7 +196,7 @@ test('spaces drag into the archive, to a chosen place in it, and back out to pag
     await expect(archivePanel(page)).toBeVisible({ timeout: 2_000 });
     await moveOver(page, row(page, 'Overflow space 1'));
     await expect(row(page, 'Overflow space 1')).toHaveClass(/is-insert-before/);
-    await page.screenshot({ path: 'logs/space-archive-drop-row.png' });
+    await page.screenshot({ path: test.info().outputPath('space-archive-drop-row.png') });
     await page.mouse.up();
     await expect.poll(() => rowTitles(page)).toEqual(['Overflow space 2', 'Overflow space 1']);
     await expect.poll(() => dotTitles(page)).toEqual([firstTitle, 'Second space']);
@@ -205,7 +205,7 @@ test('spaces drag into the archive, to a chosen place in it, and back out to pag
     await pickUp(page, row(page, 'Overflow space 1'));
     await moveOver(page, dot(page, firstTitle), 0.25);
     await expect(dot(page, firstTitle)).toHaveClass(/is-insert-before/);
-    await page.screenshot({ path: 'logs/space-archive-unarchive.png' });
+    await page.screenshot({ path: test.info().outputPath('space-archive-unarchive.png') });
     await page.mouse.up();
     await expect.poll(() => dotTitles(page)).toEqual(['Overflow space 1', firstTitle, 'Second space']);
     await expect.poll(() => rowTitles(page)).toEqual(['Overflow space 2']);

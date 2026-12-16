@@ -36,9 +36,10 @@ test('a click made while the background worker wakes still happens', async () =>
     await sidebar.getByRole('button', { name: 'Search tabs and history' }).click();
     await sidebar.getByRole('combobox', { name: 'Search tabs, bookmarks, history, or commands' })
       .fill('space-race.test/one');
-    const result = sidebar.locator('.command-bar-results [role="option"]', {
+    // The page's history entry matches too, but the click is meant for the open tab.
+    const result = sidebar.locator('.command-bar-results [role="option"][id^="command-result-item-tab-"]', {
       hasText: 'space-race.test/one',
-    }).filter({ hasNotText: 'Go to' });
+    });
     await expect(result).toHaveCount(1);
     const tabCount = await countTabs(sidebar);
     await sleepBackgroundWorker(context, sidebar);

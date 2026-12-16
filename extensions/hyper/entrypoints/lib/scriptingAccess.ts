@@ -1,3 +1,5 @@
+import { browser } from './browser';
+
 /**
  * Chromium declares `scripting` as an optional permission and binds
  * `chrome.scripting` only once it is granted. Firefox declares no such

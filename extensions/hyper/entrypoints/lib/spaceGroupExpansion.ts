@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { retainRecentEntries } from './tabs';
 
 interface ExpandedGroup {

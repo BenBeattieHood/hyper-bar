@@ -1,3 +1,12 @@
-export { Favicon, accessibleFaviconSource, faviconAudioStateForTabs, faviconLoadingForTabs } from './Favicon';
-export type { FaviconAudioState, FaviconAudioStates } from './Favicon';
+export {
+  Favicon,
+  FaviconServiceContext,
+  accessibleFaviconSource,
+  browserHasFaviconService,
+  faviconAudioStateForTabs,
+  faviconLoadingForTabs,
+  type FaviconAudioState,
+  type FaviconAudioStates,
+  type FaviconTab,
+} from './Favicon';
 export { InlineItemTitle, titleClickIntervalStartsEditing, useTitleDoubleClick } from './InlineItemTitle';

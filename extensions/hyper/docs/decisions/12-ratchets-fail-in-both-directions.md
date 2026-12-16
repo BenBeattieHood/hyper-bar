@@ -1,6 +1,6 @@
 # 12. Ratchets fail in both directions
 
-**Decision.** `tests/architecture.test.ts` counts browser API use, listeners, and runtime messages in view files, and the lines of `background.ts`, `sidepanel/App.tsx`, and `useBrowserState.ts`, against banked budgets.
+**Decision.** `tests/architecture.test.ts` counts browser API use, listeners, and runtime messages in view files, and the lines of `background.ts`, `sidepanel/App.tsx`, and `sidepanel/lib/sidebarView.ts`, against banked budgets.
 It also checks that every intent kind has both a handler and a caller.
 A count above its budget fails, and so does a count below it.
 

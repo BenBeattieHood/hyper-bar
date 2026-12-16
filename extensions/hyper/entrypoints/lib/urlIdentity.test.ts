@@ -80,6 +80,16 @@ describe('URL identity', () => {
     ));
   });
 
+  it('tells YouTube videos apart by their video alone', () => {
+    const video = pageIdentity('https://www.youtube.com/watch?v=pizzaKids01');
+
+    expect(video).not.toBe(pageIdentity('https://www.youtube.com/watch?v=snackKids07'));
+    expect(video).toBe(pageIdentity('https://www.youtube.com/watch?t=42s&v=pizzaKids01&list=WL'));
+    expect(pageIdentity('https://music.youtube.com/watch?v=song1&list=mix')).not.toBe(
+      pageIdentity('https://music.youtube.com/watch?v=song2&list=mix'),
+    );
+  });
+
   it('matches navigation within the same normalized domain', () => {
     expect(urlDomain('https://www.Example.com/docs')).toBe('example.com');
     expect(urlsShareDomain(

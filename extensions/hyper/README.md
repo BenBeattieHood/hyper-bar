@@ -177,19 +177,21 @@ Shared logic lives in `entrypoints/lib`, one module per concern; [its guide](ent
 
 ## Development
 
+From the repository root:
+
 ```sh
 npm install
-npm run dev
+npm run dev:hyper
 ```
 
 WXT launches a Chromium profile with the extension installed.
 Click the Hyper toolbar icon to toggle the side panel.
 
 Development and production builds are separate.
-`npm run dev` writes `output/chrome-mv3-dev`, labels the extension **Hyper (Dev)**, and reloads it only while the WXT server is running.
+`npm run dev:hyper` writes `output/chrome-mv3-dev`, labels the extension **Hyper (Dev)**, and reloads it only while the WXT server is running.
 Use the WXT-launched profile for this build rather than loading that directory into a regular browser profile.
 
-Useful checks:
+Useful checks, run in this folder or from the root with `-w extensions/hyper`:
 
 ```sh
 npm run check     # TypeScript plus the unit suite, printing only failures
@@ -198,17 +200,20 @@ npm test          # Vitest unit suite, including the architecture ratchets in te
 npm run verify    # compile, unit tests, Chrome build, Firefox build
 npm run build:e2e # builds output/chrome-mv3-e2e only
 npm run test:e2e  # build:e2e, then Playwright against real Chromium (four workers)
+npm run test:e2e:sandboxed  # builds into output/e2e-run-<id>, then Playwright in a locked-down Linux container
 ```
 
 End-to-end runs never rewrite `output/chrome-mv3`, so a browser that has loaded that folder keeps running its own build.
 A few end-to-end tests depend on native browser timing or on live google.com and can fail occasionally on an unchanged build; [AGENTS.md](AGENTS.md) says how to confirm a failure against a control build.
 
+Agents run end-to-end tests in a container through a trusted runner; the [workspace README](../../README.md#end-to-end-tests-for-coding-agents) says how to set it up.
+
 To load a production build manually:
 
-1. Run `npm run build`.
+1. Run `npm run build` from the repository root.
 2. Open `chrome://extensions` or `edge://extensions`.
 3. Enable Developer mode and choose **Load unpacked**.
-4. Select `output/chrome-mv3`.
+4. Select `extensions/hyper/output/chrome-mv3`.
 5. After each later `npm run build`, click **Reload** for Hyper on the extensions page; rebuilding files does not reload an unpacked extension's running service worker.
 6. When a build changes content scripts or their manifest declaration, reload existing target tabs too.
    Static content scripts attach during page navigation and are not retroactively added to documents that were already open.

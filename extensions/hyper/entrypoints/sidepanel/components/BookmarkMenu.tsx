@@ -10,7 +10,10 @@ import {
 } from '@floating-ui/react';
 import {
   BookmarkPlus,
+  Check,
+  ChevronDown,
   FolderClosed,
+  Folders,
   FolderPlus,
   History,
   Import,
@@ -18,10 +21,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
-import type { BookmarkFolderOption, BrowserTab } from '../../lib/bookmarks';
+import { spaceUsesAutofolders, type BookmarkFolderOption, type BrowserTab, type Space } from '../../lib/bookmarks';
+import { AUTOFOLDERS_SETTING } from '../../lib/hyperSettings';
+import type { AutofoldersSetting } from '../hooks/useAutofoldersSetting';
 import type { RecentlyClosedTab } from '../../lib/recentlyClosed';
 import { shortcutButtonProps, type ShortcutId } from '../../lib/shortcuts';
 import { tabDisplayTitle, tabDisplayUrl } from '../../lib/tabs';
+import { useSidebarPortalRoot } from '../hooks/useSidebarRoot';
 import { fittedMenuMiddleware } from './ContextMenu';
 import { Favicon } from '@hyper/ui';
 
@@ -48,23 +54,30 @@ interface BookmarkMenuProps {
   triggerClassName: string;
   triggerContent: ReactNode;
   triggerTitle: string;
+  /** Names the Settings row the trigger stands for, so Search can reveal it. */
+  triggerSetting?: string;
   /** The key that opens the menu, shown in its tooltip. */
   triggerShortcut?: ShortcutId;
+  /** Draws switch items as checkboxes, which stay open while they are ticked. */
+  checkboxes?: boolean;
 }
 
 function BookmarkMenu({
   ariaLabel,
+  checkboxes,
   disabled,
   items,
   placement = 'bottom-end',
   triggerAriaLabel,
   triggerClassName,
   triggerContent,
+  triggerSetting,
   triggerShortcut,
   triggerTitle,
 }: BookmarkMenuProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const portalRoot = useSidebarPortalRoot();
   const { context, floatingStyles, refs } = useFloating({
     open,
     onOpenChange: setOpen,
@@ -83,8 +96,10 @@ function BookmarkMenu({
   ]);
 
   const run = (item: BookmarkMenuItem) => {
-    setOpen(false);
-    triggerRef.current?.focus();
+    if (!checkboxes || item.checked === undefined) {
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
     item.onSelect();
   };
 
@@ -97,6 +112,7 @@ function BookmarkMenu({
         }}
         type="button"
         className={triggerClassName}
+        data-setting={triggerSetting}
         disabled={disabled}
         {...getReferenceProps({
           'aria-label': triggerAriaLabel,
@@ -123,7 +139,7 @@ function BookmarkMenu({
         {triggerContent}
       </button>
       {open && (
-        <FloatingPortal root={document.querySelector<HTMLElement>('.app-shell')}>
+        <FloatingPortal root={portalRoot}>
           <FloatingFocusManager context={context} initialFocus={0} modal={false}>
             <div
               ref={refs.setFloating}
@@ -188,12 +204,16 @@ function BookmarkMenu({
                       title={item.detail ?? item.label}
                       onClick={() => run(item)}
                     >
-                      {item.visual ?? (Icon ? <Icon size={14} aria-hidden="true" /> : null)}
+                      {checkboxes && item.checked !== undefined ? (
+                        <span className="menu-checkbox" aria-hidden="true">
+                          {item.checked && <Check size={11} strokeWidth={3} />}
+                        </span>
+                      ) : item.visual ?? (Icon ? <Icon size={14} aria-hidden="true" /> : null)}
                       <span className="bookmark-menu-item-copy">
                         <strong>{item.label}</strong>
                         {item.detail && <small>{item.detail}</small>}
                       </span>
-                      {item.checked !== undefined && (
+                      {!checkboxes && item.checked !== undefined && (
                         <span className="settings-switch" aria-hidden="true"><span /></span>
                       )}
                     </button>
@@ -386,6 +406,62 @@ export function BookmarkImportMenu({
         icon: FolderClosed,
         onSelect: () => onImport(folder.id),
       }))}
+    />
+  );
+}
+
+/** Says how many of the spaces group their tabs by domain. */
+function autofoldersSummary(spaces: readonly Space[], newSpaces: boolean) {
+  const on = spaces.filter((space) => spaceUsesAutofolders(space, { autofolders: newSpaces })).length;
+  if (spaces.length === 0) return newSpaces ? 'On for new spaces' : 'Off for new spaces';
+  if (on === spaces.length) return spaces.length === 1 ? 'On in your space' : 'On in every space';
+  if (on === 0) return spaces.length === 1 ? 'Off in your space' : 'Off in every space';
+  return `On in ${on} of ${spaces.length} spaces`;
+}
+
+/**
+ * Settings' Autofolders row: a menu with a checkbox per space, and one for
+ * spaces made from now on, which stays open while they are ticked.
+ */
+export function AutofoldersMenu({ setting, spaces }: { setting: AutofoldersSetting; spaces: readonly Space[] }) {
+  return (
+    <BookmarkMenu
+      ariaLabel="Spaces that use autofolders"
+      checkboxes
+      placement="bottom-start"
+      triggerAriaLabel={`${AUTOFOLDERS_SETTING.title}: ${autofoldersSummary(spaces, setting.newSpaces)}`}
+      triggerClassName="settings-toggle-row settings-menu-row"
+      triggerSetting="autofolders"
+      triggerTitle="Choose the spaces that group tabs by domain"
+      triggerContent={(
+        <>
+          <span className="settings-row-icon"><Folders size={17} aria-hidden="true" /></span>
+          <span>
+            <strong>{AUTOFOLDERS_SETTING.title}</strong>
+            <small>{autofoldersSummary(spaces, setting.newSpaces)}</small>
+          </span>
+          <span className="settings-menu-chevron" aria-hidden="true"><ChevronDown size={15} /></span>
+        </>
+      )}
+      items={[
+        ...spaces.map((space) => {
+          const checked = spaceUsesAutofolders(space, { autofolders: setting.newSpaces });
+          return {
+            checked,
+            id: space.id,
+            label: space.title,
+            onSelect: () => void setting.set(space.id, !checked),
+          };
+        }),
+        {
+          checked: setting.newSpaces,
+          detail: 'Spaces you make from now on',
+          id: 'new-space',
+          label: '[New space]',
+          onSelect: () => void setting.set(undefined, !setting.newSpaces),
+          sectionLabel: spaces.length > 0 ? 'New spaces' : undefined,
+        },
+      ]}
     />
   );
 }

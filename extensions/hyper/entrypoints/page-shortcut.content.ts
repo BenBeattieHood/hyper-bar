@@ -1,3 +1,5 @@
+import { defineContentScript } from 'wxt/utils/define-content-script';
+import { browser } from './lib/browser';
 import {
   closePageSearchOverlayMessageType,
   focusPageSearchOverlayMessageType,
@@ -114,7 +116,7 @@ export default defineContentScript({
       );
     };
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || !event.isTrusted) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       closeOverlay?.();
@@ -131,7 +133,7 @@ export default defineContentScript({
         }
       };
     };
-    const showOverlay = (source: SearchOverlaySource) => {
+    const showOverlay = (source: SearchOverlaySource, token: string) => {
       if (!topFrame) return;
       if (closeOverlay) {
         syncOverlayPageBackground(pageHasDarkBackground());
@@ -142,7 +144,7 @@ export default defineContentScript({
         ? document.activeElement
         : undefined;
       const darkPage = pageHasDarkBackground();
-      const sourceUrl = searchOverlayUrl(browser.runtime.getURL('/newtab.html'), source);
+      const sourceUrl = searchOverlayUrl(browser.runtime.getURL('/newtab.html'), source, token);
       const overlayUrl = new URL(sourceUrl);
       if (darkPage) overlayUrl.searchParams.set('pageBackground', 'dark');
       if (overlayHost && overlayFrame && overlayPanel) {
@@ -168,7 +170,7 @@ export default defineContentScript({
           box-sizing: border-box;
           font-family: "Avenir Next", "Segoe UI Variable", "Trebuchet MS", sans-serif;
           isolation: isolate;
-          transform: translateZ(0);
+          transform: translateZ(0) !important;
         }
         @media (max-height: 620px) {
           :host { --hyper-overlay-panel-top: calc(72px - var(--hyper-overlay-inset)); }
@@ -227,28 +229,47 @@ export default defineContentScript({
           visibility: hidden;
           opacity: 0;
         }
+        /* The Hyper mark, built as base.css builds it so its colours turn on the compositor. */
         .placeholder-brand {
           position: relative;
-          display: grid;
-          place-items: center;
           flex: none;
           width: 34px;
           height: 34px;
-          overflow: hidden;
           border: 1px solid rgba(30, 81, 72, 0.26);
           background: #fff;
           border-radius: 8px;
         }
-        .placeholder-brand::before {
-          --hyper-mark-angle: 150deg;
+        .hyper-mark-ink {
           position: absolute;
+          inset: 2px;
+          isolation: isolate;
+          overflow: hidden;
+        }
+        .hyper-mark-ink::before {
+          position: absolute;
+          z-index: 1;
           inset: 0;
           display: grid;
           place-items: center;
           content: '𝒉';
-          color: transparent;
+          color: #000;
+          background: #fff;
+          font-family: 'STIX Two Math', 'Cambria Math', 'Times New Roman', serif;
+          font-size: 27px;
+          line-height: 1;
+          padding-top: 2px;
+          mix-blend-mode: screen;
+          filter: grayscale(1);
+        }
+        .hyper-mark-ink::after {
+          position: absolute;
+          top: calc(75% + 1px);
+          left: calc(100% + 2px);
+          width: calc((100% + 4px) * 2.6);
+          aspect-ratio: 1;
+          content: '';
           background: conic-gradient(
-            from var(--hyper-mark-angle) at 100% 75%,
+            from 150deg,
             #187c70 0%,
             #327fc4 20%,
             #b84f91 40%,
@@ -256,12 +277,7 @@ export default defineContentScript({
             #df963f 80%,
             #187c70 100%
           );
-          background-clip: text;
-          font-family: 'STIX Two Math', 'Cambria Math', 'Times New Roman', serif;
-          font-size: 27px;
-          line-height: 1;
-          padding-top: 2px;
-          -webkit-background-clip: text;
+          translate: -50% -50%;
         }
         .placeholder-field {
           /* The deeper shadow a dark page or a dark scheme needs to lift the field. */
@@ -309,9 +325,9 @@ export default defineContentScript({
           }
         }
         @media (prefers-reduced-motion: no-preference) {
-          :host { animation: hyper-overlay-in 140ms ease-out; }
-          .panel { animation: hyper-panel-in 180ms cubic-bezier(.2,.75,.25,1); }
-          .placeholder-brand::before {
+          /* The host's opacity is pinned against the page, so the panel fades in instead. */
+          .panel { animation: hyper-overlay-in 140ms ease-out, hyper-panel-in 180ms cubic-bezier(.2,.75,.25,1); }
+          .hyper-mark-ink::after {
             animation: hyper-mark-gradient-spin 40s linear infinite;
           }
         }
@@ -320,14 +336,8 @@ export default defineContentScript({
         }
         @keyframes hyper-overlay-in { from { opacity: 0; } }
         @keyframes hyper-panel-in { from { transform: translateY(10px) scale(.985); } }
-        @property --hyper-mark-angle {
-          syntax: '<angle>';
-          inherits: false;
-          initial-value: 150deg;
-        }
         @keyframes hyper-mark-gradient-spin {
-          from { --hyper-mark-angle: 150deg; }
-          to { --hyper-mark-angle: 510deg; }
+          to { transform: rotate(1turn); }
         }
         @keyframes hyper-placeholder-pulse {
           from { transform: translateX(-100%); }
@@ -364,7 +374,7 @@ export default defineContentScript({
       placeholder.className = 'placeholder';
       placeholder.setAttribute('aria-hidden', 'true');
       placeholder.innerHTML = `
-        <span class="placeholder-brand"></span>
+        <span class="placeholder-brand"><span class="hyper-mark-ink"></span></span>
         <span class="placeholder-field"><span class="placeholder-pulse"></span></span>
       `;
       panel.append(iframe, placeholder);
@@ -398,12 +408,14 @@ export default defineContentScript({
         'sourceTabId' in message &&
         typeof message.sourceTabId === 'number' &&
         'sourceWindowId' in message &&
-        typeof message.sourceWindowId === 'number'
+        typeof message.sourceWindowId === 'number' &&
+        'token' in message &&
+        typeof message.token === 'string'
       ) {
         showOverlay({
           tabId: message.sourceTabId,
           windowId: message.sourceWindowId,
-        });
+        }, message.token);
         return Promise.resolve();
       }
       if (isCapturePageTextMessage(message)) return topFrame ? capturePageText() : undefined;
@@ -420,7 +432,8 @@ export default defineContentScript({
     };
     for (const type of ['play', 'pause', 'ended']) document.addEventListener(type, announceMediaPlaybackChange, true);
     window.addEventListener('keydown', (event) => {
-      if (!isPageOpenShortcut(event)) return;
+      // A page's own script can dispatch the chord; only the user's key press opens Search.
+      if (!event.isTrusted || !isPageOpenShortcut(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (event.repeat) return;

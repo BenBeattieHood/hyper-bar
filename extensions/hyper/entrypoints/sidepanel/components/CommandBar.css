@@ -41,18 +41,17 @@
   box-shadow: none;
 }
 
-/* The spinning gradient border, shared with the sidebar's search shell in style.css. */
-.command-bar-input::before,
-.search-command-shell::before {
-  content: '';
+/*
+ * The turning gradient border, shared with the sidebar's search shell in style.css.
+ * A ring cut from a conic gradient that turns on the compositor: the ::before layer
+ * rotates about the ring's centre, which looks the same as turning the gradient's
+ * start, and is big enough to cover the ring at any angle.
+ */
+.command-bar-border {
   position: absolute;
+  overflow: clip;
   padding: 2px;
-  background: conic-gradient(from var(--command-border-angle),
-      var(--command-border-aqua),
-      var(--command-border-cyan),
-      var(--command-border-purple),
-      var(--command-border-pink),
-      var(--command-border-aqua));
+  container-type: size;
   pointer-events: none;
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -64,18 +63,37 @@
   mask-composite: exclude;
 }
 
-.command-bar-input::before {
-  z-index: 0;
-  inset: -2px;
-  border-radius: 9px;
+.command-bar-border::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100cqw + 100cqh + 4px);
+  aspect-ratio: 1;
+  content: '';
+  background: conic-gradient(
+    var(--command-border-aqua),
+    var(--command-border-cyan),
+    var(--command-border-purple),
+    var(--command-border-pink),
+    var(--command-border-aqua)
+  );
+  translate: -50% -50%;
   animation: command-border-spin 15s linear infinite;
 }
 
-.search-command-shell .command-bar-input::before {
+.command-bar-input > .command-bar-border {
+  /* Restated over `.command-bar-input > *`, which places the field's children relatively. */
+  position: absolute;
+  z-index: 0;
+  inset: -2px;
+  border-radius: 9px;
+}
+
+.search-command-shell .command-bar-input > .command-bar-border {
   display: none;
 }
 
-.command-bar-input>* {
+.command-bar-input > * {
   position: relative;
   z-index: 1;
 }
@@ -132,13 +150,8 @@
   scrollbar-width: thin;
 }
 
-.command-bar-sidebar .command-bar-results {
-  position: absolute;
-  z-index: 3;
-  top: 100%;
-  right: 0;
-  left: 0;
-  height: calc(100vh - 66px);
+.search-results-content > .command-bar-results {
+  height: 100%;
   padding: 9px 8px 20px;
   border-top: 1px solid var(--line);
   background: var(--canvas);
@@ -146,7 +159,7 @@
   animation: command-results-fade-in 140ms ease-out both;
 }
 
-.command-bar-results>button,
+.command-bar-results > button,
 .command-result-main {
   display: grid;
   grid-template-columns: 25px minmax(0, 1fr) auto;
@@ -175,12 +188,12 @@
   min-width: 0;
 }
 
-.command-bar-results>button.is-selected,
+.command-bar-results > button.is-selected,
 .command-result-row.is-selected {
   background: var(--accent-soft);
 }
 
-.command-bar-results>button:hover,
+.command-bar-results > button:hover,
 .command-result-row:hover {
   background: color-mix(in srgb, var(--accent-soft) 68%, transparent);
 }
@@ -250,7 +263,7 @@
   gap: 8px;
 }
 
-.command-result-meta>small {
+.command-result-meta > small {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -306,13 +319,13 @@
 }
 
 /* The commands that follow the recent picks start a quiet second group. */
-.command-bar-results>button.is-group-start,
+.command-bar-results > button.is-group-start,
 .command-result-row.is-group-start {
   position: relative;
   margin-top: 9px;
 }
 
-.command-bar-results>button.is-group-start::before,
+.command-bar-results > button.is-group-start::before,
 .command-result-row.is-group-start::before {
   content: '';
   position: absolute;
@@ -382,7 +395,7 @@
   text-overflow: ellipsis;
 }
 
-.command-result-url.is-recentered>mark {
+.command-result-url.is-recentered > mark {
   flex: 0 0 auto;
 }
 
@@ -432,10 +445,6 @@
   box-shadow: 0 14px 38px color-mix(in srgb, var(--shadow) 60%, transparent);
 }
 
-.command-bar-newtab .command-bar-input::before {
-  border-radius: 9px;
-}
-
 .command-bar-newtab .command-bar-input input {
   font-size: 15px;
 }
@@ -447,43 +456,41 @@
   box-shadow: none;
 }
 
-.command-bar-input.is-underway::before {
+.command-bar-input.is-underway > .command-bar-border {
   display: none;
 }
 
 /* The magnifier becomes a spinner: its handle draws back into the lens, which opens into a turning arc.
    The lens has radius 8, so it is 50.3 around; the handle is 6.14 long. */
-.command-bar-input>svg circle {
+.command-bar-input > svg circle {
   stroke-dasharray: 50.3 0;
   transform-box: fill-box;
   transform-origin: center;
   transition: stroke-dasharray 320ms ease;
 }
 
-.command-bar-input>svg path {
+.command-bar-input > svg path {
   stroke-dasharray: 7 7;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 220ms ease;
 }
 
-.command-bar-input.is-underway>svg circle {
+.command-bar-input.is-underway > svg circle {
   stroke-dasharray: 30 20.3;
 }
 
-.command-bar-input.is-underway>svg path {
+.command-bar-input.is-underway > svg path {
   stroke-dashoffset: -7;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .command-bar-input.is-underway>svg circle {
+  .command-bar-input.is-underway > svg circle {
     animation: command-underway-spin 0.9s linear infinite;
   }
 }
 
 @keyframes command-underway-spin {
-  to {
-    transform: rotate(1turn);
-  }
+  to { transform: rotate(1turn); }
 }
 
 .command-bar-underway {
@@ -502,7 +509,7 @@
 }
 
 /* Centred on the field's bottom border, which the gradient ring draws 2px deep. */
-.command-bar-input>.command-bar-underway-line {
+.command-bar-input > .command-bar-underway-line {
   position: absolute;
   z-index: 0;
   right: -2px;
@@ -511,22 +518,31 @@
   height: 3px;
   overflow: hidden;
   clip-path: inset(0 100% 0 0 round 2px);
+  /*
+   * The filter gives the line a surface of its own for the clip to trim as one piece; clipped
+   * tile by tile, the turning colours would thicken the line's half-covered edge in places at 1x.
+   */
+  filter: opacity(1);
   animation: command-underway-fill 12s cubic-bezier(0.08, 0.7, 0.2, 1) forwards;
 }
 
-.command-bar-underway-line>.hyper-mark-gradient {
+/*
+ * The colours turn about a point a quarter of the line's width above its right end,
+ * as the mark's do, so the layer is centred there and reaches 1.05 widths to the
+ * line's far end at any angle: 210% wide, from -5%, and lowered by 0.8 widths.
+ */
+.command-bar-underway-line > .hyper-mark-gradient {
   position: absolute;
-  right: 0;
   bottom: 0;
-  left: 0;
+  left: -5%;
+  width: 210%;
   aspect-ratio: 1;
+  translate: 0 calc(100% * 0.8 / 2.1);
   animation-duration: 4s;
 }
 
 @keyframes command-underway-fill {
-  to {
-    clip-path: inset(0 0 0 0 round 2px);
-  }
+  to { clip-path: inset(0 0 0 0 round 2px); }
 }
 
 .command-bar-newtab .command-bar-results {
@@ -545,21 +561,21 @@
   animation: fade-in 120ms ease-out;
 }
 
-.command-bar-newtab .command-bar-results>button,
+.command-bar-newtab .command-bar-results > button,
 .command-bar-newtab .command-result-main,
 .command-bar-newtab .command-space-link {
   min-height: 47px;
 }
 
 @container hyper-sidebar (max-width: 110px) {
-  .command-bar-results>button {
+  .command-bar-results > button {
     grid-template-columns: 20px minmax(0, 1fr);
     gap: 4px;
     padding-inline: 3px;
   }
 
   .command-bar-results kbd,
-  .command-bar-results>button>svg {
+  .command-bar-results > button > svg {
     display: none;
   }
 }
@@ -570,7 +586,7 @@
     padding: 0 1px;
   }
 
-  .command-bar-input>svg {
+  .command-bar-input > svg {
     display: none;
   }
 
@@ -582,13 +598,12 @@
     width: 18px;
   }
 
-  .command-bar-sidebar .command-bar-results {
+  .search-results-content > .command-bar-results {
     padding-inline: 2px;
   }
 }
 
 @media (prefers-color-scheme: dark) {
-
   .command-bar,
   .search-command-shell {
     --command-border-aqua: #56ead7;
@@ -599,65 +614,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-
-  .command-bar-input::before,
-  .search-command-shell::before {
+  .command-bar-border::before {
     animation: none;
   }
 }
 
-@property --command-border-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-
 @keyframes command-border-spin {
-  0% {
-    --command-border-angle: 0deg;
-  }
-
-  10% {
-    --command-border-angle: 45deg;
-  }
-
-  25% {
-    --command-border-angle: 90deg;
-  }
-
-  40% {
-    --command-border-angle: 135deg;
-  }
-
-  50% {
-    --command-border-angle: 180deg;
-  }
-
-  60% {
-    --command-border-angle: 225deg;
-  }
-
-  75% {
-    --command-border-angle: 270deg;
-  }
-
-  90% {
-    --command-border-angle: 315deg;
-  }
-
-  100% {
-    --command-border-angle: 360deg;
-  }
+  0% { transform: rotate(0deg); }
+  10% { transform: rotate(45deg); }
+  25% { transform: rotate(90deg); }
+  40% { transform: rotate(135deg); }
+  50% { transform: rotate(180deg); }
+  60% { transform: rotate(225deg); }
+  75% { transform: rotate(270deg); }
+  90% { transform: rotate(315deg); }
+  100% { transform: rotate(360deg); }
 }
 
 @keyframes command-results-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .history-result-icon {
@@ -668,7 +644,7 @@
   height: 18px;
 }
 
-.history-result-icon>* {
+.history-result-icon > * {
   grid-area: 1 / 1;
   transition: opacity 180ms ease;
 }
@@ -691,7 +667,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .history-result-icon>* {
+  .history-result-icon > * {
     transition: none;
   }
 }

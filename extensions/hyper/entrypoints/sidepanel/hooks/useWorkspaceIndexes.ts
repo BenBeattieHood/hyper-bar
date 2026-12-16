@@ -6,30 +6,31 @@ import {
   type BookmarkNode,
   type Space,
 } from '../../lib/bookmarks';
-import { faviconAudioStateForTabs } from '../components/Favicon';
+import { faviconAudioStateForTabs } from '@hyper/ui';
 import { indexVisibleSpaceIds } from '../lib/projectionState';
-import type { useBrowserState } from './useBrowserState';
 import { spaceColourValue } from '../lib/groupColour';
 import { tabUrl } from '../../lib/urlIdentity';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
+import { useSidebarState } from './useSidebarView';
 
 export function useWorkspaceIndexes({
   audioStateByTabId,
-  browserState,
   nodeMap,
   spaces,
   visibleTree,
 }: {
   audioStateByTabId: Parameters<typeof faviconAudioStateForTabs>[1];
-  browserState: BrowserStateApi;
   nodeMap: ReadonlyMap<string, BookmarkNode>;
   spaces: Space[];
   visibleTree: BookmarkNode[];
 }) {
+  const favouriteIds = useSidebarState('favouriteIds');
+  const remoteSpacePresence = useSidebarState('remoteSpacePresence');
+  const tabBackingIds = useSidebarState('tabBackingIds');
+  const tabSpaceIds = useSidebarState('tabSpaceIds');
+  const tabs = useSidebarState('tabs');
   const tabsByPageIdentity = useMemo(
-    () => indexTabsByPageIdentity(browserState.tabs),
-    [browserState.tabs],
+    () => indexTabsByPageIdentity(tabs),
+    [tabs],
   );
   const audioStateByPageIdentity = useMemo(() => new Map(
     [...tabsByPageIdentity.entries()].flatMap(([identity, tabs]) => {
@@ -38,31 +39,31 @@ export function useWorkspaceIndexes({
     }),
   ), [audioStateByTabId, tabsByPageIdentity]);
   const tabBackingsByTabId = useMemo(
-    () => Object.fromEntries(Object.entries(browserState.tabBackingIds).flatMap(
+    () => Object.fromEntries(Object.entries(tabBackingIds).flatMap(
       ([tabId, backingId]) => {
         const backing = nodeMap.get(backingId);
         return backing ? [[Number(tabId), backing] as const] : [];
       },
     )),
-    [browserState.tabBackingIds, nodeMap],
+    [tabBackingIds, nodeMap],
   );
   const spaceIdsByPageIdentity = useMemo(
-    () => indexVisibleSpaceIds(browserState, [
+    () => indexVisibleSpaceIds({ remoteSpacePresence, tabSpaceIds, tabs }, [
       ...visibleTree,
-      ...browserState.favouriteIds.flatMap((id) => nodeMap.get(id) ?? []),
+      ...favouriteIds.flatMap((id) => nodeMap.get(id) ?? []),
     ]),
-    [browserState, nodeMap, visibleTree],
+    [favouriteIds, nodeMap, remoteSpacePresence, tabSpaceIds, tabs, visibleTree],
   );
   const localSpaceIdsByPageIdentity = useMemo(
-    () => indexTabSpacesByPageIdentity(browserState.tabs, browserState.tabSpaceIds),
-    [browserState.tabSpaceIds, browserState.tabs],
+    () => indexTabSpacesByPageIdentity(tabs, tabSpaceIds),
+    [tabSpaceIds, tabs],
   );
   const openBookmarkFolderIds = useMemo(() => {
     return bookmarkFolderIdsContainingUrls(
       visibleTree,
-      browserState.tabs.map(tabUrl),
+      tabs.map(tabUrl),
     );
-  }, [browserState.tabs, visibleTree]);
+  }, [tabs, visibleTree]);
   const spaceColours = useMemo(
     () => Object.fromEntries(spaces.map((space) => [space.id, spaceColourValue(space)])),
     [spaces],

@@ -68,10 +68,25 @@ export const tabUrlSuffixOrder = (page: Page, prefix: string) =>
       return url.startsWith(urlPrefix) ? [url.slice(-1)] : [];
     }), prefix);
 
-/** Presses the middle of a drag handle and pulls it `pull` px down (up when negative), far enough to start dragging. */
+/**
+ * Where `target` is once it holds still. The browser picks a native drag's
+ * source under the press when the drag starts, so a press on a row still
+ * sliding into place can drag the row that slides in under it.
+ */
+async function settledBox(target: Locator): Promise<NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>> {
+  let last: Awaited<ReturnType<Locator['boundingBox']>> = null;
+  await expect.poll(async () => {
+    const box = await target.boundingBox();
+    const still = Boolean(box && last && box.x === last.x && box.y === last.y && box.height === last.height);
+    last = box;
+    return still;
+  }, { intervals: [50] }).toBe(true);
+  return last!;
+}
+
+/** Presses the middle of a settled drag handle and pulls it `pull` px down (up when negative), far enough to start dragging. */
 export async function pressAndPull(page: Page, handle: Locator, steps = 2, pull = 12): Promise<void> {
-  const box = await handle.boundingBox();
-  if (!box) throw new Error('The drag handle had no geometry');
+  const box = await settledBox(handle);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + pull, { steps });

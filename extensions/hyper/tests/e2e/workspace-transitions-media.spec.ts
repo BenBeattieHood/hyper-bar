@@ -10,13 +10,15 @@ import { waitForActivationQuiescence } from './fixtures/activation';
 import { localBookmarksRootId } from './fixtures/localBookmarks';
 import {
   extensionBaseUrl,
+  openPageSearch as pressPageSearchShortcut,
   openSidepanel,
   reloadHyperExtension,
   routeHtml,
+  sidepanelUrl,
   withProfile,
 } from './helpers/extension';
 import { exposeMotionTabsAsAudible, setMotionTabAudible } from './helpers/media';
-import { createMotionFixture, launchMotionFixture, settleMotionFixture } from './helpers/motion';
+import { createMotionFixture, launchMotionFixture, type MotionFixture, settleMotionFixture } from './helpers/motion';
 import {
   permissionRequests,
   recordPermissionRequests,
@@ -27,6 +29,7 @@ import { movePointerToCenter } from './helpers/pointer';
 import type { ExtensionGlobal } from './helpers/extensionGlobal';
 import { bookmarkChildren, bookmarkParentId, callChrome } from './helpers/chrome';
 import { activeTabId, browserTab, createTab } from './helpers/tabs';
+import { lastWindowFocusRequest, recordWindowFocusRequests, windowFocusRequests } from './helpers/windowFocus';
 
 /** A page whose muted video plays a canvas stream, so it plays without a media file. */
 const playingVideoPage = `<!doctype html>
@@ -46,17 +49,10 @@ const playingVideoPage = `<!doctype html>
     void video.play();
   </script>`;
 
-/** Brings the first shared motion tab forward, since Chrome holds media back in tabs never shown. */
-async function activateMotionMediaTab(worker: Worker): Promise<number> {
-  return worker.evaluate(async () => {
-    const runtime = globalThis as unknown as ExtensionGlobal;
-    const mediaTab = (await runtime.chrome.tabs.query({})).find((tab) =>
-      tab.id !== undefined && (tab.pendingUrl ?? tab.url)
-        ?.startsWith('https://motion.test/shared'));
-    if (mediaTab?.id === undefined) throw new Error('The media tab was not created');
-    await runtime.chrome.tabs.update(mediaTab.id, { active: true });
-    return mediaTab.id;
-  });
+/** Brings the fixture's first shared motion tab forward, since Chrome holds media back in tabs never shown. */
+async function activateMotionMediaTab(worker: Worker, fixture: MotionFixture): Promise<number> {
+  await callChrome(worker, 'tabs.update', fixture.firstTabId, { active: true });
+  return fixture.firstTabId;
 }
 
 /** Asks the tab's Hyper page script what is playing, or says no script answered. */
@@ -77,14 +73,7 @@ async function tabIsActive(worker: Worker, tabId: number): Promise<boolean> {
 /** Opens in-page Search from the page's own content, as the user's shortcut does. */
 async function openPageSearch(webpage: Page): Promise<Frame> {
   await webpage.locator('main').click();
-  await webpage.keyboard.press(process.platform === 'darwin' ? 'Meta+P' : 'Control+P');
-  await expect(webpage.locator('#hyper-search-overlay-host')).toHaveAttribute('data-open', 'true');
-  await expect.poll(() => webpage.frames().some((frame) =>
-    frame.url().includes('mode=search-overlay'))).toBe(true);
-  const frame = webpage.frames().find((candidate) =>
-    candidate.url().includes('mode=search-overlay'));
-  if (!frame) throw new Error('The in-page Search frame did not open.');
-  return frame;
+  return pressPageSearchShortcut(webpage);
 }
 
 function audioStateExpectation(tabOverlay: Locator, bookmarkOverlay: Locator) {
@@ -319,8 +308,11 @@ test('controls and bookmarks an audible tab from pagination', () => withProfile(
   await expect(summaryDots).toHaveCount(2);
   await expect(spaceSummary).toHaveCSS('border-top-width', '0px');
   await expect(spaceSummary).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  const summaryColours = await summaryDots.evaluateAll((dots) =>
+  const readSummaryColours = () => summaryDots.evaluateAll((dots) =>
     dots.map((dot) => getComputedStyle(dot).backgroundColor));
+  // The new space is drawn muted until the background opens its tab group.
+  await expect.poll(readSummaryColours).not.toContain('rgb(105, 115, 120)');
+  const summaryColours = await readSummaryColours();
   const expansionWidths = await spacePicker.evaluate((picker) =>
     new Promise<number[]>((resolveWidths) => {
       const widths = [picker.getBoundingClientRect().width];
@@ -328,7 +320,9 @@ test('controls and bookmarks an audible tab from pagination', () => withProfile(
       picker.querySelector<HTMLButtonElement>('.bookmark-space-summary')?.click();
       const sample = () => {
         widths.push(picker.getBoundingClientRect().width);
-        if (performance.now() - startedAt < 300) requestAnimationFrame(sample);
+        // Under load the transition can start late, so it samples until the picker arrives.
+        const arrived = Math.abs(widths.at(-1)! - 60) < 0.5;
+        if (!arrived && performance.now() - startedAt < 2_000) requestAnimationFrame(sample);
         else resolveWidths(widths);
       };
       requestAnimationFrame(sample);
@@ -362,7 +356,8 @@ test('controls and bookmarks an audible tab from pagination', () => withProfile(
       }));
       const sample = () => {
         widths.push(picker.getBoundingClientRect().width);
-        if (performance.now() - startedAt < 300) requestAnimationFrame(sample);
+        const arrived = Math.abs(widths.at(-1)! - 30) < 0.5;
+        if (!arrived && performance.now() - startedAt < 2_000) requestAnimationFrame(sample);
         else resolveWidths(widths);
       };
       requestAnimationFrame(sample);
@@ -397,17 +392,18 @@ test('controls and bookmarks an audible tab from pagination', () => withProfile(
   await setMotionTabAudible(page, worker, true);
   await expect(nowPlaying).not.toHaveClass(/is-unavailable/);
   await expect(muteControl).toBeEnabled();
-  await page.waitForTimeout(1_100);
+  // The earlier silence's grace has passed, and sound coming back cancelled it.
+  await page.waitForTimeout(5_100);
   await expect(nowPlaying).toBeVisible();
 
   const unavailableAt = Date.now();
   await setMotionTabAudible(page, worker, false);
   await expect(muteControl).toBeDisabled();
-  await page.waitForTimeout(Math.max(0, 900 - (Date.now() - unavailableAt)));
+  await page.waitForTimeout(Math.max(0, 4_900 - (Date.now() - unavailableAt)));
   await expect(nowPlaying).toBeVisible();
   await expect(nowPlaying).toHaveClass(/is-unavailable/);
   await expect(nowPlaying).toHaveCount(0, { timeout: 1_000 });
-  expect(Date.now() - unavailableAt).toBeGreaterThanOrEqual(1_000);
+  expect(Date.now() - unavailableAt).toBeGreaterThanOrEqual(5_000);
   await setMotionTabAudible(page, worker, true);
   await expect(nowPlaying).toBeVisible();
 
@@ -486,7 +482,7 @@ test('uses play and pause without page-search access', () => withProfile('media-
   const page = await context.newPage();
   await routeHtml(context, 'https://motion.test/**', playingVideoPage);
   const fixture = await createMotionFixture(worker);
-  await activateMotionMediaTab(worker);
+  await activateMotionMediaTab(worker, fixture);
   await expect.poll(() => worker.evaluate(async () => {
     const runtime = globalThis as unknown as ExtensionGlobal;
     const tabs = (await runtime.chrome.tabs.query({})).filter((tab) =>
@@ -612,13 +608,92 @@ test('uses play and pause without page-search access', () => withProfile('media-
   })).toEqual({ current: 'paused', next: 'playing' });
 }));
 
+test('greys Now Playing out between tracks for five seconds before hiding it', () => withProfile('media-gap', async (profile) => {
+  const { context, worker } = await profile.launchExtension({ closeInitialPage: true });
+  const page = await context.newPage();
+  await routeHtml(context, 'https://motion.test/**', playingVideoPage);
+  const mediaTabId = await activateMotionMediaTab(worker, await createMotionFixture(worker));
+  await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('playing');
+  await exposeMotionTabsAsAudible(page, worker);
+  await openSidepanel(page, worker);
+  await setMotionTabAudible(page, worker, true, mediaTabId);
+
+  const nowPlaying = page.getByRole('region', { name: 'Now playing' });
+  await expect(nowPlaying).toHaveAttribute('data-tab-id', String(mediaTabId));
+  await expect(nowPlaying.getByRole('button', { name: /^Pause / })).toBeEnabled();
+  // Records when Now Playing greys out and when it leaves, and what its control offers meanwhile.
+  await page.evaluate(() => {
+    const record = { greyedAt: 0, hiddenAt: 0, controls: new Set<string>() };
+    Object.assign(globalThis, { nowPlayingGapForTest: record });
+    new MutationObserver(() => {
+      const region = document.querySelector('.now-playing');
+      if (!region) {
+        record.hiddenAt ||= performance.now();
+        return;
+      }
+      if (!region.classList.contains('is-unavailable')) return;
+      record.greyedAt ||= performance.now();
+      const control = region.querySelector<HTMLButtonElement>('.now-playing-control');
+      record.controls.add(`${control?.getAttribute('aria-label')?.split(' ')[0]}:${control?.disabled}`);
+    }).observe(document.body, { attributes: true, childList: true, subtree: true });
+  });
+  const gap = () => page.evaluate(() => {
+    const { controls, greyedAt, hiddenAt } = (globalThis as unknown as {
+      nowPlayingGapForTest: { controls: Set<string>; greyedAt: number; hiddenAt: number };
+    }).nowPlayingGapForTest;
+    return { controls: [...controls], greyedAt, hiddenAt };
+  });
+  const resetGap = () => page.evaluate(() => Object.assign(globalThis, {
+    nowPlayingGapForTest: Object.assign((globalThis as unknown as {
+      nowPlayingGapForTest: object;
+    }).nowPlayingGapForTest, { greyedAt: 0, hiddenAt: 0, controls: new Set<string>() }),
+  }));
+  const mediaPages = context.pages().filter((candidate) =>
+    candidate.url().startsWith('https://motion.test/shared'));
+  // A track that fades out falls silent before its player lets it go.
+  const endTrack = async () => {
+    await setMotionTabAudible(page, worker, false, mediaTabId);
+    await expect(nowPlaying).toHaveClass(/is-unavailable/);
+    await Promise.all(mediaPages.map((mediaPage) => mediaPage.locator('video').evaluate(
+      (video: HTMLVideoElement) => {
+        video.pause();
+        video.srcObject = null;
+        // Clearing the source drops the queued pause event; a finished track announces its end.
+        video.dispatchEvent(new Event('ended'));
+      },
+    )));
+    await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('none');
+  };
+
+  await endTrack();
+  await page.waitForTimeout(300);
+  await Promise.all(mediaPages.map((mediaPage) => mediaPage.locator('video').evaluate(
+    (video: HTMLVideoElement) => {
+      video.srcObject = document.querySelector('canvas')!.captureStream(10);
+      void video.play();
+    },
+  )));
+  await setMotionTabAudible(page, worker, true, mediaTabId);
+  await expect(nowPlaying).not.toHaveClass(/is-unavailable/);
+  await expect(nowPlaying.getByRole('button', { name: /^Pause / })).toBeEnabled();
+  const nextTrack = await gap();
+  expect(nextTrack.hiddenAt).toBe(0);
+  expect(nextTrack.controls).toEqual(['Pause:true']);
+
+  await resetGap();
+  await endTrack();
+  await expect(nowPlaying).toHaveCount(0, { timeout: 7_000 });
+  const lastTrack = await gap();
+  expect(lastTrack.controls).toEqual(['Pause:true']);
+  expect(lastTrack.hiddenAt - lastTrack.greyedAt).toBeGreaterThanOrEqual(4_900);
+}));
+
 test('offers to restore play and pause after Hyper reloads', () => withProfile('media-access', async (profile) => {
   const launched = await profile.launchHyper({ closeInitialPage: true });
   const { context } = launched;
   let { page, worker } = launched;
   await routeHtml(context, 'https://motion.test/**', playingVideoPage);
-  await createMotionFixture(worker);
-  const mediaTabId = await activateMotionMediaTab(worker);
+  const mediaTabId = await activateMotionMediaTab(worker, await createMotionFixture(worker));
   await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('playing');
 
   ({ page, worker } = await reloadHyperExtension(context, worker));
@@ -659,8 +734,7 @@ test('controls the music from Search in the sidebar, the new tab page and the pa
     contentType: 'text/html',
     body: '<!doctype html><title>Quiet page</title><main>Quiet page</main>',
   }));
-  await createMotionFixture(worker);
-  const mediaTabId = await activateMotionMediaTab(worker);
+  const mediaTabId = await activateMotionMediaTab(worker, await createMotionFixture(worker));
   await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('playing');
   await exposeMotionTabsAsAudible(sidebar, worker);
   await sidebar.goto(`${baseUrl}/sidepanel.html`);
@@ -710,4 +784,66 @@ test('controls the music from Search in the sidebar, the new tab page and the pa
   await expect(pageSearch.getByRole('option', { name: playMusic })).toBeVisible();
   await pageSearch.getByRole('option', { name: switchToMusic }).click();
   await expect.poll(() => tabIsActive(worker, mediaTabId)).toBe(true);
+}));
+
+test('controls, opens and returns from music playing in another window', () => withProfile('media-remote', async (profile) => {
+  const { context, worker } = await profile.launchExtension({ closeInitialPage: true });
+  const mediaSidebar = await context.newPage();
+  await routeHtml(context, 'https://motion.test/**', playingVideoPage);
+  await routeHtml(context, 'https://quiet.test/**', '<!doctype html><title>Quiet page</title><main>Quiet page</main>');
+  const mediaTabId = await activateMotionMediaTab(worker, await createMotionFixture(worker));
+  const mediaWindowId = (await browserTab(worker, mediaTabId)).windowId;
+  await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('playing');
+  await exposeMotionTabsAsAudible(mediaSidebar, worker);
+  await mediaSidebar.goto(sidepanelUrl(worker));
+  // Once its model has the music in front, a fresh sidebar never saw a tab before it to return to.
+  await expect(mediaSidebar.getByRole('button', {
+    name: /^motion\.test, \d+ recent tabs, current/,
+  })).toBeVisible();
+  await mediaSidebar.reload();
+
+  const quietWindow = await callChrome<{ id?: number; tabs?: { id?: number }[] }>(
+    worker, 'windows.create', { focused: true, url: 'https://quiet.test/' },
+  );
+  const quietWindowId = quietWindow.id!;
+  const quietTabId = quietWindow.tabs![0]!.id!;
+  await callChrome(worker, 'tabs.create', {
+    active: false,
+    url: sidepanelUrl(worker),
+    windowId: quietWindowId,
+  });
+  await expect.poll(() => context.pages().filter((page) =>
+    page.url() === sidepanelUrl(worker)).length).toBe(2);
+  const quietSidebar = context.pages().find((page) =>
+    page !== mediaSidebar && page.url() === sidepanelUrl(worker))!;
+  await recordWindowFocusRequests(worker);
+  const lastFocusRequest = () => lastWindowFocusRequest(worker);
+
+  // The music plays in the other window, so this sidebar names it but never its tab.
+  const remoteNowPlaying = quietSidebar.getByRole('region', { name: 'Now playing' });
+  await expect(remoteNowPlaying.getByRole('button', {
+    name: 'Open audio tab: Shared motion page',
+  })).toBeVisible();
+  await expect(remoteNowPlaying).not.toHaveAttribute('data-tab-id', /.*/);
+  await remoteNowPlaying.getByRole('button', { name: 'Pause Shared motion page' }).click();
+  await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('paused');
+  await remoteNowPlaying.getByRole('button', { name: 'Play Shared motion page' }).click();
+  await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('playing');
+  expect(await windowFocusRequests(worker)).toEqual([]);
+
+  await remoteNowPlaying.getByRole('button', { name: 'Open audio tab: Shared motion page' }).click();
+  await expect.poll(lastFocusRequest).toBe(mediaWindowId);
+  expect(await tabIsActive(worker, mediaTabId)).toBe(true);
+
+  // The music's own window offers the way back to the tab the user came from.
+  const mediaNowPlaying = mediaSidebar.getByRole('region', { name: 'Now playing' });
+  await expect(mediaNowPlaying).toHaveAttribute('data-tab-id', String(mediaTabId));
+  const back = mediaNowPlaying.getByRole('button', { name: 'Return to previous tab: Quiet page' });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect.poll(lastFocusRequest).toBe(quietWindowId);
+  expect(await tabIsActive(worker, quietTabId)).toBe(true);
+  await expect(mediaNowPlaying.getByRole('button', {
+    name: 'Open audio tab: Shared motion page',
+  })).toBeVisible();
 }));

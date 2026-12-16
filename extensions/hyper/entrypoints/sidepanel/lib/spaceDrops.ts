@@ -1,5 +1,5 @@
 import type { BookmarkNode, Space } from '../../lib/bookmarks';
-import type { useBrowserState } from '../hooks/useBrowserState';
+import type { SidebarApi } from './sidebarView';
 import type { useSpaceDeletion } from '../components/SpaceDeletePrompt';
 import type { DragItemData } from '../types';
 import { spaceReorderAtIndexDestination } from './drag';
@@ -8,7 +8,7 @@ type SpaceDragItem = Extract<DragItemData, { kind: 'space' }>;
 
 export interface SpaceDropDependencies {
   archivedSpaces: readonly Space[];
-  browserState: Pick<ReturnType<typeof useBrowserState>, 'moveBookmark' | 'setSpaceArchived' | 'spacesFolderId'>;
+  browserState: Pick<SidebarApi, 'moveBookmark' | 'setSpaceArchived' | 'spacesFolderId'>;
   nodeMap: ReadonlyMap<string, BookmarkNode>;
   spaceDeletion: Pick<ReturnType<typeof useSpaceDeletion>, 'request'>;
   /** The spaces pagination shows. */

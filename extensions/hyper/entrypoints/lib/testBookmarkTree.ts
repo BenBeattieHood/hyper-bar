@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { vi } from 'vitest';
 import { tabBackingBookmarkTitle, visibleBookmarkTitle, type BookmarkNode } from './bookmarks';
 

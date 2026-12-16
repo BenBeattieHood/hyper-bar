@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserTab } from './bookmarks';
 import {
@@ -10,7 +11,7 @@ import {
 } from './mediaCommands';
 import type { MediaControlTarget } from './mediaControl';
 import {
-  createHyperModelStore,
+  createHyperModel,
   hyperModelAtom,
 } from './model';
 import { commitTestSources } from './testFixtures';
@@ -186,8 +187,27 @@ describe('media commands', () => {
       .toMatchObject({ id: 'media:focus', tabId: 5 });
   });
 
+  it('acts on another window\'s Now Playing by role while this window has none', async () => {
+    const remote = { audible: true, muted: false, playbackState: 'playing' as const, title: 'Radio' };
+    const remoteContext = context({ remoteNowPlaying: remote, tabs: [tab(1, { active: true })] });
+    expect(mediaCommands(remoteContext).map(({ detail, id, nowPlaying, tabId }) =>
+      ({ detail, id, nowPlaying, tabId }))).toEqual([
+      { detail: 'Radio', id: 'media:pause', nowPlaying: 'remote', tabId: undefined },
+      { detail: 'Radio', id: 'media:focus', nowPlaying: 'remote', tabId: undefined },
+    ]);
+    expect(ids({ ...remoteContext, remoteNowPlaying: { ...remote, playbackState: undefined, muted: true } }))
+      .toEqual(['media:unmute', 'media:focus']);
+    // This window's own music wins.
+    expect(ids(context({ remoteNowPlaying: remote }))).toEqual(['media:mute', 'media:focus']);
+
+    const host = handlers();
+    for (const action of mediaCommandActions(remoteContext, host)) await action.run();
+    expect(host.setPlayback).toHaveBeenCalledWith('remote', 'paused');
+    expect(host.focus).toHaveBeenCalledWith('remote');
+  });
+
   it('builds a window\'s commands from a committed revision', () => {
-    const store = createHyperModelStore();
+    const store = createHyperModel();
     commitTestSources(store, {
       tabs: [
         tab(1, { active: true }),
@@ -204,7 +224,7 @@ describe('media commands', () => {
         5: { ...target(5, 'playing'), navigationVersion: 0, url: 'https://music.example/5' },
       },
     });
-    const snapshot = store.get(hyperModelAtom);
+    const snapshot = store.read(hyperModelAtom);
 
     expect(windowMediaCommands(snapshot, 1).map(({ id, tabId }) => ({ id, tabId }))).toEqual([
       { id: 'media:pause', tabId: 5 },
@@ -213,5 +233,25 @@ describe('media commands', () => {
     expect(windowMediaCommands(snapshot, 2).map(({ id, tabId }) => ({ id, tabId }))).toEqual([
       { id: 'media:mute', tabId: 9 },
     ]);
+  });
+
+  it('names nothing of another window\'s music in page Search', () => {
+    const store = createHyperModel();
+    commitTestSources(store, {
+      tabs: [
+        tab(1, { active: true }),
+        tab(9, { active: true, audible: true, title: 'Private mix', windowId: 2 }),
+      ],
+      windows: [
+        { id: 1, incognito: false, type: 'normal' } as Browser.windows.Window,
+        { id: 2, incognito: false, type: 'normal' } as Browser.windows.Window,
+      ],
+    });
+    const commands = windowMediaCommands(store.read(hyperModelAtom), 1);
+    expect(commands.map(({ detail, id, nowPlaying, tabId }) => ({ detail, id, nowPlaying, tabId })))
+      .toEqual([
+        { detail: 'In another window', id: 'media:mute', nowPlaying: 'remote', tabId: undefined },
+        { detail: 'In another window', id: 'media:focus', nowPlaying: 'remote', tabId: undefined },
+      ]);
   });
 });

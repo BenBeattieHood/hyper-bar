@@ -26,6 +26,7 @@ Like the column's, these extra slots hold recent tabs only; with no recent tab t
 To fit, it drops empty slots and then the least recent tiles, never a pinned favourite, so pinned favourites that do not fit run onto a second row.
 Grouped by domain, it fits the same way.
 Below 240px, tabs and bookmarks inside folders are not indented.
+Below 240px, the Tabs and Bookmarks controls also show an icon in place of their names, which no longer fit beside the list actions; each keeps its name for assistive technology.
 Below 150px, the favourites stack in one column, the global bookmarks button is hidden, and the Tabs and Bookmarks lists and their header are hidden, leaving the spaces bar at the foot.
 Nothing opens the lists there; Search still finds the space's tabs and bookmarks ([decision 57](../decisions/57-a-sidebar-too-narrow-for-its-lists-shows-none.md)).
 In that column, the tiles fill the height down to the spaces bar, and the column refills as the panel's height changes.

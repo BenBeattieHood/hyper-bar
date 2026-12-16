@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { isBlankTabPage } from '../../lib/tabs';
 
 // Where common search engines keep the words searched for.

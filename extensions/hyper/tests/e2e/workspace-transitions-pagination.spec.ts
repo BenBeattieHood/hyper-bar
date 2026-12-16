@@ -143,8 +143,9 @@ test('moves bookmarks, folders, and selected tabs through pagination roots', () 
     { steps: 8 },
   );
   await expect(trashTarget).toHaveClass(/is-over/);
+  // The bookmark's tab is open, so its row and the trash name it by the page's own title.
   await expect(trashTarget.locator('.space-pagination-trash-label'))
-    .toHaveText('Delete Shared motion bookmark bookmark');
+    .toHaveText('Delete Multi drag fixture bookmark');
   await expect(page.locator('.space-pagination-items')).toHaveClass(/is-trash-over/);
   await expect(trashTarget.locator('.space-pagination-trash-label'))
     .toHaveCSS('opacity', '1');

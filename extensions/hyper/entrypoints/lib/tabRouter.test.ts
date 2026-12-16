@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookmarkNode } from './bookmarks';
 import { activeSpaceKey } from './windowState';

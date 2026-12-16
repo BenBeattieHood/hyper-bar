@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   adoptParkedTabBackings,
@@ -974,6 +976,7 @@ describe('preference storage', () => {
       autofolders: true,
       bookmarkPanelPercent: 50,
       combineTabsAndBookmarks: false,
+      deduplication: 'balanced',
       groupFavouritesByDomain: true,
       inPageSidebar: true,
       inPageSidebarWidth: 480,
@@ -986,10 +989,10 @@ describe('preference storage', () => {
 
   it('moves legacy local preferences onto the root once, keeping any the root saved', async () => {
     const { localStorage } = installBookmarkMock({
-      hyperCombineTabsAndBookmarks: false,
+      hyperCombineTabsAndBookmarks: true,
       hyperInPageSidebar: true,
       hyperInstallationId: 'installation',
-      hyperTabFolderMode: 'autofolders',
+      hyperTabFolderMode: 'manual',
     });
     await browser.bookmarks.update('hyper', {
       title: serializeBookmarkTitle('hyper', { hyper: { preferences: { inPageSidebar: false } } }),
@@ -1000,9 +1003,10 @@ describe('preference storage', () => {
     await migrateLegacyPreferences();
 
     expect(preferencesFromHyperRoot(await root())).toEqual({
-      autofolders: true,
+      autofolders: false,
       bookmarkPanelPercent: 50,
-      combineTabsAndBookmarks: false,
+      combineTabsAndBookmarks: true,
+      deduplication: 'balanced',
       groupFavouritesByDomain: true,
       inPageSidebar: false,
       inPageSidebarWidth: 360,

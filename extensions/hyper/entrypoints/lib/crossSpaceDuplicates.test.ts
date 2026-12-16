@@ -1,10 +1,13 @@
+import type { Browser } from 'wxt/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   alreadyOpenText,
   createCrossSpaceDuplicates,
   offersSwitchOnFirstLoad,
   otherSpaceTab,
+  switchedToText,
 } from './crossSpaceDuplicates';
+import type { DeduplicationLevel } from './preferences';
 import { fakeStorageArea, testTab } from './testFixtures';
 import type { TimedOffer } from './timedMessages';
 
@@ -26,11 +29,12 @@ function installBrowser(tabs: FakeTab[], spaceByTab: Record<number, string>) {
   const remove = vi.fn(async (tabId: number) => {
     liveTabs = liveTabs.filter((candidate) => candidate.id !== tabId);
   });
-  const update = vi.fn(async (tabId: number, { active }: { active?: boolean }) => {
+  const update = vi.fn(async (tabId: number, { active, url }: { active?: boolean; url?: string }) => {
     const target = liveTabs.find((candidate) => candidate.id === tabId);
     liveTabs = liveTabs.map((candidate) => candidate.windowId === target?.windowId && active
       ? { ...candidate, active: candidate.id === tabId }
       : candidate);
+    if (url) liveTabs = liveTabs.map((candidate) => candidate.id === tabId ? { ...candidate, url } : candidate);
   });
   const focusWindow = vi.fn(async () => undefined);
   vi.stubGlobal('browser', {
@@ -60,18 +64,21 @@ function installBrowser(tabs: FakeTab[], spaceByTab: Record<number, string>) {
   };
 }
 
-function crossSpace() {
+function crossSpace(level: DeduplicationLevel = 'balanced') {
   const offer = vi.fn((_windowId: number, _offer: TimedOffer) => 'message');
   const tabSpaceSwitch = { admit: vi.fn(), run: vi.fn(async () => undefined) };
+  const openTabInSpace = vi.fn(async () => ({ tab: { id: 99 } }));
   const duplicates = createCrossSpaceDuplicates({
+    deduplication: () => level,
     messages: { offer },
     newTabUrl: NEW_TAB_URL,
     queueMutation: (operation) => operation(),
+    openTabInSpace,
     spaceTitle: (spaceId) => ({ home: 'Home', work: 'Work' })[spaceId],
     tabSpaceSwitch,
   });
   const lastOffer = () => offer.mock.calls.at(-1)?.[1] as TimedOffer;
-  return { duplicates, lastOffer, offer, tabSpaceSwitch };
+  return { duplicates, lastOffer, offer, openTabInSpace, tabSpaceSwitch };
 }
 
 const navigation = (url: string, previousUrl?: string, newTabNavigation = false) => ({
@@ -87,8 +94,9 @@ afterEach(() => {
 
 describe('alreadyOpenText', () => {
   it('names the space, or says another space when it has no title', () => {
-    expect(alreadyOpenText('Work')).toBe('Already open in Work. Switch instead?');
-    expect(alreadyOpenText('  ')).toBe('Already open in another space. Switch instead?');
+    expect(alreadyOpenText('Work')).toBe('Link open in Work. Switch?');
+    expect(alreadyOpenText('  ')).toBe('Link open in another space. Switch?');
+    expect(switchedToText('Work')).toBe('Switched to Work');
   });
 });
 
@@ -146,7 +154,7 @@ describe('createCrossSpaceDuplicates', () => {
       detail: 'The page',
       kind: 'opt-in',
       tabId: 10,
-      text: 'Already open in Work. Switch instead?',
+      text: 'Link open in Work. Switch?',
     }));
     expect(lastOffer().tone).toBeUndefined();
   });
@@ -257,6 +265,58 @@ describe('createCrossSpaceDuplicates', () => {
 
     expect(tabSpaceSwitch.run).not.toHaveBeenCalled();
     expect(browserTabs.goBack).not.toHaveBeenCalled();
+  });
+
+  it('offers nothing at None', async () => {
+    installBrowser([tab(10, PAGE), tab(20, PAGE)], { 10: 'home', 20: 'work' });
+    const { duplicates, offer } = crossSpace('none');
+
+    await expect(duplicates.offerSwitch(10, navigation(PAGE, PREVIOUS))).resolves.toBe(false);
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  describe('at Max', () => {
+    const switched = async (offer: ReturnType<typeof crossSpace>['offer']) => {
+      await vi.waitFor(() => expect(offer).toHaveBeenCalled());
+      return offer.mock.calls[0]![1] as TimedOffer;
+    };
+
+    it('switches at once, then undo navigates the tab back to the page in its own space', async () => {
+      const browserTabs = installBrowser(
+        [tab(10, PAGE, { active: true }), tab(20, PAGE)],
+        { 10: 'home', 20: 'work' },
+      );
+      const { duplicates, offer, tabSpaceSwitch } = crossSpace('max');
+
+      await expect(duplicates.offerSwitch(10, navigation(PAGE, PREVIOUS))).resolves.toBe(true);
+      const notice = await switched(offer);
+
+      expect(notice).toMatchObject({ kind: 'undo', tabId: 20, text: 'Switched to Work' });
+      expect(tabSpaceSwitch.run).toHaveBeenCalledWith(20, { role: 'sidebar', windowId: 1 });
+      expect(browserTabs.goBack).toHaveBeenCalledWith(10);
+      browserTabs.navigate(10, PREVIOUS);
+
+      await notice.act(new Map());
+
+      expect(tabSpaceSwitch.run).toHaveBeenLastCalledWith(10, { role: 'sidebar', windowId: 1 });
+      expect(browserTabs.tabs().find((candidate) => candidate.id === 10)).toMatchObject({ active: true, url: PAGE });
+      // The page the user chose to keep here is not switched away from again.
+      await expect(duplicates.offerSwitch(10, navigation(PAGE, PREVIOUS))).resolves.toBe(false);
+    });
+
+    it('opens a closed new tab again in its own space when undone', async () => {
+      installBrowser([tab(10, PAGE, { active: true }), tab(20, PAGE)], { 10: 'home', 20: 'work' });
+      const { duplicates, offer, openTabInSpace, tabSpaceSwitch } = crossSpace('max');
+      duplicates.noteNewTab(10, 'background-link');
+      await duplicates.offerSwitch(10, navigation(PAGE));
+
+      await (await switched(offer)).act(new Map());
+
+      expect(openTabInSpace).toHaveBeenCalledWith(expect.objectContaining({
+        active: true, destinationSpaceId: 'home', forceNew: true, url: PAGE, windowId: 1,
+      }));
+      expect(tabSpaceSwitch.run).toHaveBeenLastCalledWith(99, { role: 'sidebar', windowId: 1 });
+    });
   });
 
   it('forgets a closed tab', async () => {

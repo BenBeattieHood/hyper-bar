@@ -1,7 +1,16 @@
+import { browser } from './browser';
 import { createCoalescedAsyncRunner } from './async';
 import { settleAutoTabFolderIdentities, type AutoTabFolderIdentity } from './autoTabFolders';
-import type { BrowserTab } from './bookmarks';
-import { hyperModelAtom, tabStripOrderInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { deriveSpaces, spaceUsesAutofolders, type BrowserTab } from './bookmarks';
+import {
+  browserObservationAtom,
+  commandStatusesAtom,
+  runtimeMetadataAtom,
+  type BrowserObservation,
+  type RuntimeMetadata,
+} from './model';
+import type { CommandStatusTable } from './modelActions';
+import { identityModelAtom, type ModelReader } from './modelStore';
 import { spaceTarget, tabTarget, windowTarget, type TargetLedger } from './modelGuards';
 import { pendingTargets } from './spaceWindowMaintenance';
 import { loadTabOwnerships } from './tabOwnership';
@@ -18,13 +27,13 @@ const BLOCKED_RETRY_MS = 500;
 export interface TabStripOrderControllerDependencies {
   /** Resolves once restored windows have their tabs back, so no window is ordered half open. */
   browserSettled(): Promise<void>;
+  model: ModelReader;
   moveTabTreeNode(
     spaceId: string,
     nodeId: string,
     destination: { parentId: string; index: number },
   ): Promise<unknown>;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
-  store: HyperModelStore;
   /** Where Hyper declares its own tab moves, so only other moves are taken into the list. */
   targetLedger: TargetLedger;
 }
@@ -45,7 +54,24 @@ interface SpaceStrip {
   windowId: number;
 }
 
-function spaceStrips(snapshot: HyperModelSnapshot): SpaceStrip[] {
+/** What keeping the tab strip in order reads from the model, and so what it runs on. */
+interface StripOrderInputs {
+  browser: Pick<BrowserObservation, 'bookmarkTree' | 'tabs'>;
+  commands: CommandStatusTable;
+  runtime: Pick<RuntimeMetadata, 'preferences' | 'tabOwnerships'>;
+}
+
+const stripOrderInputsAtom = identityModelAtom((get): StripOrderInputs => {
+  const { bookmarkTree, tabs } = get(browserObservationAtom);
+  const { preferences, tabOwnerships } = get(runtimeMetadataAtom);
+  return {
+    browser: { bookmarkTree, tabs },
+    commands: get(commandStatusesAtom),
+    runtime: { preferences, tabOwnerships },
+  };
+});
+
+function spaceStrips(snapshot: StripOrderInputs): SpaceStrip[] {
   const ownerships = snapshot.runtime.tabOwnerships;
   const keys = new Set(snapshot.browser.tabs.flatMap((tab) => {
     const spaceId = tab.id === undefined ? undefined : ownerships[tab.id]?.spaceId;
@@ -57,7 +83,7 @@ function spaceStrips(snapshot: HyperModelSnapshot): SpaceStrip[] {
   });
 }
 
-const syncing = (snapshot: HyperModelSnapshot) => snapshot.runtime.preferences.syncTabStripOrder;
+const syncing = (snapshot: StripOrderInputs) => snapshot.runtime.preferences.syncTabStripOrder;
 
 /**
  * Keeps the browser's tab strip in the order of the Tabs list, which is the
@@ -69,7 +95,7 @@ const syncing = (snapshot: HyperModelSnapshot) => snapshot.runtime.preferences.s
 export function createTabStripOrderController(
   dependencies: TabStripOrderControllerDependencies,
 ): TabStripOrderController {
-  const { store } = dependencies;
+  const { model } = dependencies;
   let started = false;
   let identities = new Map<number, AutoTabFolderIdentity>();
   const movedTabIds = new Set<number>();
@@ -79,13 +105,16 @@ export function createTabStripOrderController(
   let expectedMoves: ReturnType<typeof setTimeout> | undefined;
 
   const desiredOrder = (
-    snapshot: HyperModelSnapshot,
+    snapshot: StripOrderInputs,
     { spaceId, windowId }: SpaceStrip,
     tabs: readonly BrowserTab[] = snapshot.browser.tabs,
     ownerships = snapshot.runtime.tabOwnerships,
     bookmarkTree = snapshot.browser.bookmarkTree,
   ) => spaceTabListOrder({
-    autofolders: snapshot.runtime.preferences.autofolders,
+    autofolders: spaceUsesAutofolders(
+      deriveSpaces(bookmarkTree).find((space) => space.id === spaceId),
+      snapshot.runtime.preferences,
+    ),
     bookmarkTree,
     identities,
     ownerships,
@@ -94,7 +123,7 @@ export function createTabStripOrderController(
     windowId,
   });
 
-  const isBusy = (snapshot: HyperModelSnapshot, strip: SpaceStrip, order: readonly number[]) => {
+  const isBusy = (snapshot: StripOrderInputs, strip: SpaceStrip, order: readonly number[]) => {
     const busy = pendingTargets(snapshot);
     return busy.has(spaceTarget(strip.spaceId)) || busy.has(windowTarget(strip.windowId)) ||
       order.some((tabId) => busy.has(tabTarget(tabId)));
@@ -103,7 +132,7 @@ export function createTabStripOrderController(
   const stallKey = ({ spaceId, windowId }: SpaceStrip, order: readonly number[]) =>
     `${windowId}:${spaceId}:${order.join(',')}`;
 
-  const outOfOrder = (snapshot: HyperModelSnapshot) => spaceStrips(snapshot).some((strip) => {
+  const outOfOrder = (snapshot: StripOrderInputs) => spaceStrips(snapshot).some((strip) => {
     const order = desiredOrder(snapshot, strip);
     const windowTabs = snapshot.browser.tabs.filter((tab) => tab.windowId === strip.windowId);
     return !stalled.has(stallKey(strip, order)) && !isBusy(snapshot, strip, order) &&
@@ -131,7 +160,7 @@ export function createTabStripOrderController(
   };
 
   const orderStrip = async (strip: SpaceStrip) => {
-    const snapshot = store.get(hyperModelAtom);
+    const snapshot = model.read(stripOrderInputsAtom);
     let windowTabs = await browser.tabs.query({ windowId: strip.windowId });
     // Read from the bookmarks themselves, as the snapshot can trail a move just made in the list.
     const order = desiredOrder(
@@ -162,8 +191,8 @@ export function createTabStripOrderController(
     await dependencies.browserSettled();
     await dependencies.queueMutation(async () => {
       // A tab moved in the strip is taken into the list before the list orders the strip.
-      if (!started || movedTabIds.size > 0 || !syncing(store.get(hyperModelAtom))) return;
-      for (const strip of spaceStrips(store.get(hyperModelAtom))) {
+      if (!started || movedTabIds.size > 0 || !syncing(model.read(stripOrderInputsAtom))) return;
+      for (const strip of spaceStrips(model.read(stripOrderInputsAtom))) {
         await orderStrip(strip).catch(() => undefined);
       }
     });
@@ -171,14 +200,14 @@ export function createTabStripOrderController(
 
   function evaluate() {
     if (!started) return;
-    const snapshot = store.get(hyperModelAtom);
-    identities = snapshot.runtime.preferences.autofolders
+    const snapshot = model.read(stripOrderInputsAtom);
+    identities = snapshot.runtime.preferences.autofolders ||
+      deriveSpaces(snapshot.browser.bookmarkTree).some((space) => space.autofolders)
       ? settleAutoTabFolderIdentities(snapshot.browser.tabs, identities)
       : new Map();
     if (syncing(snapshot) && movedTabIds.size === 0 && outOfOrder(snapshot)) void maintain().catch(() => undefined);
   }
-
-  store.sub(tabStripOrderInputAtom, evaluate);
+  model.react(stripOrderInputsAtom, evaluate);
 
   const adoptPositions = async (tabIds: Iterable<number>) => {
     const moving = await Promise.all([...new Set(tabIds)].map((tabId) =>
@@ -193,7 +222,7 @@ export function createTabStripOrderController(
       const spaceId = ownerships[tab.id!]?.spaceId;
       if (!spaceId) continue;
       const bookmarkTree = await browser.bookmarks.getTree();
-      const snapshot = store.get(hyperModelAtom);
+      const snapshot = model.read(stripOrderInputsAtom);
       const order = desiredOrder(
         snapshot,
         { spaceId, windowId: tab.windowId },
@@ -218,16 +247,16 @@ export function createTabStripOrderController(
   const adoptMoved = createCoalescedAsyncRunner(() => dependencies.queueMutation(async () => {
     const tabIds = [...movedTabIds];
     movedTabIds.clear();
-    if (syncing(store.get(hyperModelAtom))) await adoptPositions(tabIds);
+    if (syncing(model.read(stripOrderInputsAtom))) await adoptPositions(tabIds);
   }));
 
   return {
     adoptPositions,
     stripOrder: async (spaceId, windowId) => {
-      if (!syncing(store.get(hyperModelAtom))) return [];
+      if (!syncing(model.read(stripOrderInputsAtom))) return [];
       const windowTabs = await browser.tabs.query({ windowId });
       return desiredOrder(
-        store.get(hyperModelAtom),
+        model.read(stripOrderInputsAtom),
         { spaceId, windowId },
         windowTabs,
         await loadTabOwnerships(windowTabs),
@@ -235,7 +264,7 @@ export function createTabStripOrderController(
       );
     },
     tabMoved: (tabId) => {
-      if (!started || !syncing(store.get(hyperModelAtom))) return;
+      if (!started || !syncing(model.read(stripOrderInputsAtom))) return;
       movedTabIds.add(tabId);
       void adoptMoved().catch(() => undefined).then(evaluate);
     },

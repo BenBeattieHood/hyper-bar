@@ -1,7 +1,7 @@
 import type { Locator, Page, Worker } from '@playwright/test';
 import { seedActiveSpaceId } from '../fixtures/activeSpace';
 import { localBookmarksRootId } from '../fixtures/localBookmarks';
-import { callChrome, seedBookmarks, visibleTitle, type BookmarkNode } from './chrome';
+import { callChrome, repairedHyperStructure, seedBookmarks, type BookmarkNode } from './chrome';
 import type { ExtensionGlobal } from './extensionGlobal';
 import { routeHtml, titledPage, type ExtensionLaunchOptions, type Profile } from './extension';
 import { activeTabId, createTabs, currentWindowId } from './tabs';
@@ -51,27 +51,12 @@ export async function createMotionFixture(worker: Worker): Promise<MotionFixture
   const uiTabId = await activeTabId(worker);
   if (uiTabId === undefined) throw new Error('Chrome did not create the UI tab');
   await callChrome(worker, 'tabs.update', uiTabId, { pinned: true });
-  const child = (node: BookmarkNode, title: string) =>
-    node.children?.find((candidate) => visibleTitle(candidate.title) === title);
-  const bookmarksRoot = (space: BookmarkNode) =>
-    space.children?.find((node) => node.title.startsWith('bookmarks {'));
   // Build on the background's repaired structure rather than racing it with a second one.
-  let hyper: BookmarkNode | undefined;
-  for (let attempt = 0; attempt < 100 && !hyper; attempt += 1) {
-    const bar = (await callChrome<BookmarkNode[]>(worker, 'bookmarks.getTree'))[0]?.children?.[0];
-    const candidate = bar && child(bar, 'hyper');
-    const spaces = candidate && child(candidate, 'spaces');
-    if (spaces?.children?.some(bookmarksRoot)) hyper = candidate;
-    else await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  if (!hyper) throw new Error('Hyper did not repair its bookmark structure');
-  const favourites = child(hyper, 'favourites')!;
-  const spaces = child(hyper, 'spaces')!;
-  const firstSpace = spaces.children!.find((node) => !node.url)!;
-  await callChrome(worker, 'bookmarks.update', firstSpace.id, { title: 'First space' });
+  const structure = await repairedHyperStructure(worker);
+  await callChrome(worker, 'bookmarks.update', structure.space, { title: 'First space' });
   const { secondSpace } = await seedBookmarks<'secondSpace'>(worker, [
     { key: 'secondSpace', title: 'Second space' },
-  ], spaces.id);
+  ], structure.spaces);
   const sharedUrl = 'https://motion.test/shared';
   const nestedUrl = 'https://motion.test/nested';
   const bookmarks = await seedBookmarks<'bookmark' | 'innerFolder' | 'nested' | 'outerFolder'>(worker, [
@@ -85,7 +70,7 @@ export async function createMotionFixture(worker: Worker): Promise<MotionFixture
         children: [{ key: 'nested', title: 'Nested open bookmark', url: nestedUrl }],
       }],
     },
-  ], bookmarksRoot(firstSpace)!.id);
+  ], structure.spaceBookmarks);
   const [firstTabId, secondTabId, nestedTabId] = await createTabs(
     worker,
     [sharedUrl, sharedUrl, nestedUrl],
@@ -93,16 +78,16 @@ export async function createMotionFixture(worker: Worker): Promise<MotionFixture
   ) as [number, number, number];
   const windowId = await currentWindowId(worker);
   await callChrome(worker, 'storage.session.set', {
-    [`tabSpaceId:${firstTabId}`]: firstSpace.id,
+    [`tabSpaceId:${firstTabId}`]: structure.space,
     [`tabSpaceId:${secondTabId}`]: secondSpace,
     [`tabSpaceId:${nestedTabId}`]: secondSpace,
   });
-  await seedActiveSpaceId(worker, windowId, firstSpace.id);
+  await seedActiveSpaceId(worker, windowId, structure.space);
   return {
     bookmarkId: bookmarks.bookmark,
-    favouritesId: favourites.id,
+    favouritesId: structure.favourites,
     firstTabId,
-    firstSpaceId: firstSpace.id,
+    firstSpaceId: structure.space,
     innerBookmarkFolderId: bookmarks.innerFolder,
     nestedTabId,
     nestedBookmarkId: bookmarks.nested,

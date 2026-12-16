@@ -7,6 +7,9 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css"
   },
+  "scripts": {
+    "check": "tsc --noEmit -p tsconfig.json && vitest run --reporter=dot --silent=passed-only"
+  },
   "peerDependencies": {
     "react": ">=19",
     "react-dom": ">=19"

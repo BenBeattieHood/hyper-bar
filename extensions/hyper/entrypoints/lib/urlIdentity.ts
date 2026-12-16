@@ -35,7 +35,13 @@ function parsePageIdentity(url: string): string | null {
       parsed.pathname === '/search' ||
       /^\/[^/]+\/[^/]+\/(?:issues|pulls)$/.test(parsed.pathname)
     );
-    if (
+    const youtubeVideo = parsed.pathname === '/watch' &&
+      /(^|\.)youtube\.com$/.test(parsed.hostname) &&
+      parsed.searchParams.has('v');
+    if (youtubeVideo) {
+      // The video is the page; a start time or playlist only says where in it, or what plays next.
+      parsed.search = new URLSearchParams({ v: parsed.searchParams.get('v')! }).toString();
+    } else if (
       isHttpProtocol(parsed.protocol) &&
       !googleSearch &&
       !githubFilteredList

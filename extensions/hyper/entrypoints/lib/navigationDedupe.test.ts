@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSerialAsyncRunner } from './async';
 import {
@@ -6,6 +7,7 @@ import {
   FRAGMENT_UPDATE_INTERVAL_MS,
   mergeNavigationUpdates,
 } from './navigationDedupe';
+import type { DeduplicationLevel } from './preferences';
 import { fakeStorageArea } from './testFixtures';
 import type { TimedOffer } from './timedMessages';
 
@@ -16,6 +18,8 @@ interface FakeTab {
   id: number;
   incognito: boolean;
   index: number;
+  lastAccessed?: number;
+  openerTabId?: number;
   url: string;
   windowId: number;
 }
@@ -64,22 +68,31 @@ function installBrowser(tabs: FakeTab[], spaceByTab: Record<number, string>) {
   return { goBack, remove, tabs: () => liveTabs };
 }
 
-function dedupe() {
+function dedupe(level: DeduplicationLevel = 'balanced') {
   const persistWindowActiveSpace = vi.fn(async () => undefined);
   const markIntentionalTab = vi.fn();
   const offer = vi.fn((_windowId: number, _offer: TimedOffer) => 'message');
+  const place = { parentId: 'tabs', spaceId: 'work', winnerIdentity: 'page', winnerTabId: 10, windowId: WINDOW_ID };
+  const winnerPlacement = {
+    remember: vi.fn(async () => place),
+    restore: vi.fn(async () => undefined),
+  };
   return {
     markIntentionalTab,
     navigationDedupe: createNavigationDedupe({
+      deduplication: () => level,
       generations: new Map([[10, 1], [11, 1]]),
       markIntentionalTab,
       messages: { offer },
       newTabUrl: 'chrome-extension://hyper/newtab.html',
       persistWindowActiveSpace,
       queueMutation: (operation) => operation(),
+      winnerPlacement,
     }),
     offer,
     persistWindowActiveSpace,
+    place,
+    winnerPlacement,
   };
 }
 
@@ -107,6 +120,54 @@ describe('navigation dedupe', () => {
     expect(persistWindowActiveSpace).toHaveBeenCalledWith(WINDOW_ID, 'work');
   });
 
+  it('moves the kept tab to the closed one\'s place only once the chance to cancel has passed', async () => {
+    installBrowser([existing, opened], { 10: 'work', 11: 'work' });
+    const { navigationDedupe, offer, place, winnerPlacement } = dedupe();
+
+    await navigationDedupe.closeNewlyGroupedDuplicate(11);
+
+    expect(winnerPlacement.remember).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }), 10, 'work');
+    expect(winnerPlacement.restore).not.toHaveBeenCalled();
+    (offer.mock.calls[0]![1] as TimedOffer).settle?.();
+    expect(winnerPlacement.restore).toHaveBeenCalledWith(place);
+  });
+
+  it('at None leaves every duplicate open', async () => {
+    const fake = installBrowser([existing, opened], { 10: 'work', 11: 'work' });
+    const { navigationDedupe } = dedupe('none');
+
+    await expect(navigationDedupe.closeNewlyGroupedDuplicate(11)).resolves.toBe(false);
+    await expect(navigationDedupe.focusExistingSameSpaceNavigation(11, 'https://example.com/page', 1))
+      .resolves.toBe(false);
+
+    expect(fake.remove).not.toHaveBeenCalled();
+    expect(fake.goBack).not.toHaveBeenCalled();
+  });
+
+  it('at Max calls the close a prevented duplicate the user can undo', async () => {
+    installBrowser([existing, opened], { 10: 'work', 11: 'work' });
+    const { navigationDedupe, offer } = dedupe('max');
+
+    await navigationDedupe.closeNewlyGroupedDuplicate(11);
+
+    expect(offer.mock.calls[0]![1]).toMatchObject({ kind: 'undo', tabId: 10, text: 'Duplicate prevented' });
+  });
+
+  it('closes a link opened in the background as if opened in front, and its undo leaves the user on the linking page', async () => {
+    const linking: FakeTab = { ...existing, active: true, id: 12, index: 2, url: 'https://example.com/links' };
+    const background: FakeTab = { ...opened, active: false, index: 3, openerTabId: 12 };
+    const fake = installBrowser([existing, linking, background], { 10: 'work', 11: 'work', 12: 'work' });
+    const { navigationDedupe, offer } = dedupe('max');
+
+    await expect(navigationDedupe.closeNewlyGroupedDuplicate(11, undefined, false, true)).resolves.toBe(true);
+
+    expect(fake.remove).toHaveBeenCalledWith(11);
+    expect(fake.tabs().find((tab) => tab.id === 10)?.active).toBe(true);
+    await (offer.mock.calls[0]![1] as TimedOffer).act(new Map());
+    expect(fake.tabs().find((tab) => tab.id === 100)).toMatchObject({ url: 'https://example.com/page' });
+    expect(fake.tabs().find((tab) => tab.id === 12)?.active).toBe(true);
+  });
+
   it('keeps a new tab when only another space shows the page', async () => {
     const fake = installBrowser([existing, opened], { 10: 'home', 11: 'work' });
 
@@ -130,6 +191,23 @@ describe('navigation dedupe', () => {
     navigationDedupe.pendingBacks.delete(11);
   });
 
+  it('closes a link\'s new tab whose first page, known only once it commits, its space already shows', async () => {
+    const fake = installBrowser([existing, opened], { 10: 'work', 11: 'work' });
+    await browser.storage.session.set({ 'tabSpaceId:11': { spaceId: 'work' } });
+
+    await expect(dedupe().navigationDedupe.focusExistingSameSpaceNavigation(
+      11,
+      'https://example.com/page',
+      1,
+      undefined,
+      true,
+    )).resolves.toBe(true);
+
+    expect(fake.remove).toHaveBeenCalledWith(11);
+    expect(fake.goBack).not.toHaveBeenCalled();
+    expect(fake.tabs()).toEqual([expect.objectContaining({ active: true, id: 10 })]);
+  });
+
   it('ignores a navigation the tab has since moved on from', async () => {
     const fake = installBrowser([existing, opened], { 10: 'work', 11: 'work' });
 
@@ -137,6 +215,30 @@ describe('navigation dedupe', () => {
       .resolves.toBe(false);
 
     expect(fake.goBack).not.toHaveBeenCalled();
+  });
+
+  describe('a new tab page', () => {
+    const newTab = (id: number, lastAccessed: number): FakeTab =>
+      ({ ...existing, id, index: id - 10, lastAccessed, url: 'chrome://newtab/' });
+    const page: FakeTab = { ...existing, id: 12, index: 2, lastAccessed: 20 };
+    const spaces = { 10: 'work', 11: 'work', 12: 'work' };
+
+    it('opened from a page closes in favour of the new tab page its space already has', async () => {
+      const fake = installBrowser([newTab(10, 10), page, { ...newTab(11, 30), active: true }], spaces);
+
+      await expect(dedupe().navigationDedupe.closeRedundantNewTabPage(11)).resolves.toBe(true);
+
+      expect(fake.remove).toHaveBeenCalledWith(11);
+      expect(fake.tabs().find((tab) => tab.id === 10)?.active).toBe(true);
+    });
+
+    it('opened from a new tab page is kept beside it', async () => {
+      const fake = installBrowser([{ ...page, lastAccessed: 10 }, newTab(10, 20), { ...newTab(11, 30), active: true }], spaces);
+
+      await expect(dedupe().navigationDedupe.closeRedundantNewTabPage(11)).resolves.toBe(false);
+
+      expect(fake.remove).not.toHaveBeenCalled();
+    });
   });
 
   it('offers to cancel closing a new tab, which reopens it where it was and keeps it', async () => {

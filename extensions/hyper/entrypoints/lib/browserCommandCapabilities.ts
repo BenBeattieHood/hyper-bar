@@ -3,7 +3,6 @@ export interface BrowserCommandCapabilities {
   duplicateTab: boolean;
   navigateBack: boolean;
   navigateForward: boolean;
-  openSidebar: boolean;
   restoreClosedTab: boolean;
   /** How many tabs one split view can show side by side; 0 where tabs cannot be split. */
   splitViewTabs: number;
@@ -15,7 +14,6 @@ export const noBrowserCommandCapabilities: BrowserCommandCapabilities = {
   duplicateTab: false,
   navigateBack: false,
   navigateForward: false,
-  openSidebar: false,
   restoreClosedTab: false,
   splitViewTabs: 0,
   tabZoom: false,
@@ -33,8 +31,6 @@ interface RuntimeBrowser {
     unsplit?: unknown;
   };
   windows?: unknown;
-  sidePanel?: { open?: unknown };
-  sidebarAction?: { open?: unknown };
 }
 
 export function readBrowserCommandCapabilities(
@@ -48,8 +44,6 @@ export function readBrowserCommandCapabilities(
     duplicateTab: typeof tabs?.duplicate === 'function',
     navigateBack: typeof tabs?.goBack === 'function',
     navigateForward: typeof tabs?.goForward === 'function',
-    openSidebar: typeof runtimeBrowser.sidePanel?.open === 'function' ||
-      typeof runtimeBrowser.sidebarAction?.open === 'function',
     restoreClosedTab: typeof runtimeBrowser.sessions?.restore === 'function',
     // Chrome's createSplit pairs exactly two tabs.
     splitViewTabs: typeof tabs?.createSplit === 'function' && typeof tabs?.unsplit === 'function'

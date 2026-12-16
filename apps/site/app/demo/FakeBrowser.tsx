@@ -1,96 +1,146 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, CornerDownLeft, Minus, Plus, RotateCw, Square, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { BookmarkNode, BrowserTab } from 'hyper-sidebar/demo';
-import { SidebarApp } from 'hyper-sidebar/demo';
+import { Favicon } from '@hyper/ui';
+import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from 'lucide-react';
+import {
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { DEMO_WINDOW_ID, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
+import AddressBar from './AddressBar';
 import { useBrowserAppearance } from './browserAppearance';
-import { useDemoBrowserSession } from './useDemoBrowserSession';
+import { demoWebPage, playsInBackground, SEARCH_URL } from './web/catalogue';
+import { demoHelpTarget } from './web/help';
+import HelpFrame from './web/HelpFrame';
+import NewTabFrame from './web/NewTabFrame';
+import type { BrowserTab as Tab } from './web/types';
+import WebPage from './web/WebPage';
 
-function titleFor(tab: BrowserTab | undefined) {
-  return tab?.title?.trim() || tab?.url || 'New tab';
+const NEW_TAB_URL = 'chrome://newtab/';
+
+/** The label the browser shows for `tab`: its title, else its address. */
+const titleFor = (tab: Tab | undefined) => tab?.title?.trim() || tab?.url || 'New Tab';
+
+/** A window caption glyph, drawn with the hairline 10px strokes of the Windows frame. */
+const CaptionGlyph = ({ path }: { path: string }) => (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1"><path d={path} /></svg>
+);
+
+/** Where typing `text` into the address bar goes: the address, or a search for it. */
+function destinationFor(text: string): string {
+  const trimmed = text.trim();
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) return trimmed;
+  if (/^[^\s]+\.[^\s]{2,}$/.test(trimmed)) return `https://${trimmed}`;
+  return `${SEARCH_URL}${encodeURIComponent(trimmed)}`;
 }
 
-function PagePreview({ tab }: { tab: BrowserTab | undefined }) {
-  const hostname = (() => {
-    try { return new URL(tab?.url ?? 'https://hyper.local/start').hostname; }
-    catch { return 'New tab'; }
-  })();
-  return (
-    <section className="browser-page" aria-label={`Preview of ${titleFor(tab)}`}>
-      <p className="browser-page-kicker">{hostname}</p>
-      <h2>{titleFor(tab)}</h2>
-      <p>
-        This page is part of the live browser sandbox. Navigate, open another tab,
-        bookmark this page, or switch spaces—the real Hyper sidebar updates beside it.
-      </p>
-      <div className="browser-page-cards" aria-hidden="true">
-        <div className="browser-page-card"><strong>Recent work</strong><span /><span /><span /></div>
-        <div className="browser-page-card"><strong>Open loops</strong><span /><span /><span /></div>
-        <div className="browser-page-card"><strong>Reference</strong><span /><span /><span /></div>
-        <div className="browser-page-card"><strong>Next up</strong><span /><span /><span /></div>
-      </div>
-    </section>
-  );
+interface FakeBrowserProps {
+  /** Opens a port to the fake browser, for a new tab page's frame or a page's content script to connect over. */
+  openPort: () => MessagePort;
+  remote: RemoteFakeBrowser;
+  Sidebar: ComponentType;
 }
 
-export default function FakeBrowser() {
-  const session = useDemoBrowserSession();
+/** A browser window drawn around the fake browser's tab strip, with Hyper's real sidebar as its side panel. */
+export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserProps) {
+  const snapshot = useSyncExternalStore(remote.subscribe, remote.snapshot, remote.snapshot);
   const appearance = useBrowserAppearance();
-  const [address, setAddress] = useState(session.address);
+  const window = snapshot?.windows.find((candidate) => candidate.id === DEMO_WINDOW_ID);
+  const tabs = window?.tabs ?? [];
+  const activeTab = tabs.find((tab) => tab.active);
+  const history = activeTab ? snapshot?.navigation[activeTab.id] : undefined;
   const [sidebarWidth, setSidebarWidth] = useState<number | null>(null);
+  // A tab's page is drawn once the tab is first shown, then kept, with its scroll, until it closes or is
+  // discarded. A page with a player is drawn from the start, since Hyper finds its media in the background.
+  const [shown, setShown] = useState<ReadonlySet<number>>(() => new Set());
+  if (activeTab && !shown.has(activeTab.id)) setShown(new Set(shown).add(activeTab.id));
+  const pages = tabs.filter((tab) => !tab.discarded && (shown.has(tab.id) || playsInBackground(demoWebPage(tab.url ?? '')?.kind)));
   const contentRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setAddress(session.address), [session.address]);
-
-  const navigate = (event: FormEvent) => {
-    event.preventDefault();
-    void session.controls.navigate(address, session.activeTab?.id);
+  const navigate = (text: string) => {
+    const url = destinationFor(text);
+    void (activeTab ? remote.user.navigate(activeTab.id, url) : remote.user.openTab(DEMO_WINDOW_ID, url));
   };
 
   const resizeSidebar = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const content = contentRef.current;
     if (!content) return;
-
     const bounds = content.getBoundingClientRect();
-    const nextWidth = bounds.right - event.clientX;
     const minimum = 280;
     const maximum = Math.max(minimum, bounds.width - 320);
-    setSidebarWidth(Math.min(maximum, Math.max(minimum, nextWidth)));
+    setSidebarWidth(Math.min(maximum, Math.max(minimum, bounds.right - event.clientX)));
   };
 
-  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const stopResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+  const groups = new Map((snapshot?.groups ?? []).map((group) => [group.id, group]));
+  const tabButton = (tab: Tab) => (
+    <div
+      key={tab.id}
+      role="tab"
+      tabIndex={0}
+      aria-selected={tab.active}
+      className={`browser-tab-button${tab.active ? ' is-active' : ''}`}
+      onClick={() => void remote.user.activateTab(tab.id)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') void remote.user.activateTab(tab.id);
+      }}
+      onAuxClick={(event) => {
+        if (event.button === 1) void remote.user.closeTab(tab.id);
+      }}
+      title={titleFor(tab)}
+    >
+      <Favicon url={tab.url} title={titleFor(tab)} sourceUrl={tab.favIconUrl} loading={tab.status === 'loading'} />
+      <span>{titleFor(tab)}</span>
+      <button
+        type="button"
+        className="browser-tab-close"
+        aria-label={`Close ${titleFor(tab)}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          void remote.user.closeTab(tab.id);
+        }}
+      ><X size={16} strokeWidth={1.5} absoluteStrokeWidth /></button>
+    </div>
+  );
+  // Each run of tabs in one group sits behind that group's chip, as the browser draws it.
+  const strip: ReactNode[] = [];
+  for (let index = 0; index < tabs.length;) {
+    const tab = tabs[index]!;
+    const group = groups.get(tab.groupId);
+    if (!group) {
+      strip.push(tabButton(tab));
+      index += 1;
+      continue;
     }
-  };
-
-  const visibleTabs = session.tabs.filter((tab) => tab.windowId === 1);
-
-  const tabSpaceIds = session.browserState.tabSpaceIds;
-  const spaceColours = session.browserState.spaceColours;
-  const activeSpaceId = session.activeSpaceId;
-
-  const findSpaceNodes = (nodes: BookmarkNode[]): BookmarkNode[] => {
-    for (const node of nodes) {
-      if (node.id === 'hyper-spaces') return node.children ?? [];
-      const found = findSpaceNodes(node.children ?? []);
-      if (found.length) return found;
-    }
-    return [];
-  };
-  const spaceNodes = findSpaceNodes(session.browserState.bookmarkTree);
-  const spaceColour = (spaceId: string) => {
-    const colour = spaceColours[spaceId];
-    return colour ? `var(--tab-group-${colour})` : 'var(--tab-group-grey)';
-  };
-  const tabGroupStyle = (spaceId: string) => ({ '--tab-group-colour': spaceColour(spaceId) }) as CSSProperties;
+    let end = index;
+    while (end < tabs.length && tabs[end]!.groupId === group.id) end += 1;
+    strip.push(
+      <div
+        key={`group-${group.id}`}
+        role="group"
+        aria-label={group.title || 'Unnamed group'}
+        className={`browser-tab-group${group.collapsed ? ' is-collapsed' : ''}`}
+        style={{ '--tab-group-colour': `var(--tab-group-${group.color})` } as CSSProperties}
+      >
+        <button
+          type="button"
+          className="browser-tab-group-chip"
+          onClick={() => void remote.user.toggleGroup(group.id)}
+          aria-expanded={!group.collapsed}
+          aria-label={`${group.collapsed ? 'Expand' : 'Collapse'} ${group.title || 'unnamed'} tab group`}
+        >
+          {group.title || <span className="browser-tab-group-dot" />}
+        </button>
+        {!group.collapsed && tabs.slice(index, end).map(tabButton)}
+      </div>,
+    );
+    index = end;
+  }
 
   return (
     <div
@@ -99,100 +149,35 @@ export default function FakeBrowser() {
       data-browser={appearance.browser}
       data-platform={appearance.platform}
       data-theme={appearance.theme}
-      style={{ '--active-tab-group-colour': spaceColour(activeSpaceId) } as CSSProperties}
     >
-      <div className="hyper-browser-titlebar">
+      {/* The tabs share the window's title bar, as Chromium browsers draw them. */}
+      <div className="hyper-browser-tabs">
         <div className="browser-window-controls" aria-hidden="true"><i /><i /><i /></div>
-        <span className="browser-window-title"><i /> {appearance.label} — {titleFor(session.activeTab)}</span>
-      </div>
-
-      <div className="hyper-browser-tabs" role="tablist" aria-label="Browser tabs">
-        {spaceNodes.map((space) => {
-          const groupTabs = visibleTabs.filter((tab) => tabSpaceIds[tab.id ?? -1] === space.id);
-          if (!groupTabs.length) return null;
-          const expanded = space.id === activeSpaceId;
-          return (
-            <div
-              key={space.id}
-              className={`browser-tab-group${expanded ? ' is-expanded' : ' is-collapsed'}`}
-              style={tabGroupStyle(space.id)}
-              role="group"
-              aria-label={space.title}
-            >
-              {expanded ? groupTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab.active}
-                  className={`browser-tab-button${tab.active ? ' is-active' : ''}`}
-                  onClick={() => void session.controls.activateTab(tab)}
-                  title={titleFor(tab)}
-                >
-                  <span>{titleFor(tab)}</span>
-                  <small
-                    role="button"
-                    aria-label={`Close ${titleFor(tab)}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (tab.id !== undefined) void session.controls.closeTab(tab.id);
-                    }}
-                  ><X size={10} /></small>
-                </button>
-              )) : (
-                <button
-                  type="button"
-                  className="browser-tab-group-collapsed"
-                  onClick={() => void session.controls.setActiveSpace(space.id)}
-                  aria-label={`Expand ${space.title} tab group`}
-                  title={`${space.title} · ${groupTabs.length} tab${groupTabs.length === 1 ? '' : 's'}`}
-                >
-                  <span className="browser-tab-group-dot" />
-                  <span className="browser-tab-group-count">{groupTabs.length}</span>
-                </button>
-              )}
-            </div>
-          );
-        })}
-        <button type="button" className="browser-tab-add" onClick={() => void session.controls.createTab()} aria-label="New browser tab"><Plus size={16} strokeWidth={1.8} /></button>
+        <div className="browser-tab-list" role="tablist" aria-label="Browser tabs">{strip}</div>
+        <button type="button" className="browser-tab-add" onClick={() => void remote.user.openTab(DEMO_WINDOW_ID)} aria-label="New browser tab">
+          <Plus size={24} strokeWidth={1.25} absoluteStrokeWidth />
+        </button>
         <span className="browser-window-actions" aria-hidden="true">
-          <button tabIndex={-1}><Minus size={12} strokeWidth={1.8} /></button>
-          <button tabIndex={-1}><Square size={10} strokeWidth={1.8} /></button>
-          <button tabIndex={-1}><X size={12} strokeWidth={1.8} /></button>
+          <i><CaptionGlyph path="M0 5.5h10" /></i>
+          <i><CaptionGlyph path="M1.5 .5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" /></i>
+          <i><CaptionGlyph path="M.5 .5l9 9M9.5 .5l-9 9" /></i>
         </span>
       </div>
 
       <div className="hyper-browser-toolbar">
-        <button type="button" className="browser-toolbar-button" onClick={() => void session.controls.back()} aria-label="Go back">
-          <ChevronLeft size={15} strokeWidth={1.8} />
+        <button type="button" className="browser-toolbar-button" disabled={!history?.canGoBack} onClick={() => activeTab && void remote.user.goBack(activeTab.id)} aria-label="Go back">
+          <ArrowLeft size={24} strokeWidth={1.5} absoluteStrokeWidth />
         </button>
-        <button type="button" className="browser-toolbar-button" onClick={() => void session.controls.forward()} aria-label="Go forward">
-          <ChevronRight size={15} strokeWidth={1.8} />
+        {/* The browser shows forward only once there is somewhere to go. */}
+        {history?.canGoForward && (
+          <button type="button" className="browser-toolbar-button" onClick={() => activeTab && void remote.user.goForward(activeTab.id)} aria-label="Go forward">
+            <ArrowRight size={24} strokeWidth={1.5} absoluteStrokeWidth />
+          </button>
+        )}
+        <button type="button" className="browser-toolbar-button" disabled={!activeTab} onClick={() => activeTab && void remote.user.reload(activeTab.id)} aria-label="Reload page">
+          <RotateCw size={19} strokeWidth={1.5} absoluteStrokeWidth />
         </button>
-        <button type="button" className="browser-toolbar-button" onClick={() => void session.controls.reload()} aria-label="Reload page">
-          <RotateCw size={15} strokeWidth={1.8} />
-        </button>
-        <form className="browser-address" onSubmit={navigate}>
-          <span aria-hidden="true">●</span>
-          <input
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return;
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onKeyUp={(event) => {
-              if (event.key !== 'Enter') return;
-              event.preventDefault();
-              event.stopPropagation();
-              void session.controls.navigate(event.currentTarget.value, session.activeTab?.id);
-            }}
-            aria-label="Browser address"
-            spellCheck={false}
-          />
-        </form>
-        <button type="button" className="browser-toolbar-button" onClick={() => void session.controls.navigate(address, session.activeTab?.id)} aria-label="Go to address"><CornerDownLeft size={15} strokeWidth={1.8} /></button>
+        <AddressBar url={activeTab?.url} onNavigate={navigate} />
       </div>
 
       <div
@@ -200,19 +185,34 @@ export default function FakeBrowser() {
         className="hyper-browser-content"
         style={sidebarWidth === null ? undefined : { gridTemplateColumns: `minmax(0, 1fr) ${sidebarWidth}px` }}
       >
-        <PagePreview tab={session.activeTab} />
+        <div className="browser-page-area">
+          {pages.map((tab) => {
+            // A tab keeps its page while the next one loads, but a new tab has none until its first commits.
+            const url = tab.url || tab.pendingUrl;
+            if (!url) return null;
+            const help = demoHelpTarget(url);
+            return url === NEW_TAB_URL
+              ? <NewTabFrame key={tab.id} active={tab.active} openPort={openPort} tab={tab} />
+              : help
+                ? <HelpFrame key={tab.id} active={tab.active} openPort={openPort} tab={tab} target={help} />
+                : <WebPage key={tab.id} active={tab.active} openPort={openPort} tab={tab} theme={appearance.theme} url={url} user={remote.user} />;
+          })}
+        </div>
         <aside className="browser-extension" aria-label="Hyper extension">
           <div
             className="browser-content-resize-handle"
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize sidebar"
-            onPointerDown={startResize}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
             onPointerMove={resizeSidebar}
-            onPointerUp={stopResize}
-            onPointerCancel={stopResize}
+            onPointerUp={(event) => event.currentTarget.releasePointerCapture(event.pointerId)}
+            onPointerCancel={(event) => event.currentTarget.releasePointerCapture(event.pointerId)}
           />
-          <SidebarApp browserState={session.browserState} />
+          <Sidebar />
         </aside>
       </div>
     </div>

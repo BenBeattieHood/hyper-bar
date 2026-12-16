@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { existingBookmarks } from './bookmarkStorage';
 import type { HyperActionKind } from './modelActions';
 import { intentHandler, runEachItem, type HyperIntentHandlers } from './modelIntents';
@@ -10,6 +12,7 @@ import {
   parseMoveTabsPayload,
   parseMoveTabToWindowPayload,
   parseNavigateTabPayload,
+  parseOpenHelpPayload,
   parseForgetSearchSelectionPayload,
   parseRecordSearchSelectionPayload,
   parseSetTabGroupPayload,
@@ -46,6 +49,8 @@ import { moveSessionTab } from './sessionTabs';
 import type { SpaceTabRestore } from './spaceTabRestore';
 import { loadTabOwnerships, type TabOwnership } from './tabOwnership';
 import type { TimedMessages } from './timedMessages';
+import { tabUrl } from './urlIdentity';
+import { helpPageHash } from './helpTopics';
 
 type TabIntentKind = Extract<HyperActionKind,
   | 'activateTab'
@@ -56,6 +61,7 @@ type TabIntentKind = Extract<HyperActionKind,
   | 'moveTabs'
   | 'moveTabToWindow'
   | 'navigateTab'
+  | 'openHelp'
   | 'forgetSearchSelection'
   | 'recordSearchSelection'
   | 'setTabGroup'
@@ -403,6 +409,33 @@ export function createTabIntentHandlers(
       targets: (payload, client) => payload.newTab
         ? [windowTarget(client.windowId)]
         : [tabTarget(targetTabId(payload.tabId, client)), windowTarget(client.windowId)],
+    }),
+    // One help tab a window: unless asked for a new tab, a help page already open turns to the topic.
+    openHelp: intentHandler({
+      parse: parseOpenHelpPayload,
+      run: async (payload, client) => {
+        const page = browser.runtime.getURL('/help.html');
+        // A section the topic no longer has opens the topic, so an old link still lands somewhere useful.
+        const url = `${page}#${helpPageHash(payload.topic, payload.section)}`;
+        const open = payload.newTab ? undefined : (await browser.tabs.query({ windowId: client.windowId }))
+          .find((tab) => tab.id !== undefined && tabUrl(tab)?.split('#')[0] === page);
+        if (open?.id !== undefined) {
+          await browser.tabs.update(open.id, { active: true, url });
+          const replacedTabId = newTabPageReplacedBy(open.id, client);
+          if (replacedTabId !== undefined) await closeTabOrWindow(replacedTabId, client.windowId);
+          return;
+        }
+        const tabId = client.role === 'newtab' && !payload.newTab ? client.tabId : undefined;
+        if (tabId === undefined) {
+          await dependencies.queueMutation(() => dependencies.openNewTab(url, client.windowId));
+          return;
+        }
+        await browser.tabs.update(tabId, { url });
+        await dependencies.queueMutation(() => dependencies.routeTab(tabId));
+      },
+      targets: (_payload, client) => client.tabId === undefined
+        ? [windowTarget(client.windowId)]
+        : [tabTarget(client.tabId), windowTarget(client.windowId)],
     }),
     forgetSearchSelection: intentHandler({
       parse: parseForgetSearchSelectionPayload,

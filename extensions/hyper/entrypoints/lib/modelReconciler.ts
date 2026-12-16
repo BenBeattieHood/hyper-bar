@@ -1,9 +1,8 @@
-import {
-  commitHyperModelAtom,
-  type CommandSettlement,
-  type HyperModelSnapshot,
-  type HyperModelSources,
-  type HyperModelStore,
+import type {
+  CommandSettlement,
+  HyperModel,
+  HyperModelSnapshot,
+  HyperModelSources,
 } from './model';
 
 export interface HyperModelSourcesReader {
@@ -49,10 +48,10 @@ export const FAILED_READ_RETRY_MS = 1_000;
 /**
  * Browser events are evidence that a read may already be stale. A generation is
  * captured before each read, so an event during that read forces a fresh read
- * before Jotai receives the next atomic snapshot.
+ * before the model receives the next atomic snapshot.
  */
 export function createHyperModelReconciler(
-  store: HyperModelStore,
+  model: Pick<HyperModel, 'commit'>,
   reader: HyperModelSourcesReader,
   wait: (durationMs: number) => Promise<void> = (durationMs) =>
     new Promise((resolve) => setTimeout(resolve, durationMs)),
@@ -107,7 +106,7 @@ export function createHyperModelReconciler(
         settle.length === 0
       ) continue;
 
-      const snapshot = store.set(commitHyperModelAtom, {
+      const snapshot = model.commit({
         settle: settle.map(({ settlement }) => settlement),
         sources,
       });

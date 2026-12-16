@@ -6,7 +6,8 @@ Every drag runs through the one dnd-kit `DndContext` in `sidepanel/App.tsx`, wit
   It feeds the browser's native drag and drop into dnd-kit with a blank drag image, starting one task after `dragstart`, so the drag can leave the sidebar (§20.1).
 - `PointerOnlyMouseSensor`, with an 8px activation distance, drives the rest: space dots, archive rows, recent tiles and Now Playing.
 - `TouchSensor` starts after a 180ms delay with 8px tolerance.
-- `KeyboardSensor` picks up with Space, drops with Space or Enter, moves with the arrows (`sortableKeyboardCoordinates`) and cancels with Escape.
+- `KeyboardSensor` picks up with Space, drops with Space or Enter, moves with the arrows (`keyboardDragCoordinates`, over `sortableKeyboardCoordinates`) and cancels with Escape.
+  A keyboard drag of a tree row or a space steps between, and lands on, only the targets that item can land on, and never steps onto itself.
 
 Whole-row click classification remains separate: primary pointer, under 800ms, and at most 3px pointer travel.
 It judges the pointer, not the row: a row that slides under a still pointer, as the list scrolls or a row above it tweens in or out, still takes the click, which the browser delivers only when press and release land on the same row ([decision 51](../decisions/51-a-row-that-moves-under-a-still-pointer-still-takes-the-click.md)).

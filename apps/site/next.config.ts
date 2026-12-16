@@ -1,16 +1,11 @@
 import type { NextConfig } from 'next';
-import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
-const nextConfig = (phase: string): NextConfig => ({
-  distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
+const nextConfig: NextConfig = {
+  output: 'export',
   reactStrictMode: true,
-  transpilePackages: ['@hyper/ui', 'hyper-sidebar'],
-  async rewrites() {
-    return [
-      { source: '/_favicon', destination: '/api/favicon' },
-      { source: '/_favicon/', destination: '/api/favicon' },
-    ];
-  },
-});
+  trailingSlash: true,
+  // The extension and its packages ship TypeScript source, which the site compiles.
+  transpilePackages: ['@hyper/fake-browser', '@hyper/ui', 'hyper-sidebar'],
+};
 
 export default nextConfig;

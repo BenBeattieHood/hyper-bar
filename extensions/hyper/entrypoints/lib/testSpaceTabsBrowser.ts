@@ -1,3 +1,4 @@
+import type { Browser } from 'wxt/browser';
 import { vi } from 'vitest';
 import { tabBackingBookmarkTitle, tabFolderBookmarkTitle, visibleBookmarkTitle, type BookmarkNode, type BrowserTab } from './bookmarks';
 import { ensureSpaceTabsFolder } from './bookmarkStorage';

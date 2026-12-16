@@ -2,10 +2,11 @@ import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
-import type { BrowserTab, Space } from '../../lib/bookmarks';
+import type { Space } from '../../lib/bookmarks';
 import { shortcutButtonProps, spaceShortcutId } from '../../lib/shortcuts';
-import type { useBrowserState } from '../hooks/useBrowserState';
 import type { useMediaControls } from '../hooks/useMediaControls';
+import type { useNowPlaying } from '../hooks/useNowPlaying';
+import { useSidebarState } from '../hooks/useSidebarView';
 import type { useWorkspaceOverlay } from '../hooks/useWorkspaceOverlay';
 import type { DragItemData } from '../types';
 import { NowPlaying } from './NowPlaying';
@@ -16,8 +17,6 @@ import {
   updateSpacePaginationLayout,
 } from './SpacePagination';
 import { presenceMotion } from './WorkspaceMotion';
-
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
 
 // A space dropped on a dot lands beside its nearer edge, so the dots hold still under the pointer and a bar marks that edge.
 const dotsStayPut: SortingStrategy = () => null;
@@ -30,20 +29,17 @@ export function SpacePaginationNav({
   archivePanel,
   archivedSpaces,
   armingSpaceId,
-  browserState,
   createSpace,
   dragOverTarget,
   extensionOrigin,
-  focusAudibleTab,
   mediaControls,
   mediaControlsDragDisabled,
-  mediaReturnTab,
   noticeOnFailure,
+  nowPlaying,
   openSpaceMenu,
   reduceMotion,
   selectSpace,
   spaces,
-  toggleAudibleTabMuted,
   spaceInsertion,
 }: {
   activeDrag: DragItemData | undefined;
@@ -54,23 +50,21 @@ export function SpacePaginationNav({
   archivedSpaces: readonly Space[];
   /** The space a held drag is about to open. */
   armingSpaceId: string | undefined;
-  browserState: BrowserStateApi;
   createSpace(): Promise<void>;
   dragOverTarget: DragItemData | undefined;
   extensionOrigin: string;
-  focusAudibleTab(tab: BrowserTab): Promise<void>;
   mediaControls: ReturnType<typeof useMediaControls>;
   mediaControlsDragDisabled: boolean;
-  mediaReturnTab: BrowserTab | undefined;
   noticeOnFailure(fallback: string): (error: unknown) => void;
+  nowPlaying: ReturnType<typeof useNowPlaying>['nowPlaying'];
   openSpaceMenu(event: MouseEvent<HTMLElement>, space: Space): void;
   reduceMotion: boolean | null;
   selectSpace(spaceId: string): Promise<boolean>;
   spaces: Space[];
-  toggleAudibleTabMuted(tab: BrowserTab): Promise<void>;
   /** The dot, and which side of it, a space dragged over the pagination would land beside. */
   spaceInsertion: { after: boolean; spaceId: string } | undefined;
 }) {
+  const isBackingOperationPending = useSidebarState('isBackingOperationPending');
   const showsArchive = archivedSpaces.length > 0 || activeDrag?.kind === 'space';
   const unarchiving = activeDrag?.kind === 'space' && Boolean(activeDrag.archived);
   const spacePaginationItemsRef = useRef<HTMLDivElement>(null);
@@ -94,7 +88,7 @@ export function SpacePaginationNav({
         <div className="space-pagination-rail space-pagination-rail-start">
           <div className="now-playing-slot">
             <AnimatePresence initial={false}>
-              {mediaControls.displayTabs.length > 0 && (
+              {nowPlaying.view && (
                 <motion.div
                   key="now-playing"
                   className="now-playing-transition"
@@ -102,21 +96,21 @@ export function SpacePaginationNav({
                   {...presenceMotion(reduceMotion, { opacity: 0, x: -8 }, { opacity: 0, x: -8 }, { duration: 0.18 })}
                 >
                   <NowPlaying
-                    tabs={mediaControls.displayTabs}
-                    returnTab={mediaReturnTab}
+                    media={nowPlaying.view.media}
+                    returnTo={nowPlaying.view.returnTo}
                     extensionOrigin={extensionOrigin}
-                    dropDisabled={browserState.isBackingOperationPending || Boolean(activeDrag)}
+                    dropDisabled={isBackingOperationPending || Boolean(activeDrag)}
                     interactionDisabled={mediaControlsDragDisabled}
                     mediaUnavailable={mediaControls.isUnavailable}
                     playbackAccessEnabled={mediaControls.playbackAccessEnabled}
                     playbackState={mediaControls.playbackState}
                     playbackUpdating={mediaControls.isUpdating}
-                    onFocus={(tab) => void focusAudibleTab(tab)}
+                    onOpen={() => void nowPlaying.open()}
                     onTogglePlayback={() => {
                       void mediaControls.togglePlayback()
                         .catch(noticeOnFailure('Playback could not be changed'));
                     }}
-                    onToggleMuted={(tab) => void toggleAudibleTabMuted(tab)}
+                    onToggleMuted={() => void nowPlaying.toggleMuted()}
                   />
                 </motion.div>
               )}

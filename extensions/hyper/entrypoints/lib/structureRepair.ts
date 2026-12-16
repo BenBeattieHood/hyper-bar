@@ -37,16 +37,13 @@ export function decideStructureRepair(
 }
 
 /**
- * Wraps the decision up as a subscriber, holding the attempted gap between
+ * Wraps the decision up as a reaction, holding the attempted gap between
  * commits so the caller does not have to.
  */
-export function watchStructureRepair(
-  read: () => StructureHealth,
-  repair: () => void,
-): () => void {
+export function watchStructureRepair(repair: () => void): (health: StructureHealth) => void {
   let attempted: string | undefined;
-  return () => {
-    const decision = decideStructureRepair(read(), attempted);
+  return (health) => {
+    const decision = decideStructureRepair(health, attempted);
     attempted = decision.attempted;
     if (decision.repair) repair();
   };

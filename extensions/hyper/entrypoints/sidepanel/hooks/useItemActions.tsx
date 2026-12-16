@@ -2,7 +2,6 @@ import { useMemo, useRef, type ReactNode } from 'react';
 import type { BookmarkNode, BrowserTab, Space } from '../../lib/bookmarks';
 import type { SearchItem } from '../../lib/search';
 import { contextMenuAnchor, useContextMenu, type ContextMenuEntry } from '../components/ContextMenu';
-import type { useBrowserState } from './useBrowserState';
 import {
   hyperClipboard,
   itemLocator,
@@ -26,9 +25,28 @@ import {
   type ItemActions,
 } from '../lib/itemActions';
 import { splitBeside, type SplitRows } from '../lib/splitRows';
+import type { SidebarApi } from '../lib/sidebarView';
 import type { DragItemData, SelectableDragItem } from '../types';
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
+type ItemActionSidebar = Pick<
+  SidebarApi,
+  | 'closeTabs'
+  | 'commandCapabilities'
+  | 'copyBookmark'
+  | 'currentWindowId'
+  | 'duplicateTab'
+  | 'favouritesFolderId'
+  | 'installationId'
+  | 'moveTabsIntoTree'
+  | 'reloadTabs'
+  | 'removeBookmark'
+  | 'runBackingOperation'
+  | 'splitTab'
+  | 'submitSelection'
+  | 'tabBackingIds'
+  | 'tabs'
+>;
 
 export interface ItemActionDependencies {
   activeSpace?: Space;
@@ -36,24 +54,6 @@ export interface ItemActionDependencies {
   activeTab?: BrowserTab;
   /** Bookmarks a tab in the active space, as its row's bookmark button does. */
   bookmarkTab(tab: BrowserTab): Promise<void>;
-  browserState: Pick<
-    BrowserStateApi,
-    | 'closeTabs'
-    | 'commandCapabilities'
-    | 'copyBookmark'
-    | 'currentWindowId'
-    | 'duplicateTab'
-    | 'favouritesFolderId'
-    | 'installationId'
-    | 'moveTabsIntoTree'
-    | 'reloadTabs'
-    | 'removeBookmark'
-    | 'runBackingOperation'
-    | 'splitTab'
-    | 'submitSelection'
-    | 'tabBackingIds'
-    | 'tabs'
-  >;
   deleteNode(node: BookmarkNode): void;
   dragSelection(): DragSelectionState;
   dropActions: { perform(request: DropRequest): Promise<void> };
@@ -88,8 +88,17 @@ export function useItemActions(dependencies: ItemActionDependencies): {
   actions: ItemActions;
   menu: ReactNode;
 } {
-  const latest = useRef(dependencies);
-  latest.current = dependencies;
+  const browserState: ItemActionSidebar = {
+    ...useSidebarActions(),
+    commandCapabilities: useSidebarState('commandCapabilities'),
+    currentWindowId: useSidebarState('currentWindowId'),
+    favouritesFolderId: useSidebarState('favouritesFolderId'),
+    installationId: useSidebarState('installationId'),
+    tabBackingIds: useSidebarState('tabBackingIds'),
+    tabs: useSidebarState('tabs'),
+  };
+  const latest = useRef({ ...dependencies, browserState });
+  latest.current = { ...dependencies, browserState };
   const { menu, open } = useContextMenu();
 
   const actions = useMemo<ItemActions>(() => {

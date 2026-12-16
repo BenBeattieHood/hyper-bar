@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { createPageBookmark } from './bookmarkOperations';
 import { isTabBackingBookmark } from './bookmarks';
 import {

@@ -6,6 +6,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react';
+import { preventMiddleClickAutoscroll } from '../lib/itemGesture';
 import { isWithin } from '../lib/listen';
 import { popoverMotion } from './WorkspaceMotion';
 
@@ -96,7 +97,7 @@ export function FavouriteHoverLabel({
           onPointerLeave={onPointerLeave}
           onClick={forward}
           onAuxClick={(event) => event.button === 1 && forward(event)}
-          onMouseDown={(event) => event.button === 1 && event.preventDefault()}
+          onMouseDown={preventMiddleClickAutoscroll}
           onContextMenu={forward}
         >
           <span>{text}</span>

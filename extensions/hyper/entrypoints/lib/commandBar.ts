@@ -1,3 +1,4 @@
+import type { SettingSwitchKey } from './hyperSettings';
 import { urlMatch, type SearchItem } from './search';
 import { normaliseQuery } from './searchText';
 import { isHttpProtocol } from './urlIdentity';
@@ -39,6 +40,10 @@ export interface CommandAction {
   shortcut?: string;
   /** The tab the command acts on, so a host given only its descriptor can still run it. */
   tabId?: number;
+  /** Set instead of `tabId` when the command acts on another window's Now Playing, whose tab no view knows. */
+  nowPlaying?: 'remote';
+  /** The switch the command sets and its new value, so a host given only its descriptor can still run it. */
+  preference?: { key: SettingSwitchKey; value: boolean };
   run: () => void | Promise<void>;
 }
 
@@ -69,6 +74,7 @@ export function selectedResultIndex(
   return index >= 0 ? index : 0;
 }
 
+/** Alt+Enter searches the web for what was typed; Ctrl/Cmd+Enter is left to open the selected result in a new tab. */
 export function isDirectSearchShortcut(event: Pick<
   KeyboardEvent,
   'altKey' | 'ctrlKey' | 'key' | 'metaKey'
@@ -76,7 +82,7 @@ export function isDirectSearchShortcut(event: Pick<
   return event.key === 'Enter' && event.altKey && !event.ctrlKey && !event.metaKey;
 }
 
-/** A modified or middle click, or Ctrl/Cmd+Enter, opens beside the current tab. */
+/** A modified or middle click, or Ctrl/Cmd+Enter, opens a result beside the current tab, as it would a link. */
 export function opensInNewTab(event: Pick<MouseEvent | KeyboardEvent, 'ctrlKey' | 'metaKey'> & {
   button?: number;
 }): boolean {

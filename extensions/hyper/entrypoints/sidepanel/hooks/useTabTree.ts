@@ -1,9 +1,11 @@
+import type { Browser } from 'wxt/browser';
 import { useEffect, useMemo, useRef } from 'react';
 import {
   deriveSpaceTabs,
   deriveWindowSpaceTabTree,
   findBookmarkPathByUrl,
   indexTabsByPageIdentity,
+  spaceUsesAutofolders,
   type BookmarkNode,
   type BrowserTab,
   type Space,
@@ -18,47 +20,51 @@ import {
   type AutoTabFolderIdentity,
 } from '../../lib/autoTabFolders';
 import { tabIdsByFolder } from '../lib/tabFolders';
-import type { useBrowserState } from './useBrowserState';
 import { tabUrl } from '../../lib/urlIdentity';
+import { useSidebarActions, useSidebarState } from './useSidebarView';
 
 const EMPTY_AUTO_TAB_IDENTITIES = new Map<number, AutoTabFolderIdentity>();
 
-type BrowserStateApi = ReturnType<typeof useBrowserState>;
-
 export function useTabTree({
   activeSpace,
-  autofolders,
-  browserState,
   collapsedIds,
   compactCombinedWorkspace,
   nodeMap,
   visibleTree,
 }: {
   activeSpace: Space | undefined;
-  autofolders: boolean;
-  browserState: BrowserStateApi;
   collapsedIds: Set<string>;
   compactCombinedWorkspace: boolean;
   nodeMap: ReadonlyMap<string, BookmarkNode>;
   visibleTree: BookmarkNode[];
 }) {
+  const { moveTabTreeNode } = useSidebarActions();
+  const activeGroupId = useSidebarState('activeGroupId');
+  const bookmarkTree = useSidebarState('bookmarkTree');
+  const commandCapabilities = useSidebarState('commandCapabilities');
+  const currentWindowId = useSidebarState('currentWindowId');
+  const tabBackingIds = useSidebarState('tabBackingIds');
+  const tabBookmarkLinks = useSidebarState('tabBookmarkLinks');
+  const tabSpaceIds = useSidebarState('tabSpaceIds');
+  const tabs = useSidebarState('tabs');
+  const autofolders = spaceUsesAutofolders(activeSpace, useSidebarState('preferences'));
   const settledAutoTabFolderIdentitiesRef = useRef(
     new Map<number, AutoTabFolderIdentity>(),
   );
   const spaceTabs = useMemo(
     () => deriveSpaceTabs(
-      browserState.tabs,
-      browserState.currentWindowId,
-      browserState.activeGroupId,
+      tabs,
+      currentWindowId,
+      activeGroupId,
       activeSpace?.id,
-      browserState.tabSpaceIds,
+      tabSpaceIds,
     ),
     [
       activeSpace?.id,
-      browserState.activeGroupId,
-      browserState.currentWindowId,
-      browserState.tabSpaceIds,
-      browserState.tabs,
+      activeGroupId,
+      currentWindowId,
+      tabSpaceIds,
+      tabs,
     ],
   );
   const displayedSpaceTabs = useMemo(
@@ -73,11 +79,11 @@ export function useTabTree({
   // The model decides which bookmark each tab shows, so the link outlives this view.
   const matchingBookmarksByTabId = useMemo(() => new Map(
     spaceTabs.flatMap((tab) => {
-      const link = tab.id === undefined ? undefined : browserState.tabBookmarkLinks[tab.id];
+      const link = tab.id === undefined ? undefined : tabBookmarkLinks[tab.id];
       const bookmark = link && nodeMap.get(link.bookmarkId);
       return bookmark ? [[tab.id as number, bookmark] as const] : [];
     }),
-  ), [browserState.tabBookmarkLinks, nodeMap, spaceTabs]);
+  ), [tabBookmarkLinks, nodeMap, spaceTabs]);
   const matchingTabsByBookmarkId = useMemo(() => {
     const tabsByBookmarkId = new Map<string, BrowserTab[]>();
     for (const tab of spaceTabs) {
@@ -93,28 +99,28 @@ export function useTabTree({
   const settledAutoTabFolderIdentities = useMemo(
     () => autofolders
       ? settleAutoTabFolderIdentities(
-          browserState.tabs,
+          tabs,
           settledAutoTabFolderIdentitiesRef.current,
         )
       : EMPTY_AUTO_TAB_IDENTITIES,
-    [browserState.tabs, autofolders],
+    [tabs, autofolders],
   );
   useEffect(() => {
     settledAutoTabFolderIdentitiesRef.current = settledAutoTabFolderIdentities;
   }, [settledAutoTabFolderIdentities]);
   const tabTree = useMemo(() => deriveWindowSpaceTabTree(
-    browserState.bookmarkTree,
+    bookmarkTree,
     activeSpace?.id,
     new Set(displayedSpaceTabs.flatMap((tab) => {
       const backingId = tab.id === undefined
         ? undefined
-        : browserState.tabBackingIds[tab.id];
+        : tabBackingIds[tab.id];
       return backingId ? [backingId] : [];
     })),
   ), [
     activeSpace?.id,
-    browserState.bookmarkTree,
-    browserState.tabBackingIds,
+    bookmarkTree,
+    tabBackingIds,
     displayedSpaceTabs,
   ]);
   const tabTreeRootId = tabTree.rootId ?? `tabs:${activeSpace?.id ?? 'none'}`;
@@ -129,7 +135,7 @@ export function useTabTree({
     displayedSpaceTabs.forEach((tab, index) => {
       const backingId = tab.id === undefined
         ? undefined
-        : browserState.tabBackingIds[tab.id];
+        : tabBackingIds[tab.id];
       if (backingId) byNodeId[backingId] = tab;
       if (backingId && nodeMap.has(backingId)) return;
       const node = {
@@ -185,7 +191,7 @@ export function useTabTree({
       tabsByNodeId: byNodeId,
     };
   }, [
-    browserState.tabBackingIds,
+    tabBackingIds,
     collapsedIds,
     nodeMap,
     displayedSpaceTabs,
@@ -195,8 +201,8 @@ export function useTabTree({
     tabTreeRootId,
   ]);
   const { items: tabTreeItems, rows: splitRows } = useMemo(
-    () => splitViewRows(treeItems, tabsByNodeId, browserState.commandCapabilities.splitViewTabs),
-    [browserState.commandCapabilities.splitViewTabs, tabsByNodeId, treeItems],
+    () => splitViewRows(treeItems, tabsByNodeId, commandCapabilities.splitViewTabs),
+    [commandCapabilities.splitViewTabs, tabsByNodeId, treeItems],
   );
   const tabTreeRealIndexes = () => new Map(tabTree.nodes.flatMap((node) =>
     node.index === undefined ? [] : [[node.id, node.index] as const]));
@@ -213,7 +219,7 @@ export function useTabTree({
       autoTabFolderTree?.memberIdsByFolderId.get(nodeId)
         ?.filter((memberId) => realIndexById.has(memberId)) ?? [nodeId]);
     if (realNodeIds.length === 0) return Promise.resolve();
-    return browserState.moveTabTreeNode(activeSpace.id, realNodeIds, realTabTreeDestination(destination));
+    return moveTabTreeNode(activeSpace.id, realNodeIds, realTabTreeDestination(destination));
   };
   const activeSpaceTabsByPageIdentity = useMemo(
     () => indexTabsByPageIdentity(spaceTabs),
@@ -231,6 +237,8 @@ export function useTabTree({
 
   return {
     activeSpaceTabsByPageIdentity,
+    /** Whether the active space groups its top-level tabs by domain. */
+    autofolders,
     autoTabFolderTree,
     matchingBookmarksByTabId,
     matchingTabsByBookmarkId,

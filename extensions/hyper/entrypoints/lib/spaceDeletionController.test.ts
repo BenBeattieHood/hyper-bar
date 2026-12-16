@@ -1,3 +1,4 @@
+import { browser } from './browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookmarkNode } from './bookmarks';
 import { createSpaceDeletionBrowserPort } from './spaceDeletionBrowser';

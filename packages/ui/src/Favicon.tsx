@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useState, type CSSProperties } from 'react';
 
 const fallbackColours = [
   '#c9513b',
@@ -11,14 +11,33 @@ const fallbackColours = [
   '#697538',
 ] as const;
 
-interface TabWithDisplayState {
+/** The colour `url` always gets, by the sum of its character codes. */
+function fallbackColourFor(url: string): string {
+  const total = Array.from(url).reduce((sum, character) => sum + character.charCodeAt(0), 0);
+  return fallbackColours[total % fallbackColours.length] ?? fallbackColours[0];
+}
+
+/** The tab fields the favicon helpers read, so callers can pass any tab shape. */
+export interface FaviconTab {
   id?: number;
   status?: string;
 }
 
-function pickByText(items: readonly [string, ...string[]], text: string): string {
-  const total = Array.from(text).reduce((sum, character) => sum + character.charCodeAt(0), 0);
-  return items[Math.abs(Math.trunc(total)) % items.length] ?? items[0];
+/**
+ * Whether the browser's `_favicon` service can be asked for page icons.
+ * Only an extension page has one, so an embedder without it, such as the site's demos,
+ * turns this off and icons go straight to their initial instead of failing a request each.
+ */
+export const FaviconServiceContext = createContext(true);
+
+/**
+ * The root extension resources resolve against: the extension's own origin,
+ * or the page's when the sidebar runs outside an extension.
+ * A server render has neither, so it uses a placeholder whose icons fail to the initial.
+ */
+function extensionRoot(): string {
+  const runtime = (globalThis as { browser?: { runtime?: { getURL?: (path: string) => string } } }).browser?.runtime;
+  return runtime?.getURL?.('/') ?? `${globalThis.location?.origin ?? 'https://hyper.invalid'}/`;
 }
 
 function initialFor(title: string, url: string): string {
@@ -29,14 +48,6 @@ function initialFor(title: string, url: string): string {
   } catch {
     return '?';
   }
-}
-
-function runtimeRoot(): string {
-  const runtime = (globalThis as typeof globalThis & {
-    browser?: { runtime?: { getURL?: (path: string) => string } };
-  }).browser?.runtime;
-  if (runtime?.getURL) return runtime.getURL('/');
-  return globalThis.location?.origin ? `${globalThis.location.origin}/` : 'https://demo.hyper.local/';
 }
 
 interface FaviconProps {
@@ -56,7 +67,7 @@ export type FaviconAudioStates = Readonly<Record<
 >>;
 
 export function faviconAudioStateForTabs(
-  tabs: readonly TabWithDisplayState[],
+  tabs: readonly FaviconTab[],
   states: FaviconAudioStates,
 ): FaviconAudioState | undefined {
   let paused = false;
@@ -69,26 +80,49 @@ export function faviconAudioStateForTabs(
   return paused ? 'paused' : undefined;
 }
 
-export function faviconLoadingForTabs(tabs: readonly TabWithDisplayState[]): boolean {
+export function faviconLoadingForTabs(tabs: readonly FaviconTab[]): boolean {
   return tabs.some((tab) => tab.status === 'loading');
 }
 
+/**
+ * Whether the browser behind `extensionRoot` serves `_favicon`: Chromium browsers do,
+ * Firefox and Safari extensions do not.
+ */
+export function browserHasFaviconService(extensionRoot: string): boolean {
+  try {
+    const { protocol } = new URL(extensionRoot);
+    return protocol !== 'moz-extension:' && protocol !== 'safari-web-extension:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The icon address `pageUrl` declared, when Hyper may load it itself: inline data,
+ * Hyper's own resources, or, only where there is no `_favicon` service, an address on the page's own origin.
+ * A page names its icon, and Hyper's request carries Hyper's standing with every site,
+ * so where the browser keeps its own `_favicon` copy, Hyper never asks the site.
+ */
 export function accessibleFaviconSource(
   sourceUrl: string | undefined,
   extensionRoot: string,
+  pageUrl: string | undefined,
+  faviconService: boolean,
 ): string | undefined {
   if (!sourceUrl) return undefined;
+  const originOf = (url: URL) => `${url.protocol}//${url.host}`;
   try {
     const source = new URL(sourceUrl, extensionRoot);
-    if (source.protocol !== 'chrome-extension:' && source.protocol !== 'moz-extension:') {
-      return sourceUrl;
-    }
-    const currentExtension = new URL(extensionRoot);
-    return source.protocol === currentExtension.protocol && source.host === currentExtension.host
+    if (source.protocol === 'data:') return sourceUrl;
+    if (originOf(source) === originOf(new URL(extensionRoot))) return sourceUrl;
+    return !faviconService
+      && pageUrl
+      && (source.protocol === 'https:' || source.protocol === 'http:')
+      && originOf(source) === originOf(new URL(pageUrl))
       ? sourceUrl
       : undefined;
   } catch {
-    return sourceUrl;
+    return undefined;
   }
 }
 
@@ -100,11 +134,12 @@ export function Favicon({
   size = 'small',
   sourceUrl,
 }: FaviconProps) {
-  const extensionRoot = runtimeRoot();
-  const accessibleSource = accessibleFaviconSource(sourceUrl, extensionRoot);
+  const root = extensionRoot();
+  const faviconService = useContext(FaviconServiceContext) && browserHasFaviconService(root);
+  const accessibleSource = accessibleFaviconSource(sourceUrl, root, url, faviconService);
   const fallbackSrc = new URL(
     `_favicon/?pageUrl=${encodeURIComponent(url)}&size=${size === 'large' ? 32 : 16}`,
-    extensionRoot,
+    root,
   ).href;
   const [sourceFailed, setSourceFailed] = useState(false);
   const [fallbackFailed, setFallbackFailed] = useState(false);
@@ -116,12 +151,12 @@ export function Favicon({
 
   const usingSource = Boolean(accessibleSource && !sourceFailed);
   const src = usingSource ? accessibleSource as string : fallbackSrc;
-  const showingFallbackText = !usingSource && fallbackFailed;
+  const showingFallbackText = !usingSource && (fallbackFailed || !faviconService);
 
   return (
     <span
       className={`favicon favicon-${size}${showingFallbackText ? '' : ' has-image'}${loading ? ' is-loading' : ''}`}
-      style={{ '--favicon-colour': pickByText(fallbackColours, url) } as CSSProperties}
+      style={{ '--favicon-colour': fallbackColourFor(url) } as CSSProperties}
       aria-hidden="true"
     >
       <span className="favicon-visual">

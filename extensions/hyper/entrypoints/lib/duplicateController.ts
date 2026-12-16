@@ -1,3 +1,7 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
+import type { DedupeWinnerPlacement } from './dedupeWinnerPlacement';
+import type { DeduplicationLevel } from './preferences';
 import type { TabOwnership } from './tabOwnership';
 import type { TimedMessages } from './timedMessages';
 import { isBlankTabPage, tabById } from './tabs';
@@ -47,6 +51,14 @@ export function allowsDuplicate(origin: NewTabOrigin): boolean {
   return origin === 'background-link' || origin === 'duplicate' || origin === 'external';
 }
 
+/**
+ * At Max, only a copy made on purpose, by Duplicate or Alt, is kept with an
+ * offer; a link opened in the background or from another app is prevented.
+ */
+export function preventsDuplicate(origin: NewTabOrigin, level: DeduplicationLevel): boolean {
+  return level === 'max' && (origin === 'background-link' || origin === 'external');
+}
+
 /** A countdown is only offered while its tab is still in the window it was offered to. */
 type DuplicateTab = Pick<Browser.tabs.Tab, 'id' | 'pendingUrl' | 'url' | 'windowId'>;
 
@@ -75,14 +87,17 @@ export function duplicateOriginal(
 }
 
 export interface DuplicateControllerDependencies {
+  /** Read as each copy opens, so a changed setting applies to the next one. */
+  deduplication(): DeduplicationLevel;
   getTabOwnership(tabId: number): Promise<TabOwnership | undefined>;
   messages: Pick<TimedMessages, 'offer'>;
   now?: () => number;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
+  winnerPlacement: Pick<DedupeWinnerPlacement, 'remember' | 'restore'>;
 }
 
 export interface DuplicateController {
-  /** Keeps a copy the user asked for, offering a brief chance to dedupe it. */
+  /** Keeps a copy the user asked for, offering a brief chance to dedupe it, unless deduplication is off. */
   allow(tabId: number): Promise<boolean>;
   /** Whether a tab is still settling on the page the user opened it for. */
   isCandidate(tabId: number): boolean;
@@ -90,6 +105,8 @@ export interface DuplicateController {
   isCandidateAt(tabId: number, url: string): Promise<boolean>;
   /** `url` is the page the tab was opened for, when the browser has said. */
   markCandidate(tabId: number, url?: string): void;
+  /** Whether the deduplication setting closes a copy opened this way instead of offering to. */
+  prevents(origin: NewTabOrigin): boolean;
   /** A navigation after the first load, unless a redirect, is the user's own. */
   noteCommit(details: {
     frameId: number;
@@ -170,20 +187,34 @@ export function createDuplicateController(
     return original && { original, subject };
   };
 
-  /** Closes the copy the user kept, showing them the tab it copied if they were on it. */
-  const dedupe = (tabId: number, windowId: number) => dependencies.queueMutation(async () => {
-    const found = await findOriginal(tabId);
-    if (!found || found.subject.tab.windowId !== windowId) {
-      throw new Error('This tab no longer duplicates another tab here.');
-    }
-    if (found.subject.tab.active && found.original.id !== undefined) {
-      await browser.tabs.update(found.original.id, { active: true });
-    }
-    await browser.tabs.remove(tabId);
-  });
+  /**
+   * Closes the copy the user kept, showing them the tab it copied if they were
+   * on it, and the tab it copied takes its place.
+   */
+  const dedupe = async (tabId: number, windowId: number) => {
+    const place = await dependencies.queueMutation(async () => {
+      const found = await findOriginal(tabId);
+      if (!found || found.subject.tab.windowId !== windowId || found.original.id === undefined) {
+        throw new Error('This tab no longer duplicates another tab here.');
+      }
+      const spaceId = found.subject.ownership?.spaceId;
+      const remembered = spaceId
+        ? await dependencies.winnerPlacement.remember(found.subject.tab, found.original.id, spaceId)
+          .catch(() => undefined)
+        : undefined;
+      if (found.subject.tab.active) {
+        await browser.tabs.update(found.original.id, { active: true });
+      }
+      await browser.tabs.remove(tabId);
+      return remembered;
+    });
+    if (place) await dependencies.winnerPlacement.restore(place);
+  };
 
   return {
+    prevents: (origin) => preventsDuplicate(origin, dependencies.deduplication()),
     async allow(tabId) {
+      if (dependencies.deduplication() === 'none') return false;
       const found = await findOriginal(tabId);
       if (!found) return false;
       const { windowId } = found.subject.tab;

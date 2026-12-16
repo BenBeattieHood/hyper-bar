@@ -117,6 +117,23 @@ test('a drag carrying several rows closes them all, and they land together', asy
   });
 });
 
+// The browser can also start a native drag on a row that slid under a press meant for another.
+test('a drag that starts on a row outside the selection carries that row alone, and selects it', async () => {
+  await withSidebar(async ({ fixture, page }) => {
+    await row(page, fixture.alphaId).click({ modifiers: ['ControlOrMeta'] });
+    await expect(row(page, fixture.alphaId)).toHaveAttribute('aria-selected', 'true');
+
+    await row(page, fixture.betaId).focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator(`[data-bookmark-node-id="${fixture.betaId}"]`).first()).toHaveClass(/is-dragging/);
+
+    await expect(row(page, fixture.betaId)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, fixture.alphaId)).toHaveAttribute('aria-selected', 'false');
+    await expect(listItem(page, fixture.alphaId)).not.toHaveCSS('height', '0px');
+    await page.keyboard.press('Escape');
+  });
+});
+
 test('a selection whose last row sits just above an empty folder drops inside it', async () => {
   await withSidebar(async ({ fixture, page, worker }) => {
     await row(page, fixture.betaId).click({ modifiers: ['ControlOrMeta'] });

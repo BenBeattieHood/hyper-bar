@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { deriveSpaces, shownSpaces } from './bookmarks';
 import type { OpenTabInSpaceOptions } from './bookmarkOperations';
 import type { DuplicateController } from './duplicateController';
@@ -34,6 +36,44 @@ export function createOwnedTabActions(dependencies: OwnedTabActionDependencies) 
     tabBookmarkLinks,
   } = dependencies;
 
+  /** Shows the space's open tab for the page, if it has one, and gives it back. */
+  const reuseOpenTab = async (
+    options: OwnedTabOpenOptions,
+    identity: string,
+    destinationSpaceId: string,
+    context: { incognito: boolean; windowId: number },
+  ): Promise<Browser.tabs.Tab | undefined> => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const tabs = await browser.tabs.query({});
+      const ownerships = await loadTabOwnerships(tabs);
+      const reusable = findReusableTab(
+        tabs.filter((tab) => tab.id !== undefined && ownerships[tab.id]?.spaceId === destinationSpaceId),
+        identity,
+        context,
+        options.reuse,
+      );
+      if (reusable?.id === undefined) return undefined;
+      const [latest, latestOwnership] = await Promise.all([
+        tabById(reusable.id),
+        getTabOwnership(reusable.id),
+      ]);
+      if (
+        latest &&
+        normaliseUrl(tabUrl(latest)) === identity &&
+        latestOwnership?.spaceId === destinationSpaceId
+      ) {
+        await persistWindowActiveSpace(latest.windowId, destinationSpaceId);
+        if (options.active) {
+          await browser.windows.update(latest.windowId, { focused: true }).catch(() => undefined);
+          await browser.tabs.update(latest.id as number, { active: true });
+        }
+        await tabBookmarkLinks.claim(latest.id as number);
+        return latest;
+      }
+    }
+    return undefined;
+  };
+
   const openTabInSpace = async (
     options: OwnedTabOpenOptions,
   ): Promise<{ tab: Browser.tabs.Tab; created: boolean }> => {
@@ -59,34 +99,15 @@ export function createOwnedTabActions(dependencies: OwnedTabActionDependencies) 
       windowId: options.windowId,
     };
 
+    let reuseFailed = false;
     if (!options.forceNew) {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const tabs = await browser.tabs.query({});
-        const ownerships = await loadTabOwnerships(tabs);
-        const reusable = findReusableTab(
-          tabs.filter((tab) => tab.id !== undefined && ownerships[tab.id]?.spaceId === destinationSpaceId),
-          identity,
-          context,
-          options.reuse,
-        );
-        if (reusable?.id === undefined) break;
-        const [latest, latestOwnership] = await Promise.all([
-          tabById(reusable.id),
-          getTabOwnership(reusable.id),
-        ]);
-        if (
-          latest &&
-          normaliseUrl(tabUrl(latest)) === identity &&
-          latestOwnership?.spaceId === destinationSpaceId
-        ) {
-          await persistWindowActiveSpace(latest.windowId, destinationSpaceId);
-          if (options.active) {
-            await browser.windows.update(latest.windowId, { focused: true }).catch(() => undefined);
-            await browser.tabs.update(latest.id as number, { active: true });
-          }
-          await tabBookmarkLinks.claim(latest.id as number);
-          return { tab: latest, created: false };
-        }
+      try {
+        const reused = await reuseOpenTab(options, identity, destinationSpaceId, context);
+        if (reused) return { tab: reused, created: false };
+      } catch (error) {
+        // The open tab could not be shown, so the page gets its best chance in a new tab instead.
+        console.warn('Hyper could not switch to the open tab, so it is opening the page in a new tab.', error);
+        reuseFailed = true;
       }
     }
 
@@ -98,12 +119,20 @@ export function createOwnedTabActions(dependencies: OwnedTabActionDependencies) 
       ...(options.splitWith && { index: options.splitWith.index + 1, splitWithTabId: options.splitWith.id }),
     } as Browser.tabs.CreateProperties);
     if (created.id !== undefined) {
-      markIntentionalTab(created.id);
-      await persistWindowActiveSpace(created.windowId, destinationSpaceId);
-      await routeTab(created.id, destinationSpaceId);
-      // Hyper opened this page for the user, so a bookmark of it links without a notice.
-      await tabBookmarkLinks.claim(created.id);
-      if (options.forceNew) await duplicateController.allow(created.id);
+      const createdId = created.id;
+      try {
+        markIntentionalTab(createdId);
+        await persistWindowActiveSpace(created.windowId, destinationSpaceId);
+        await routeTab(createdId, destinationSpaceId);
+        // Hyper opened this page for the user, so a bookmark of it links without a notice.
+        await tabBookmarkLinks.claim(createdId, options.url);
+        // A fallback stands in for a tab that would not show, so deduplication must not send the user back to it.
+        if (options.forceNew || reuseFailed) await duplicateController.allow(createdId);
+      } catch (error) {
+        // A tab Hyper could not place in its space is cancelled rather than left stray.
+        await browser.tabs.remove(createdId).catch(() => undefined);
+        throw error;
+      }
     }
     return {
       tab: created.id === undefined

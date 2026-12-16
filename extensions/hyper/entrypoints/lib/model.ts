@@ -1,4 +1,4 @@
-import { atom, createStore } from 'jotai/vanilla';
+import type { Browser } from 'wxt/browser';
 import {
   deriveBookmarkState,
   deriveSpaces,
@@ -20,6 +20,14 @@ import {
 } from './groupOwnership';
 import { preserveIdentity } from './modelIdentity';
 import {
+  createModelStore,
+  identityModelAtom,
+  modelAtom,
+  modelSource,
+  type ModelReader,
+  type ModelStore,
+} from './modelStore';
+import {
   emptyCommandStatusTable,
   retainCommandStatuses,
   settleCommand,
@@ -39,7 +47,7 @@ import {
   type BrowserCommandCapabilities,
 } from './browserCommandCapabilities';
 import type { TabContentSnapshots } from './tabContent';
-import type { TabMediaStates } from './mediaState';
+import type { NowPlayingReturn, TabMediaStates } from './mediaState';
 import type { SearchItem } from './search';
 import type { SearchSelectionHistory } from './searchSelection';
 import type { RecentlyClosedTab } from './recentlyClosed';
@@ -78,6 +86,8 @@ export interface RuntimeMetadata {
   /** This installation's ID, which names the tabs it backs among other sessions'. */
   installationId?: string;
   mediaControlAvailable: boolean;
+  /** Where to go back to after switching to another window's Now Playing, while that still stands. */
+  mediaReturn: NowPlayingReturn | null;
   mediaRetainedTabIds: Readonly<Record<number, number>>;
   mediaStates: TabMediaStates;
   /** Tabs whose page neither answers Hyper's content script nor lets Hyper script it. */
@@ -148,6 +158,7 @@ export const emptyRuntimeMetadata: RuntimeMetadata = {
   groupOwnership: emptyGroupOwnershipRegistry,
   historySearchItems: [],
   mediaControlAvailable: false,
+  mediaReturn: null,
   mediaRetainedTabIds: {},
   mediaStates: {},
   mediaUnreachableTabIds: [],
@@ -194,12 +205,17 @@ export function classifyLiveTab(
   return entry!.disposition;
 }
 
-export function deriveHyperBookmarkModel(sources: HyperModelSources): HyperBookmarkModel {
-  const state = deriveBookmarkState(sources.browser.bookmarkTree, Object.fromEntries(liveSpaceColours(
-    sources.browser.tabGroups,
-    groupOwnerships(sources.runtime.groupOwnership),
+/** The Hyper model parsed from bookmarks, coloured by the live groups that show each space. */
+export function deriveHyperBookmarkModel(
+  bookmarkTree: BookmarkNode[],
+  tabGroups: Browser.tabGroups.TabGroup[],
+  groupOwnership: GroupOwnershipRegistry,
+): HyperBookmarkModel {
+  const state = deriveBookmarkState(bookmarkTree, Object.fromEntries(liveSpaceColours(
+    tabGroups,
+    groupOwnerships(groupOwnership),
   )));
-  const structure = findHyperBookmarkStructure(sources.browser.bookmarkTree);
+  const structure = findHyperBookmarkStructure(bookmarkTree);
   const { spaces } = state;
   return {
     backings: deriveTabBackings(spaces),
@@ -215,44 +231,76 @@ export function deriveHyperBookmarkModel(sources: HyperModelSources): HyperBookm
   };
 }
 
-function deriveProjection(
-  sources: HyperModelSources,
+/** Whether each observed tab is owned, unowned or Hyper's own page, by the backings `hyper` holds. */
+export function deriveTabDispositions(
+  hyper: Pick<HyperBookmarkModel, 'backings' | 'spaces'>,
+  browser: Pick<BrowserObservation, 'extensionOrigin' | 'tabs' | 'windows'>,
+  ownerships: RuntimeMetadata['tabOwnerships'],
+): ReadonlyMap<number, TabDisposition> {
+  return tabDispositionsById(classifyObservedTabs({
+    backings: hyper.backings,
+    extensionOrigin: browser.extensionOrigin,
+    knownSpaceIds: new Set(hyper.spaces.map((space) => space.id)),
+    normalWindowIds: normalWindowIds(browser.windows),
+    ownerships,
+    tabs: browser.tabs,
+  }));
+}
+
+type TabBookmarkState = ReturnType<typeof deriveTabBookmarkState>;
+
+/** Each owned tab's bookmark link, name and titles (build-spec §14). */
+function deriveTabBookmarks(
   hyper: HyperBookmarkModel,
-): HyperProjection {
-  const normalWindows = normalWindowIds(sources.browser.windows);
-  const { links, names, pageTitles, titles } = deriveTabBookmarkState({
+  ownerships: RuntimeMetadata['tabOwnerships'],
+  tabs: BrowserTab[],
+): TabBookmarkState {
+  return deriveTabBookmarkState({
     backingNodes: new Map(hyper.spaces.flatMap((space) =>
       tabBackings(space).map((node) => [node.id, node] as const))),
     favourites: hyper.favourites,
     globalBookmarks: hyper.globalBookmarks,
     localBookmarksBySpaceId: hyper.localBookmarksBySpaceId,
-    ownerships: sources.runtime.tabOwnerships,
-    tabs: sources.browser.tabs,
+    ownerships,
+    tabs,
   });
+}
+
+/** The derived half of a snapshot, from the health, dispositions and tab bookmark state it was built from. */
+function assembleProjection(
+  structureHealth: StructureHealth,
+  tabDispositions: ReadonlyMap<number, TabDisposition>,
+  { links, names, pageTitles, titles }: TabBookmarkState,
+): HyperProjection {
   return {
-    structureHealth: assessStructureHealth(sources.browser.bookmarkTree),
+    structureHealth,
     tabBookmarkLinks: links,
-    tabDispositions: tabDispositionsById(classifyObservedTabs({
-      backings: hyper.backings,
-      extensionOrigin: sources.browser.extensionOrigin,
-      knownSpaceIds: new Set(hyper.spaces.map((space) => space.id)),
-      normalWindowIds: normalWindows,
-      ownerships: sources.runtime.tabOwnerships,
-      tabs: sources.browser.tabs,
-    })),
+    tabDispositions,
     tabNames: names,
     tabPageTitles: pageTitles,
     tabTitles: titles,
   };
 }
 
+/** The snapshot a store would hold at `revision`, derived by the same functions its atoms use. */
 export function materialiseHyperModel(
   revision: number,
   sources: HyperModelSources,
   commands: CommandStatusTable = emptyCommandStatusTable,
 ): HyperModelSnapshot {
-  const hyper = deriveHyperBookmarkModel(sources);
-  return { ...sources, commands, derived: deriveProjection(sources, hyper), hyper, revision };
+  const { browser, runtime } = sources;
+  const hyper = deriveHyperBookmarkModel(browser.bookmarkTree, browser.tabGroups, runtime.groupOwnership);
+  return {
+    ...sources,
+    commands,
+    derived: assembleProjection(
+      assessStructureHealth(browser.bookmarkTree),
+      deriveTabDispositions(hyper, browser, runtime.tabOwnerships),
+      deriveTabBookmarks(hyper, runtime.tabOwnerships, browser.tabs),
+    ),
+    hyper,
+    revision,
+  };
 }
 
 /** What the model calls a tab while it still shows `url`'s page: the name it shows, whoever gave it, and its page's own title. */
@@ -271,7 +319,14 @@ export function normalWindowTabs(
   return snapshot.browser.tabs.filter((tab) => tab.windowId === windowId);
 }
 
-export function modelTabTitles(snapshot: HyperModelSnapshot, tabId: number, url: string): ModelTabTitles {
+export function modelTabTitles(
+  snapshot: {
+    browser: Pick<BrowserObservation, 'tabs'>;
+    derived: Pick<HyperProjection, 'tabNames' | 'tabPageTitles'>;
+  },
+  tabId: number,
+  url: string,
+): ModelTabTitles {
   const tab = snapshot.browser.tabs.find((candidate) => candidate.id === tabId);
   if (!tab || !urlsRepresentSamePage(tabUrl(tab), url)) return {};
   const name = snapshot.derived.tabNames.get(tabId);
@@ -282,61 +337,87 @@ export function modelTabTitles(snapshot: HyperModelSnapshot, tabId: number, url:
   };
 }
 
-export const hyperModelSourcesAtom = atom<HyperModelSources>(emptyHyperModelSources);
-export const browserObservationRootAtom = atom((get) => get(hyperModelSourcesAtom).browser);
-export const runtimeMetadataRootAtom = atom((get) => get(hyperModelSourcesAtom).runtime);
-export const bookmarkTreeAtom = atom((get) => get(browserObservationRootAtom).bookmarkTree);
-export const browserTabGroupsAtom = atom((get) => get(browserObservationRootAtom).tabGroups);
-export const browserTabsAtom = atom((get) => get(hyperModelSourcesAtom).browser.tabs);
-export const browserWindowsAtom = atom((get) => get(browserObservationRootAtom).windows);
-export const runtimeGroupOwnershipAtom = atom((get) => get(runtimeMetadataRootAtom).groupOwnership);
-export const runtimeTabOwnershipsAtom = atom((get) => get(runtimeMetadataRootAtom).tabOwnerships);
-export const hyperModelCommandsAtom = atom<CommandStatusTable>(emptyCommandStatusTable);
-export const hyperModelRevisionRootAtom = atom(0);
+/**
+ * The committed inputs: everything a revision holds that is not derived from
+ * the rest. A commit writes only this atom, once, so every slice and
+ * derivation below moves to the new revision together.
+ */
+interface HyperModelRoot {
+  commands: CommandStatusTable;
+  revision: number;
+  sources: HyperModelSources;
+}
 
-export const hyperBookmarkModelAtom = atom<HyperBookmarkModel>((get) => {
-  const bookmarkTree = get(bookmarkTreeAtom);
-  const tabGroups = get(browserTabGroupsAtom);
-  const groupOwnership = get(runtimeGroupOwnershipAtom);
-  return deriveHyperBookmarkModel({
-    browser: { ...emptyBrowserObservation, bookmarkTree, tabGroups },
-    runtime: { ...emptyRuntimeMetadata, groupOwnership },
-  });
+const hyperModelRootSource = modelSource<HyperModelRoot>({
+  commands: emptyCommandStatusTable,
+  revision: 0,
+  sources: emptyHyperModelSources,
 });
-export const hyperProjectionAtom = atom<HyperProjection>((get) =>
-  deriveProjection({
-    browser: {
-      ...emptyBrowserObservation,
-      bookmarkTree: get(bookmarkTreeAtom),
-      extensionOrigin: get(browserObservationRootAtom).extensionOrigin,
-      tabs: get(browserTabsAtom),
-      windows: get(browserWindowsAtom),
-    },
-    runtime: {
-      ...emptyRuntimeMetadata,
-      groupOwnership: get(runtimeGroupOwnershipAtom),
-      tabOwnerships: get(runtimeTabOwnershipsAtom),
-    },
-  }, get(hyperBookmarkModelAtom)));
 
-export const hyperModelAtom = atom<HyperModelSnapshot>((get) => ({
-  ...get(hyperModelSourcesAtom),
-  commands: get(hyperModelCommandsAtom),
-  derived: get(hyperProjectionAtom),
-  hyper: get(hyperBookmarkModelAtom),
-  revision: get(hyperModelRevisionRootAtom),
-}));
+export const hyperRevisionAtom = modelAtom((get) => get(hyperModelRootSource).revision);
+export const commandStatusesAtom = modelAtom((get) => get(hyperModelRootSource).commands);
+export const browserObservationAtom = modelAtom((get) => get(hyperModelRootSource).sources.browser);
+export const runtimeMetadataAtom = modelAtom((get) => get(hyperModelRootSource).sources.runtime);
 
-export const hyperRevisionAtom = atom((get) => get(hyperModelRevisionRootAtom));
-export const commandStatusesAtom = atom((get) => get(hyperModelCommandsAtom));
-export const favouritesAtom = atom((get) => get(hyperBookmarkModelAtom).favourites);
-export const spacesAtom = atom((get) => get(hyperBookmarkModelAtom).spaces);
-export const structureHealthAtom = atom((get) => get(hyperProjectionAtom).structureHealth);
-export const tabBookmarkLinksAtom = atom((get) => get(hyperProjectionAtom).tabBookmarkLinks);
-export const tabDispositionsAtom = atom((get) => get(hyperProjectionAtom).tabDispositions);
-export const tabNamesAtom = atom((get) => get(hyperProjectionAtom).tabNames);
-export const tabPageTitlesAtom = atom((get) => get(hyperProjectionAtom).tabPageTitles);
-export const tabTitlesAtom = atom((get) => get(hyperProjectionAtom).tabTitles);
+export const bookmarkTreeAtom = modelAtom((get) => get(browserObservationAtom).bookmarkTree);
+export const browserTabsAtom = modelAtom((get) => get(browserObservationAtom).tabs);
+export const browserWindowsAtom = modelAtom((get) => get(browserObservationAtom).windows);
+export const tabGroupsAtom = modelAtom((get) => get(browserObservationAtom).tabGroups);
+export const extensionOriginAtom = modelAtom((get) => get(browserObservationAtom).extensionOrigin);
+export const preferencesAtom = modelAtom((get) => get(runtimeMetadataAtom).preferences);
+export const tabOwnershipsAtom = modelAtom((get) => get(runtimeMetadataAtom).tabOwnerships);
+export const groupOwnershipAtom = modelAtom((get) => get(runtimeMetadataAtom).groupOwnership);
+
+export const hyperBookmarkModelAtom = identityModelAtom((get) => deriveHyperBookmarkModel(
+  get(bookmarkTreeAtom),
+  get(tabGroupsAtom),
+  get(groupOwnershipAtom),
+));
+export const favouritesAtom = modelAtom((get) => get(hyperBookmarkModelAtom).favourites);
+export const spacesAtom = modelAtom((get) => get(hyperBookmarkModelAtom).spaces);
+
+export const structureHealthAtom = identityModelAtom((get) => assessStructureHealth(get(bookmarkTreeAtom)));
+
+export const tabDispositionsAtom = identityModelAtom((get) => deriveTabDispositions(
+  get(hyperBookmarkModelAtom),
+  {
+    extensionOrigin: get(extensionOriginAtom),
+    tabs: get(browserTabsAtom),
+    windows: get(browserWindowsAtom),
+  },
+  get(tabOwnershipsAtom),
+));
+
+const tabBookmarkStateAtom = identityModelAtom((get) => deriveTabBookmarks(
+  get(hyperBookmarkModelAtom),
+  get(tabOwnershipsAtom),
+  get(browserTabsAtom),
+));
+
+export const tabBookmarkLinksAtom = modelAtom((get) => get(tabBookmarkStateAtom).links);
+
+export const hyperProjectionAtom = identityModelAtom((get) => assembleProjection(
+  get(structureHealthAtom),
+  get(tabDispositionsAtom),
+  get(tabBookmarkStateAtom),
+));
+
+/** `modelTabTitles` at the model's current revision, reading only the tab and projection slices. */
+export function readModelTabTitles(model: ModelReader, tabId: number, url: string): ModelTabTitles {
+  return modelTabTitles({ browser: { tabs: model.read(browserTabsAtom) }, derived: model.read(hyperProjectionAtom) }, tabId, url);
+}
+
+/** The whole committed revision, for a reader that needs more than one slice at once. */
+export const hyperModelAtom = modelAtom((get): HyperModelSnapshot => {
+  const { commands, revision, sources } = get(hyperModelRootSource);
+  return {
+    ...sources,
+    commands,
+    derived: get(hyperProjectionAtom),
+    hyper: get(hyperBookmarkModelAtom),
+    revision,
+  };
+});
 
 export interface CommandSettlement {
   commandId: string;
@@ -351,85 +432,54 @@ export interface HyperModelCommit {
   sources: HyperModelSources;
 }
 
-export const commitHyperModelAtom = atom(
-  null,
-  (get, set, commit: HyperModelCommit): HyperModelSnapshot => {
-    const previous = get(hyperModelAtom);
-    const revision = previous.revision + 1;
-    const commands = retainCommandStatuses((commit.settle ?? []).reduce(
-      (table, settlement) => settleCommand(table, settlement.commandId, settlement, revision),
-      previous.commands,
-    ));
-    set(hyperModelSourcesAtom, preserveIdentity(
-      { browser: previous.browser, runtime: previous.runtime },
-      commit.sources,
-    ));
-    set(hyperModelCommandsAtom, commands);
-    set(hyperModelRevisionRootAtom, revision);
-    return get(hyperModelAtom);
-  },
-);
-
 /**
- * Command bookkeeping advances the revision without re-deriving the tree, so a
- * view observes `pending` through the same ordered channel as everything else.
+ * The background's one model. Its root is private, so `commit` and
+ * `setCommandStatuses` are the only ways a revision advances; every other
+ * writer it mints is for a signal.
  */
-export const setCommandStatusesAtom = atom(
-  null,
-  (get, set, commands: CommandStatusTable): HyperModelSnapshot => {
-    const previous = get(hyperModelAtom);
-    set(hyperModelCommandsAtom, retainCommandStatuses(commands));
-    set(hyperModelRevisionRootAtom, previous.revision + 1);
-    return get(hyperModelAtom);
-  },
-);
+export interface HyperModel extends ModelStore {
+  commit(commit: HyperModelCommit): HyperModelSnapshot;
+  /**
+   * Command bookkeeping advances the revision without re-deriving the tree, so a
+   * view observes `pending` through the same ordered channel as everything else.
+   */
+  setCommandStatuses(commands: CommandStatusTable): HyperModelSnapshot;
+}
 
-export const inPageSidebarPreferencesAtom = atom((get) => {
-  const { inPageSidebar, inPageSidebarWidth } = get(runtimeMetadataRootAtom).preferences;
-  return { enabled: inPageSidebar, width: inPageSidebarWidth };
-});
-export const mediaControllerInputAtom = atom((get) => get(browserTabsAtom));
-export const tabContentInputAtom = atom((get) => ({
-  pageTextSearch: get(runtimeMetadataRootAtom).preferences.pageTextSearch,
-  tabContentVersions: get(runtimeMetadataRootAtom).tabContentVersions,
-  tabs: get(browserTabsAtom),
-}));
-export const spaceWindowMaintenanceInputAtom = atom((get) => ({
-  activeSpaceIds: get(runtimeMetadataRootAtom).activeSpaceIds,
-  commands: get(commandStatusesAtom),
-  groupOwnership: get(runtimeGroupOwnershipAtom),
-  spaces: get(spacesAtom),
-  tabGroups: get(browserTabGroupsAtom),
-  windows: get(browserWindowsAtom),
-}));
-export const splitViewInputAtom = atom((get) => ({
-  bookmarkTree: get(bookmarkTreeAtom),
-  commandCapabilities: get(runtimeMetadataRootAtom).commandCapabilities,
-  commands: get(commandStatusesAtom),
-  tabOwnerships: get(runtimeTabOwnershipsAtom),
-  tabs: get(browserTabsAtom),
-}));
-export const tabStripOrderInputAtom = atom((get) => ({
-  autofolders: get(runtimeMetadataRootAtom).preferences.autofolders,
-  browserTabs: get(browserTabsAtom),
-  spaces: get(spacesAtom),
-  tabDispositions: get(tabDispositionsAtom),
-  tabOwnerships: get(runtimeTabOwnershipsAtom),
-  syncTabStripOrder: get(runtimeMetadataRootAtom).preferences.syncTabStripOrder,
-}));
-export const mediaAccessInputAtom = atom((get) => ({
-  mediaStates: get(runtimeMetadataRootAtom).mediaStates,
-  mediaUnreachableTabIds: get(runtimeMetadataRootAtom).mediaUnreachableTabIds,
-  tabs: get(browserTabsAtom),
-  timedMessages: get(runtimeMetadataRootAtom).timedMessages,
-}));
-
-export type HyperModelStore = ReturnType<typeof createStore>;
-
-export function createHyperModelStore(
+/** A model at revision zero over `initialSources`, holding its root's only writer. */
+export function createHyperModel(
   initialSources: HyperModelSources = emptyHyperModelSources,
-): HyperModelStore {
-  const store = createStore();
-  store.set(hyperModelSourcesAtom, initialSources);
-  return store;
+): HyperModel {
+  const store = createModelStore();
+  const root = store.writer(hyperModelRootSource);
+  root.set({ commands: emptyCommandStatusTable, revision: 0, sources: initialSources });
+  return {
+    ...store,
+    commit: (commit) => {
+      const previous = root.get();
+      const revision = previous.revision + 1;
+      const commands = retainCommandStatuses((commit.settle ?? []).reduce(
+        (table, settlement) => settleCommand(table, settlement.commandId, settlement, revision),
+        previous.commands,
+      ));
+      // Every reconciliation re-reads, so an unchanged browser still arrives as
+      // new objects. Keeping the previous references lets a view trust identity
+      // to mean change, and lets each derived atom skip work whose inputs held.
+      root.set({
+        commands,
+        revision,
+        sources: preserveIdentity(previous.sources, commit.sources),
+      });
+      return store.read(hyperModelAtom);
+    },
+    setCommandStatuses: (commands) => {
+      const previous = root.get();
+      root.set({
+        ...previous,
+        commands: retainCommandStatuses(commands),
+        revision: previous.revision + 1,
+      });
+      return store.read(hyperModelAtom);
+    },
+  };
 }

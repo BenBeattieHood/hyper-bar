@@ -1,10 +1,13 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { isRecord } from './collections';
 import { sessionStorageArea } from './sessionValues';
 import { createCoalescedAsyncRunner } from './async';
 import type { BrowserTab } from './bookmarks';
 import type { MediaController } from './mediaController';
 import { mediaTargetForWindow, nowPlayingTab, tabMediaUrl } from './mediaState';
-import { hyperModelAtom, mediaAccessInputAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import { browserTabsAtom, runtimeMetadataAtom, type BrowserObservation, type RuntimeMetadata } from './model';
+import { identityModelAtom, type ModelReader } from './modelStore';
 import { scriptingReady, usesScriptingPermission } from './scriptingAccess';
 import type { TimedMessages } from './timedMessages';
 import { isHttpProtocol } from './urlIdentity';
@@ -30,12 +33,12 @@ export interface MediaAccessOffersDependencies {
   media: Pick<MediaController, 'reinspect'>;
   messages: Pick<TimedMessages, 'current' | 'dismiss' | 'offer'>;
   /** Settles once a newly granted scripting API can be used, however that turns out. */
+  model: ModelReader;
   scriptingReady?: () => Promise<unknown>;
-  store: HyperModelStore;
 }
 
 export interface MediaAccessOffers {
-  /** Looks at every window now. Store commits and the offer interval look again on their own. */
+  /** Looks at every window now. Model commits and the offer interval look again on their own. */
   evaluate(): Promise<void>;
 }
 
@@ -52,9 +55,29 @@ export function mediaSiteAccess(url: string | undefined): MediaSite | undefined 
   }
 }
 
-function nowPlaying(snapshot: HyperModelSnapshot, windowId: number): BrowserTab | undefined {
-  const { tabs } = snapshot.browser;
-  const { mediaRetainedTabIds, mediaStates } = snapshot.runtime;
+type OfferInputs = Pick<
+  RuntimeMetadata,
+  'mediaRetainedTabIds' | 'mediaStates' | 'mediaUnreachableTabIds' | 'timedMessages'
+> & Pick<BrowserObservation, 'tabs'>;
+
+/**
+ * What offering media access reads from the model, and so what it runs on. A
+ * timed message's expiry is one: it frees its window for an offer.
+ */
+const offerInputsAtom = identityModelAtom((get): OfferInputs => {
+  const { mediaRetainedTabIds, mediaStates, mediaUnreachableTabIds, timedMessages } =
+    get(runtimeMetadataAtom);
+  return {
+    mediaRetainedTabIds,
+    mediaStates,
+    mediaUnreachableTabIds,
+    tabs: get(browserTabsAtom),
+    timedMessages,
+  };
+});
+
+function nowPlaying(inputs: OfferInputs, windowId: number): BrowserTab | undefined {
+  const { mediaRetainedTabIds, mediaStates, tabs } = inputs;
   return nowPlayingTab(
     tabs,
     windowId,
@@ -67,11 +90,11 @@ function nowPlaying(snapshot: HyperModelSnapshot, windowId: number): BrowserTab 
  * Now Playing's tab in a window when it can offer only mute, because Hyper can
  * neither reach the page's own script nor script the page itself.
  */
-function unreachableMediaTab(snapshot: HyperModelSnapshot, windowId: number): BrowserTab | undefined {
-  const tab = nowPlaying(snapshot, windowId);
+function unreachableMediaTab(inputs: OfferInputs, windowId: number): BrowserTab | undefined {
+  const tab = nowPlaying(inputs, windowId);
   return tab?.id !== undefined &&
-    snapshot.runtime.mediaStates[tab.id] === undefined &&
-    snapshot.runtime.mediaUnreachableTabIds.includes(tab.id)
+    inputs.mediaStates[tab.id] === undefined &&
+    inputs.mediaUnreachableTabIds.includes(tab.id)
     ? tab
     : undefined;
 }
@@ -124,8 +147,8 @@ export function createMediaAccessOffers(
    * passing gap in what Hyper knows, such as just after the page changes its address.
    */
   const settled = async (offer: ShownOffer, windowId: number) => {
-    const snapshot = dependencies.store.get(hyperModelAtom);
-    if (snapshot.runtime.mediaStates[offer.tabId]) return true;
+    const snapshot = dependencies.model.read(offerInputsAtom);
+    if (snapshot.mediaStates[offer.tabId]) return true;
     const tab = nowPlaying(snapshot, windowId);
     if (tab && tab.id !== offer.tabId) return true;
     return allowed(offer.site);
@@ -133,7 +156,7 @@ export function createMediaAccessOffers(
 
   const evaluate = createCoalescedAsyncRunner(async () => {
     const sites = await offeredSites;
-    const snapshot = dependencies.store.get(hyperModelAtom);
+    const snapshot = dependencies.model.read(offerInputsAtom);
     const now = Date.now();
     let sitesChanged = false;
     for (const [origin, offeredAt] of Object.entries(sites)) {
@@ -142,8 +165,8 @@ export function createMediaAccessOffers(
       sitesChanged = true;
     }
     const windowIds = new Set(shown.keys());
-    for (const tabId of snapshot.runtime.mediaUnreachableTabIds) {
-      const tab = snapshot.browser.tabs.find((candidate) => candidate.id === tabId);
+    for (const tabId of snapshot.mediaUnreachableTabIds) {
+      const tab = snapshot.tabs.find((candidate) => candidate.id === tabId);
       if (tab) windowIds.add(tab.windowId);
     }
     for (const windowId of windowIds) {
@@ -165,7 +188,7 @@ export function createMediaAccessOffers(
       // The window may have moved on while the browser answered.
       if (
         dependencies.messages.current(windowId) ||
-        unreachableMediaTab(dependencies.store.get(hyperModelAtom), windowId)?.id !== tab.id
+        unreachableMediaTab(dependencies.model.read(offerInputsAtom), windowId)?.id !== tab.id
       ) continue;
       const messageId = dependencies.messages.offer(windowId, {
         act: fix(tab.id, site),
@@ -193,6 +216,6 @@ export function createMediaAccessOffers(
   const run = () => evaluate().catch((error) => {
     console.error('Unable to offer media access.', error);
   });
-  dependencies.store.sub(mediaAccessInputAtom, () => void run());
+  dependencies.model.react(offerInputsAtom, () => void run());
   return { evaluate };
 }

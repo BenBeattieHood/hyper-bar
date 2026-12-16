@@ -1,9 +1,10 @@
 import { isCount, isRecord } from './collections';
+import type { ProjectionPatchOp } from './projectionPatch';
 import { hyperActionKinds, type CommandStatus, type HyperActionKind } from './modelActions';
 import type { SearchCommand, SharedSearchResult } from './searchIndex';
 
 export const HYPER_MODEL_PORT_NAME = 'hyper-model-v1';
-export const HYPER_MODEL_PROTOCOL_VERSION = 1;
+export const HYPER_MODEL_PROTOCOL_VERSION = 2;
 /**
  * The build this code came from. The browser keeps starting the worker script
  * it registered until Hyper is reloaded, while pages load the newest build from
@@ -81,6 +82,18 @@ export interface SnapshotMessage<Payload> {
   type: 'snapshot';
 }
 
+/**
+ * What changed since the projection this connection last delivered, which the
+ * view applies to the one it holds (decision 77). A connection's first
+ * delivery, and the one after a resync, is a snapshot.
+ */
+export interface PatchMessage {
+  ops: readonly ProjectionPatchOp[];
+  revision: number;
+  sequence: number;
+  type: 'patch';
+}
+
 export interface CommandStatusMessage {
   revision: number;
   sequence: number;
@@ -126,6 +139,7 @@ export type ServerMessage<Payload = unknown> =
   | RejectedMessage
   | SearchErrorMessage
   | SearchResultMessage
+  | PatchMessage
   | SnapshotMessage<Payload>
   | WelcomeMessage;
 

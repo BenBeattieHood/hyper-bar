@@ -196,29 +196,33 @@ test('switching away from an audible space succeeds on the first attempt', () =>
 }));
 
 test('a tab the browser replaces while its space is hidden is not reopened when the space returns', () => withProfile('replaced-tab-space-switch', async (profile) => {
-  const { page, worker } = await profile.launchHyper({ closeInitialPage: true, headless: false });
+  // Chromium crashes when it discards a tab under Playwright's usual pipe, and now
+  // discards in place, where a browser that swaps in a new tab is the harder case.
+  const { page, worker } = await profile.launchHyper({
+    args: ['--disable-features=WebContentsDiscard'],
+    closeInitialPage: true,
+    debuggingPort: true,
+  });
   const { firstTabId, fixture } = await createTwoSpacesWithTabs(page, worker);
-  // Playwright loses the service worker once a tab is discarded, so the sidebar page calls the browser from here on.
-  const extension = page as unknown as Worker;
   // Discarding, as Edge's sleeping tabs do, swaps the tab for a new one under a new ID.
-  const replacedTabId = (await callChrome<{ id: number }>(extension, 'tabs.discard', firstTabId)).id;
+  const replacedTabId = (await callChrome<{ id: number }>(worker, 'tabs.discard', firstTabId)).id;
   expect(replacedTabId).not.toBe(firstTabId);
   // The page then moves on, as a music player does to its next song.
   const movedOnUrl = `${firstUrl}?song=2`;
-  await callChrome(extension, 'tabs.update', replacedTabId, { url: movedOnUrl });
-  await expect.poll(async () => ((await tabOwnership(extension, [replacedTabId]))[0] as { url?: string } | undefined)?.url)
+  await callChrome(worker, 'tabs.update', replacedTabId, { url: movedOnUrl });
+  await expect.poll(async () => ((await tabOwnership(worker, [replacedTabId]))[0] as { url?: string } | undefined)?.url)
     .toBe(movedOnUrl);
 
   await selectSpace(page, 'Space 1');
   await expect.poll(() => restorationCounts(
-    extension,
+    worker,
     fixture,
     (state) => recoveryTargetCounts(state, [firstUrl, movedOnUrl, secondUrl]),
   ), { timeout: 20_000 }).toEqual({
     backings: { [fixture.firstSpaceId]: 1, [fixture.secondSpaceId]: 1 },
     tabs: { [firstUrl]: 0, [movedOnUrl]: 1, [secondUrl]: 1 },
   });
-  expect((await tabOwnership(extension, [firstTabId]))[0]).toBeUndefined();
+  expect((await tabOwnership(worker, [firstTabId]))[0]).toBeUndefined();
 }));
 
 test('extension activation never creates transient tabs around populated groups', () => withProfile('extension-reload', async (profile) => {

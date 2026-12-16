@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { stubModelReader } from './testFixtures';
 import { createWindowSpaceChoice } from './windowSpaceChoice';
 
 const sidebar = { role: 'sidebar', windowId: 3 };
@@ -18,7 +19,7 @@ function setup(parked = false) {
   const choice = createWindowSpaceChoice({
     activateFromSearch,
     hasParkedTabs: async () => parked,
-    model: () => ({ runtime }) as never,
+    model: stubModelReader(() => runtime).reader,
     queueMutation: (operation) => operation(),
     switcher,
   });

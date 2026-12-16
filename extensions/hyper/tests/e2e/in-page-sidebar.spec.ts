@@ -1,7 +1,7 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { readHyperPreferences, saveHyperPreference } from './fixtures/preferences';
 import { callChrome } from './helpers/chrome';
-import { extensionBaseUrl, type ExtensionSession, routeHtml, withExtension } from './helpers/extension';
+import { extensionBaseUrl, type ExtensionSession, routeHtml, untilSeen, withExtension } from './helpers/extension';
 import { navigateTab, waitForNewPage } from './helpers/tabs';
 
 const hostSelector = '#hyper-in-page-sidebar-host';
@@ -222,6 +222,9 @@ test('a grouped tile lists its pages below the tile, and on click only in a narr
         await expect.poll(() => Boolean(frameAt('inpage.html?token='))).toBe(true);
         const frame = frameAt('inpage.html?token=')!;
         await expect(frame.locator('.favourite-tile.is-group[data-group-domain="inpage.test"]')).toBeVisible();
+        // A panel sliding in under a still pointer gets no hover, so the pointer waits for it to arrive.
+        await expect.poll(async () => (await (await frame.frameElement()).boundingBox())?.x).toBe(0);
+        await untilSeen(frame);
         return frame;
       };
       let sidebar = await openSidebar();
@@ -237,7 +240,7 @@ test('a grouped tile lists its pages below the tile, and on click only in a narr
       await expect(below().locator('.favourite-group-row')).toHaveCount(2);
       const tileBox = await box(tile());
       await expect.poll(async () => Math.abs((await box(below())).y - tileBox.bottom)).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: 'test-results/in-page-group-list-below.png' });
+      await page.screenshot({ path: test.info().outputPath('in-page-group-list-below.png') });
 
       // Its rows open their pages.
       await below().locator('.favourite-group-row', { hasText: 'Page /other' }).locator('.favourite-group-row-main').click();
@@ -263,7 +266,7 @@ test('a grouped tile lists its pages below the tile, and on click only in a narr
       await expect(below().locator('.favourite-group-row')).toHaveCount(2);
       const wrappedTile = await box(tile());
       await expect.poll(async () => Math.abs((await box(below())).y - wrappedTile.bottom)).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: 'test-results/in-page-group-list-click.png' });
+      await page.screenshot({ path: test.info().outputPath('in-page-group-list-click.png') });
       await tile().click();
       await expect(below()).toHaveCount(0);
     });

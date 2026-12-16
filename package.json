@@ -2,23 +2,31 @@
   "name": "hyper-workspace",
   "private": true,
   "version": "0.1.0",
+  "type": "module",
   "workspaces": [
     "extensions/hyper",
-    "apps/site",
-    "packages/ui"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
-    "install:all": "npm install --workspaces --include-workspace-root && npm run prepare:hyper",
-    "build": "npm run build -w extensions/hyper && npm run build -w apps/site",
-    "build:hyper": "npm run build -w extensions/hyper",
-    "build:site": "npm run build -w apps/site",
-    "check": "npm run check -w extensions/hyper",
+    "postinstall": "npm run prepare:wxt --silent -w extensions/hyper",
+    "build": "npm run build --silent -w extensions/hyper",
+    "build:hyper": "npm run build --silent -w extensions/hyper",
+    "check": "npm run check --silent -w extensions/hyper && npm run check --silent -w @hyper/ui && npm run check --silent -w @hyper/fake-browser && npm run check --silent -w @hyper/site && npm run check:scripts --silent",
+    "check:scripts": "tsc --noEmit -p tsconfig.json && vitest run --reporter=dot --silent=passed-only",
     "dev:hyper": "npm run dev -w extensions/hyper",
-    "dev:site": "npm run dev -w apps/site",
-    "prepare:hyper": "npm run prepare:wxt -w extensions/hyper"
+    "index": "node scripts/generateIndex.ts",
+    "bench:search": "npm run bench:search --silent -w extensions/hyper",
+    "test:e2e:sandboxed": "npm run test:e2e:sandboxed --silent -w extensions/hyper --",
+    "verify": "npm run verify -w extensions/hyper && npm run check --silent -w @hyper/ui && npm run check --silent -w @hyper/fake-browser && npm run check:scripts && npm run check --silent -w @hyper/site && npm run build:site",
+    "build:site": "npm run build --silent -w @hyper/site",
+    "dev:site": "npm run dev -w @hyper/site"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "5.1.4",
-    "vite": "^7.2.2"
+    "@babel/parser": "^7.29.18",
+    "@babel/types": "^7.29.18",
+    "@types/node": "^26.2.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
   }
 }

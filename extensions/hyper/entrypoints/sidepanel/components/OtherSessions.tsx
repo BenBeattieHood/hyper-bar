@@ -13,7 +13,7 @@ import {
   type ItemActions,
 } from '../lib/itemActions';
 import { toggleFolder } from '../lib/folderReveal';
-import { useItemGesture } from '../lib/itemGesture';
+import { preventMiddleClickAutoscroll, useItemGesture } from '../lib/itemGesture';
 import { otherSessions, sessionTabFolders, type OtherSession } from '../lib/otherSessions';
 import { itemTooltip } from '../lib/itemTooltip';
 import type { SelectableDragItem } from '../types';
@@ -129,7 +129,7 @@ function SessionTab({
               event.preventDefault();
               close();
             }}
-            onMouseDownCapture={(event) => event.button === 1 && event.preventDefault()}
+            onMouseDownCapture={preventMiddleClickAutoscroll}
             onContextMenu={openMenu}
           >
             <Favicon url={node.url ?? ''} title={title} />

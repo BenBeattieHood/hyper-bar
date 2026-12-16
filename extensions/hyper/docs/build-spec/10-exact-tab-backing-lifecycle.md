@@ -23,6 +23,8 @@ On synchronization:
 - record the exact returned location in tab ownership;
 - maintain current-window order through `tabIndex` without globally reordering another window's records.
 
+A tab the browser replaces under a new ID, as discarding a sleeping tab does, hands its backing and ownership to the new ID, so the page that carries on keeps its backing and a restore does not reopen the old page beside it.
+
 On individual close, remove only the exact backing.
 The backing counts as closing from the moment its tab closes, though its removal waits its turn behind other tab and group mutations.
 A restore that runs meanwhile, such as a window showing its space, still finds the backing but never reopens its tab, nor waits for the browser to restore its group ([decision 43](../decisions/43-a-closed-tabs-backing-is-closing-until-released.md)).

@@ -1,0 +1,43 @@
+.site-generic {
+  min-height: 100%;
+  background: #fff;
+  color: #1f2328;
+  font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.site-generic-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 32px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.site-generic-header nav {
+  display: flex;
+  gap: 24px;
+  color: #57606a;
+  font-size: 14px;
+}
+
+.site-generic-main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 32px 64px;
+}
+
+.site-generic-hero {
+  height: 220px;
+  margin-bottom: 32px;
+}
+
+.site-generic-main h1 {
+  margin: 0 0 16px;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.site-generic-main p {
+  margin: 0 0 16px;
+  color: #424a53;
+}

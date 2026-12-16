@@ -1,0 +1,420 @@
+.site-wiki {
+  --wiki-bg: #fff;
+  --wiki-text: #202122;
+  --wiki-text-subtle: #54595d;
+  --wiki-icon-subtle: #72777d;
+  --wiki-wordmark: #000;
+  --wiki-link: #36c;
+  --wiki-focus: #36c;
+  --wiki-border: #a2a9b1;
+  --wiki-border-subtle: #c8ccd1;
+  --wiki-hover-bg: #eaecf0;
+  --wiki-progressive-subtle: #eaf3ff;
+  --wiki-surface: #f8f9fa;
+  --wiki-button-bg: #f8f9fa;
+  --wiki-button-hover-bg: #fff;
+
+  min-height: 100%;
+  background: var(--wiki-bg);
+  color: var(--wiki-text);
+  font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Vector 2022 night mode, from the Wikimedia Codex dark tokens. */
+[data-color-scheme='dark'] .site-wiki {
+  --wiki-bg: #101418;
+  --wiki-text: #eaecf0;
+  --wiki-text-subtle: #a2a9b1;
+  --wiki-icon-subtle: #a2a9b1;
+  --wiki-wordmark: #f8f9fa;
+  --wiki-link: #88a3e8;
+  --wiki-focus: #6485d1;
+  --wiki-border: #72777d;
+  --wiki-border-subtle: #54595d;
+  --wiki-hover-bg: #27292d;
+  --wiki-progressive-subtle: #1b223d;
+  --wiki-surface: #202122;
+  --wiki-button-bg: #27292d;
+  --wiki-button-hover-bg: #404244;
+}
+
+[data-color-scheme='dark'] .site-wiki-search input {
+  background: var(--wiki-bg);
+}
+
+[data-color-scheme='dark'] .site-wiki-search input::placeholder {
+  color: #72777d;
+}
+
+.site-wiki a {
+  color: var(--wiki-link);
+  text-decoration: none;
+}
+
+.site-wiki a:hover {
+  text-decoration: underline;
+}
+
+.site-wiki-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  max-width: 1500px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 24px 0 12px;
+}
+
+.site-wiki-icon-button {
+  display: inline-flex;
+  padding: 6px;
+  border-radius: 2px;
+  color: var(--wiki-text);
+  cursor: pointer;
+}
+
+.site-wiki-icon-button:hover {
+  background: var(--wiki-hover-bg);
+}
+
+.site-wiki .site-wiki-wordmark {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 156px;
+  color: var(--wiki-wordmark);
+  line-height: 1;
+}
+
+.site-wiki .site-wiki-wordmark:hover {
+  text-decoration: none;
+}
+
+.site-wiki-wordmark strong {
+  font: 400 21px/1 'Linux Libertine', 'Georgia', 'Times', serif;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+}
+
+.site-wiki-wordmark small {
+  margin-top: 3px;
+  font: 400 11.5px/1 'Linux Libertine', 'Georgia', 'Times', serif;
+  letter-spacing: 0.02em;
+}
+
+.site-wiki-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  max-width: 500px;
+  margin-left: 12px;
+}
+
+.site-wiki-search svg {
+  position: relative;
+  left: 30px;
+  margin-left: -16px;
+  color: var(--wiki-icon-subtle);
+}
+
+.site-wiki-search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 8px 0 36px;
+  border: 1px solid var(--wiki-border);
+  border-radius: 2px 0 0 2px;
+  color: var(--wiki-text);
+  font: inherit;
+  font-size: 14px;
+  outline: 0;
+}
+
+.site-wiki-search input:focus {
+  border-color: var(--wiki-focus);
+  box-shadow: inset 0 0 0 1px var(--wiki-focus);
+}
+
+.site-wiki-search button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--wiki-border);
+  border-left: 0;
+  border-radius: 0 2px 2px 0;
+  background: var(--wiki-button-bg);
+  color: var(--wiki-text);
+  font: 700 14px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.site-wiki-search button:hover {
+  background: var(--wiki-button-hover-bg);
+}
+
+.site-wiki-user {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+  color: var(--wiki-link);
+  font-size: 14px;
+}
+
+.site-wiki-user span {
+  cursor: pointer;
+}
+
+.site-wiki-user span:hover {
+  text-decoration: underline;
+}
+
+.site-wiki-user svg {
+  color: var(--wiki-text);
+}
+
+.site-wiki-page {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: 28px;
+  max-width: 1500px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.site-wiki-toc {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  padding: 26px 0 24px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.site-wiki-toc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--wiki-border-subtle);
+}
+
+.site-wiki-toc-head strong {
+  font-size: 14px;
+}
+
+.site-wiki-toc-head span {
+  padding: 1px 6px;
+  border: 1px solid var(--wiki-border);
+  border-radius: 2px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.site-wiki-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-wiki-toc li {
+  padding: 4px 0;
+}
+
+.site-wiki-toc li li {
+  padding: 3px 0 0;
+}
+
+.site-wiki-toc ul ul {
+  padding-left: 14px;
+}
+
+.site-wiki-main {
+  min-width: 0;
+  max-width: 960px;
+}
+
+.site-wiki-titlebar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 16px;
+  border-bottom: 1px solid var(--wiki-border);
+}
+
+.site-wiki-titlebar h1 {
+  margin: 0;
+  padding-bottom: 2px;
+  font: 400 28.8px/1.375 'Linux Libertine', 'Georgia', 'Times', serif;
+}
+
+.site-wiki-languages {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  border-radius: 2px;
+  color: var(--wiki-link);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.site-wiki-languages:hover {
+  background: var(--wiki-progressive-subtle);
+}
+
+.site-wiki-tabs {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--wiki-border);
+  font-size: 14px;
+}
+
+.site-wiki-tabs div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.site-wiki-tabs span {
+  padding: 8px 8px 6px;
+  border-bottom: 2px solid transparent;
+  color: var(--wiki-link);
+  cursor: pointer;
+}
+
+.site-wiki-tabs span:hover {
+  border-bottom-color: var(--wiki-border);
+}
+
+.site-wiki-tabs span.is-selected {
+  border-bottom-color: var(--wiki-text);
+  color: var(--wiki-text);
+}
+
+.site-wiki-tabs svg {
+  margin-left: 4px;
+  color: var(--wiki-text-subtle);
+}
+
+.site-wiki-body {
+  padding: 4px 0 32px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.site-wiki-from {
+  margin: 4px 0 12px;
+  color: var(--wiki-text-subtle);
+  font-size: 13px;
+}
+
+.site-wiki-body p {
+  margin: 8px 0 12px;
+}
+
+.site-wiki-body h2 {
+  margin: 20px 0 8px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--wiki-border);
+  font: 400 24px/1.375 'Linux Libertine', 'Georgia', 'Times', serif;
+  scroll-margin-top: 12px;
+}
+
+.site-wiki-body h3 {
+  margin: 16px 0 4px;
+  font-size: 16.5px;
+  font-weight: 700;
+  scroll-margin-top: 12px;
+}
+
+.site-wiki-body ul {
+  margin: 4px 0 12px 24px;
+  padding: 0;
+  list-style: square;
+}
+
+.site-wiki-cite {
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.site-wiki-refs {
+  margin: 8px 0 16px;
+  padding-left: 32px;
+  font-size: 13.5px;
+}
+
+.site-wiki-refs li {
+  margin-bottom: 4px;
+  scroll-margin-top: 12px;
+}
+
+.site-wiki-refs li:target {
+  background: var(--wiki-progressive-subtle);
+}
+
+.site-wiki .site-wiki-caret {
+  font-weight: 700;
+}
+
+.site-wiki-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin-top: 28px;
+  padding: 6px 10px;
+  border: 1px solid var(--wiki-border);
+  background: var(--wiki-surface);
+  font-size: 13px;
+}
+
+.site-wiki-categories span {
+  padding: 0 8px;
+  color: var(--wiki-link);
+}
+
+.site-wiki-categories span + span {
+  border-left: 1px solid var(--wiki-border);
+}
+
+.site-wiki-categories span:first-child {
+  padding-left: 0;
+  color: var(--wiki-text);
+}
+
+.site-wiki-footer {
+  padding: 16px 0 40px;
+  border-top: 1px solid var(--wiki-border-subtle);
+  color: var(--wiki-text-subtle);
+  font-size: 12px;
+}
+
+@container hyper-browser-page (max-width: 880px) {
+  .site-wiki-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .site-wiki-toc,
+  .site-wiki-user span {
+    display: none;
+  }
+}
+
+@container hyper-browser-page (max-width: 700px) {
+  .site-wiki .site-wiki-wordmark {
+    width: auto;
+  }
+
+  .site-wiki-tabs div:last-child span:not(.is-selected) {
+    display: none;
+  }
+}

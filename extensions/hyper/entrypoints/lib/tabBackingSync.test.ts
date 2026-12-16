@@ -6,7 +6,7 @@ import {
 } from './bookmarkStorage';
 import { createTabBackingSync } from './tabBackingSync';
 import { testTab } from './testFixtures';
-import { getTabOwnership, loadTabOwnerships } from './tabOwnership';
+import { getTabOwnership, loadTabOwnerships, removeTabSpaceId } from './tabOwnership';
 
 vi.mock('./bookmarkStorage', async (importOriginal) => ({
   ...await importOriginal<typeof import('./bookmarkStorage')>(),
@@ -150,5 +150,35 @@ describe('releasing a removed tab', () => {
 
     expect(removeBackingIfUnclaimed).toHaveBeenCalledWith(-1, location);
     await expect(sync.backingClosing({ backingId: 'backing' })).resolves.toBe(false);
+  });
+});
+
+describe('a tab the browser replaces', () => {
+  it('hands its backing to the new tab, so the page carrying on moves it rather than leaving it to reopen', async () => {
+    const tab = testTab({ id: 8, windowId: 3, url: 'https://example.test/next' });
+    vi.stubGlobal('browser', {
+      tabs: { get: vi.fn(async () => ({ ...tab })), query: vi.fn(async () => [{ ...tab }]) },
+    });
+    vi.mocked(getTabOwnership).mockImplementation(async (tabId) => tabId === 7 ? { ...location } : undefined);
+    vi.mocked(loadTabOwnerships).mockResolvedValue({});
+    vi.mocked(ensureTabBackingBookmark).mockReset().mockResolvedValue({ ...location, url: tab.url! });
+    const persistTabOwnership = vi.fn(async () => undefined);
+    const sync = createTabBackingSync({
+      generations: new Map(),
+      persistTabOwnership,
+      rememberPendingBackingCleanup: vi.fn(async () => undefined),
+      removeBackingIfUnclaimed: vi.fn(async () => undefined),
+      removedTabs: new Map(),
+      tabBackingLocations: new Map([[7, location]]),
+    });
+
+    await sync.tabReplaced(8, 7)();
+    await sync.syncTabBacking(tab, 'space');
+
+    expect(removeTabSpaceId).toHaveBeenCalledWith(7);
+    expect(persistTabOwnership).toHaveBeenNthCalledWith(1, 8, location);
+    expect(ensureTabBackingBookmark).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 8 }), 'space', location, new Set(), new Set(), expect.any(Function),
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Worker } from '@playwright/test';
+import { saveHyperPreference } from './fixtures/preferences';
 import { bookmarkChildren, seedHyperSpace } from './helpers/chrome';
 import { openSidepanel, routePathTitles, withExtension } from './helpers/extension';
 import { openTabUrls } from './helpers/tabs';
@@ -27,6 +28,8 @@ async function withSidebar(run: (page: Page, worker: Worker, fixture: Fixture) =
   await withExtension('external-drop', async ({ context, worker }) => {
     await routePathTitles(context, 'https://external.test/**');
     const fixture = await createFixture(worker);
+    // One list, so a narrow sidebar shows the tabs and the bookmarks a drag may land on.
+    await saveHyperPreference(worker, 'combineTabsAndBookmarks', true);
     const page = await openSidepanel(context, worker, { width: 360, height: 820 });
     await expect(page.locator('.favourites-grid > .favourite-slot')).toHaveCount(8);
     await run(page, worker, fixture);

@@ -349,27 +349,6 @@ test('dims and overlays loading icons across tabs, bookmarks, and favourites', (
     ).first();
     const loadingTabId = Number(await loadingTabRow.getAttribute('data-tab-id'));
     expect(Number.isInteger(loadingTabId)).toBe(true);
-    await page.evaluate((tabId) => {
-      const extension = globalThis as unknown as {
-        browser: {
-          tabs: {
-            onUpdated: {
-              addListener: (listener: (
-                updatedTabId: number,
-                changeInfo: { status?: string },
-              ) => void) => void;
-            };
-          };
-        };
-        hyperObservedTabStatuses?: string[];
-      };
-      extension.hyperObservedTabStatuses = [];
-      extension.browser.tabs.onUpdated.addListener((updatedTabId, changeInfo) => {
-        if (updatedTabId === tabId && changeInfo.status) {
-          extension.hyperObservedTabStatuses?.push(changeInfo.status);
-        }
-      });
-    }, loadingTabId);
     const loadingFavicons = [
       loadingTabRow.locator('.favicon'),
       page.locator(`[data-bookmark-node-id="${fixture.bookmarkId}"] .favicon`),
@@ -387,9 +366,6 @@ test('dims and overlays loading icons across tabs, bookmarks, and favourites', (
     await navigationStarted;
     await expect.poll(async () => (await browserTab(worker, loadingTabId)).status)
       .toBe('loading');
-    await expect.poll(() => page.evaluate(() =>
-      (globalThis as unknown as { hyperObservedTabStatuses?: string[] })
-        .hyperObservedTabStatuses ?? [])).toContain('loading');
     for (const favicon of loadingFavicons) {
       await expect(favicon).toHaveClass(/is-loading/);
       await expect(favicon.locator('.favicon-visual')).toHaveCSS('opacity', '0.5');

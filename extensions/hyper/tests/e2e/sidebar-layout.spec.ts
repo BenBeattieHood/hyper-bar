@@ -131,6 +131,49 @@ test('the spaces bar sits whole at the foot of the in-page sidebar', async () =>
   });
 });
 
+test('Search\'s results cover the sidebar below the top bar, edge to edge, at every size', async () => {
+  await withLayout('layout-search-results', async ({ extensionOrigin, page }) => {
+    await page.setViewportSize({ width: 360, height: 900 });
+    await page.goto(`${extensionOrigin}/sidepanel.html`);
+    await expectPopulated(page);
+    const searchInput = page.getByRole('combobox', { name: /Search tabs, bookmarks/ });
+    const results = page.getByRole('listbox', { name: 'Command bar results' });
+
+    for (const [width, height] of [[360, 900], [720, 600], [224, 900], [149, 700], [99, 700], [45, 700]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      // Narrowing past the Search button closes Search once the layout catches up, so reopen it until it stays.
+      await expect(async () => {
+        if (!await searchInput.isVisible()) await page.keyboard.press('ControlOrMeta+K');
+        await expect(searchInput).toBeFocused({ timeout: 500 });
+      }, `${width}x${height}: Search opens`).toPass();
+      await expect(results, `${width}x${height}`).toBeVisible();
+      const topbarBottom = await page.locator('.app-shell > .topbar').evaluate((topbar) =>
+        Math.round(topbar.getBoundingClientRect().bottom));
+      await expect.poll(async () => {
+        const box = await results.boundingBox();
+        return box && [box.x, box.y, box.x + box.width, box.y + box.height].map(Math.round);
+      }, { message: `${width}x${height}: the results fill the sidebar under the top bar` })
+        .toEqual([0, topbarBottom, width, height]);
+      // Nothing behind the results shows through or takes a click.
+      for (const covered of ['.space-pagination', '.favourites-grid']) {
+        const hit = await page.locator(covered).evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return Boolean(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+            ?.closest('.command-bar-results'));
+        });
+        expect(hit, `${width}x${height}: the results cover ${covered}`).toBe(true);
+      }
+      await page.screenshot({
+        animations: 'disabled',
+        path: test.info().outputPath(`search-results-${width}x${height}.png`),
+      });
+      await page.keyboard.press('Escape');
+      await expect(results).toBeHidden();
+    }
+  });
+});
+
 test('narrow side panels stack the favourites, flatten folders and keep only favourites and spaces', async () => {
   await withLayout('layout-narrow', async ({ extensionOrigin, page, worker }) => {
     // Every page is on one site; grouped, the bar would show fewer tiles than fit.
@@ -170,7 +213,7 @@ test('narrow side panels stack the favourites, flatten folders and keep only fav
         const rows = new Set(await Promise.all((await slots.all()).map(async (slot) => Math.round((await slot.boundingBox())!.y))));
         expect(rows.size, `${width}px favourites share one row`).toBe(1);
       }
-      await page.screenshot({ path: `logs/narrow-layout-${width}.png` });
+      await page.screenshot({ path: test.info().outputPath(`narrow-layout-${width}.png`) });
       if (expected.lists) {
         await expect.poll(indent, { message: `${width}px folder indent` }).toBe(expected.indent);
         await expect(globalBookmarks, `${width}px global bookmarks`).toBeVisible();

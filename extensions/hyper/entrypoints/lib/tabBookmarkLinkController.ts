@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import {
   bookmarkCustomName,
   bookmarkTitleWithCustomName,
@@ -10,7 +12,17 @@ import {
   type TabBookmarkLinkMetadata,
 } from './bookmarks';
 import { bookmarkById, renameTabBackingBookmark, type TabBackingLocation } from './bookmarkStorage';
-import { hyperModelAtom, type HyperModelSnapshot, type HyperModelStore } from './model';
+import {
+  browserTabsAtom,
+  hyperBookmarkModelAtom,
+  tabBookmarkLinksAtom,
+  tabOwnershipsAtom,
+  type BrowserObservation,
+  type HyperBookmarkModel,
+  type HyperProjection,
+  type RuntimeMetadata,
+} from './model';
+import { identityModelAtom, type ModelReader } from './modelStore';
 import {
   deriveTabBookmarkLink,
   indexLinkableBookmarks,
@@ -26,10 +38,23 @@ import type { TimedMessages } from './timedMessages';
 
 export const LINKED_TO_BOOKMARK_TEXT = 'Linked to bookmark';
 
+/** What recording inferred links reads from the model, and so what it runs on. */
+export interface InferredLinkInputs {
+  browser: Pick<BrowserObservation, 'tabs'>;
+  derived: Pick<HyperProjection, 'tabBookmarkLinks'>;
+  runtime: Pick<RuntimeMetadata, 'tabOwnerships'>;
+}
+
+export const inferredLinkInputsAtom = identityModelAtom((get): InferredLinkInputs => ({
+  browser: { tabs: get(browserTabsAtom) },
+  derived: { tabBookmarkLinks: get(tabBookmarkLinksAtom) },
+  runtime: { tabOwnerships: get(tabOwnershipsAtom) },
+}));
+
 export interface TabBookmarkLinkControllerDependencies {
   messages: Pick<TimedMessages, 'current' | 'dismiss' | 'offer'>;
+  model: ModelReader;
   queueMutation<Result>(operation: () => Promise<Result>): Promise<Result>;
-  store: HyperModelStore;
 }
 
 interface TabLinkState {
@@ -48,11 +73,13 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
   const navigating = new Map<number, number>();
   // Each tab's last attempted inference, so a link that cannot be recorded is not retried every commit.
   const attempted = new Map<number, string>();
+  // Pages Hyper opened in tabs that did not yet report them, each claimed once its tab shows it.
+  const pendingClaims = new Map<number, string>();
 
-  const bookmarksFor = (snapshot: HyperModelSnapshot, spaceId: string) => indexLinkableBookmarks(
-    snapshot.hyper.localBookmarksBySpaceId[spaceId] ?? [],
-    snapshot.hyper.favourites,
-    snapshot.hyper.globalBookmarks,
+  const bookmarksFor = (hyper: HyperBookmarkModel, spaceId: string) => indexLinkableBookmarks(
+    hyper.localBookmarksBySpaceId[spaceId] ?? [],
+    hyper.favourites,
+    hyper.globalBookmarks,
   );
 
   const readState = async (tabId: number): Promise<TabLinkState | undefined> => {
@@ -63,7 +90,7 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
     if (!tab || tab.incognito || !ownership?.backingId) return undefined;
     const backing = await bookmarkById(ownership.backingId);
     if (!backing) return undefined;
-    const bookmarks = bookmarksFor(dependencies.store.get(hyperModelAtom), ownership.spaceId);
+    const bookmarks = bookmarksFor(dependencies.model.read(hyperBookmarkModelAtom), ownership.spaceId);
     const link = deriveTabBookmarkLink(tabUrl(tab), backing, bookmarks);
     return { backing, bookmarks, ...(link ? { link } : {}), tab };
   };
@@ -155,6 +182,32 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
     });
   };
 
+  /**
+   * Hyper opened this tab's bookmark for the user, so the tab links silently and
+   * becomes the bookmark's better match: tabs that drifted from it are unlinked.
+   */
+  const claimLink = async (state: TabLinkState, link: TabBookmarkLink) => {
+    const { bookmarkId } = link;
+    if (!link.persisted) await record(state, bookmarkId);
+    for (const [otherId, other] of dependencies.model.read(tabBookmarkLinksAtom)) {
+      if (otherId === state.tab.id || other.bookmarkId !== bookmarkId) continue;
+      const drifted = await readState(otherId);
+      if (drifted?.link?.bookmarkId === bookmarkId && drifted.link.drifted) await unlink(drifted, bookmarkId);
+    }
+  };
+
+  /** A tab that now shows a page settles the claim waiting on it, and claims it when it is the page Hyper opened. */
+  const settlePendingClaim = async (state: TabLinkState): Promise<boolean> => {
+    const tabId = state.tab.id;
+    const opened = tabId === undefined ? undefined : pendingClaims.get(tabId);
+    const shown = tabUrl(state.tab);
+    if (opened === undefined || !shown) return false;
+    pendingClaims.delete(tabId!);
+    if (!state.link || !urlsRepresentSamePage(opened, shown)) return false;
+    await claimLink(state, state.link);
+    return true;
+  };
+
   /** Links a tab silently, either to a named bookmark or to the bookmark of exactly its page. */
   const link = async (tabId: number, bookmarkId?: string): Promise<void> => {
     const state = await readState(tabId);
@@ -206,7 +259,7 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
         : undefined);
       await sync();
       const after = await readState(tabId);
-      if (!after) return;
+      if (!after || await settlePendingClaim(after)) return;
       if (after.link) {
         if (!after.link.persisted) await record(after, after.link.bookmarkId);
         // Only a link the tab did not already record is news; one page can arrive in several events.
@@ -224,7 +277,7 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
     },
 
     /** Records links the model inferred from an exact page match, once a tab has settled on its page. */
-    recordInferredLinks(snapshot: HyperModelSnapshot) {
+    recordInferredLinks(snapshot: InferredLinkInputs) {
       const settled = new Set(snapshot.browser.tabs.flatMap((tab) =>
         tab.id !== undefined && tab.status === 'complete' ? [tab.id] : []));
       for (const [tabId, inferred] of snapshot.derived.tabBookmarkLinks) {
@@ -238,7 +291,10 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
           attempted.get(tabId) === attempt
         ) continue;
         attempted.set(tabId, attempt);
-        void dependencies.queueMutation(() => link(tabId)).catch(() => undefined);
+        void dependencies.queueMutation(async () => {
+          const state = await readState(tabId);
+          if (!state || !await settlePendingClaim(state)) await link(tabId);
+        }).catch(() => undefined);
       }
     },
 
@@ -246,24 +302,20 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
 
     /** Each tab linked to one of these bookmarks, with the bookmark it is linked to. */
     tabsLinkedTo(bookmarkIds: ReadonlySet<string>): ReadonlyMap<number, string> {
-      return new Map([...dependencies.store.get(hyperModelAtom).derived.tabBookmarkLinks].flatMap(
+      return new Map([...dependencies.model.read(tabBookmarkLinksAtom)].flatMap(
         ([tabId, { bookmarkId }]) => bookmarkIds.has(bookmarkId) ? [[tabId, bookmarkId] as const] : [],
       ));
     },
     /**
-     * Hyper opened a bookmark's page in this tab for the user, so the tab links
-     * silently and becomes the bookmark's better match: tabs that had drifted
-     * from that bookmark are unlinked from it.
+     * Hyper opened a bookmark's page in this tab for the user. A tab can report no
+     * page for a moment after it opens, so then the claim waits for `url`.
      */
-    async claim(tabId: number): Promise<void> {
+    async claim(tabId: number, url?: string): Promise<void> {
       const state = await readState(tabId);
-      if (!state?.link) return;
-      const { bookmarkId } = state.link;
-      if (!state.link.persisted) await record(state, bookmarkId);
-      for (const [otherId, other] of dependencies.store.get(hyperModelAtom).derived.tabBookmarkLinks) {
-        if (otherId === tabId || other.bookmarkId !== bookmarkId) continue;
-        const drifted = await readState(otherId);
-        if (drifted?.link?.bookmarkId === bookmarkId && drifted.link.drifted) await unlink(drifted, bookmarkId);
+      if (state && tabUrl(state.tab)) {
+        if (state.link) await claimLink(state, state.link);
+      } else if (url !== undefined) {
+        pendingClaims.set(tabId, url);
       }
     },
 
@@ -316,6 +368,7 @@ export function createTabBookmarkLinkController(dependencies: TabBookmarkLinkCon
     removeTab(tabId: number) {
       navigating.delete(tabId);
       attempted.delete(tabId);
+      pendingClaims.delete(tabId);
     },
   };
 }

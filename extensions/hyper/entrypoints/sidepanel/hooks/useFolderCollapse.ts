@@ -1,6 +1,13 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Space } from '../../lib/bookmarks';
-import { expandFolders } from '../lib/folderReveal';
+import { expandFolders, toggleFolder } from '../lib/folderReveal';
+
+/** The ids of the folders the user has collapsed, with a toggle for one folder. */
+export function useCollapsedIds() {
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const toggleCollapsedId = (id: string) => setCollapsedIds((current) => toggleFolder(current, id));
+  return { collapsedIds, setCollapsedIds, toggleCollapsedId };
+}
 
 const BOOKMARK_FOLDER_IDLE_COLLAPSE_MS = 5 * 60 * 1000;
 

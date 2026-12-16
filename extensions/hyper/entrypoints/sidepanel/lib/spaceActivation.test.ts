@@ -2,16 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { createSerialAsyncRunner } from '../../lib/async';
 import { createLatestSpaceSelector } from './spaceActivation';
 
+/** A hold that, like the view's, releases only the space it still holds. */
+function heldSpace() {
+  let held: string | null = null;
+  return {
+    held: () => held,
+    holdActiveSpace: (spaceId: string) => { held = spaceId; },
+    releaseActiveSpace: (spaceId: string) => { if (held === spaceId) held = null; },
+  };
+}
+
 function latestSelector(outcomes: Record<string, boolean> = {}) {
   const deletingSpaceRef = { current: false };
-  const pendingActiveSpaceIdRef = { current: null as string | null };
+  const hold = heldSpace();
   const spaceActivationVersion = { current: 0 };
   const submitted: string[] = [];
-  let reprojects = 0;
   const select = createLatestSpaceSelector({
     deletingSpaceRef,
-    pendingActiveSpaceIdRef,
-    reproject: () => { reprojects += 1; },
+    ...hold,
     runSpaceActivation: createSerialAsyncRunner(),
     spaceActivationVersion,
     admitSpaceSelection: async (spaceId) => {
@@ -21,8 +29,7 @@ function latestSelector(outcomes: Record<string, boolean> = {}) {
   });
   return {
     deletingSpaceRef,
-    pendingActiveSpaceIdRef,
-    reprojects: () => reprojects,
+    held: hold.held,
     select,
     submitted,
   };
@@ -42,23 +49,22 @@ describe('createLatestSpaceSelector', () => {
 
   it('hands the active space back to the model once the selection settles', async () => {
     let settle!: (succeeded: boolean) => void;
-    const pendingActiveSpaceIdRef = { current: null as string | null };
+    const hold = heldSpace();
     const select = createLatestSpaceSelector({
       admitSpaceSelection: async () => ({ settled: new Promise<boolean>((resolve) => { settle = resolve; }) }),
       deletingSpaceRef: { current: false },
-      pendingActiveSpaceIdRef,
-      reproject: () => undefined,
+      ...hold,
       runSpaceActivation: createSerialAsyncRunner(),
       spaceActivationVersion: { current: 0 },
     });
 
     const selected = select('space-1');
     await Promise.resolve();
-    expect(pendingActiveSpaceIdRef.current).toBe('space-1');
+    expect(hold.held()).toBe('space-1');
     settle(true);
 
     await expect(selected).resolves.toBe(true);
-    expect(pendingActiveSpaceIdRef.current).toBeNull();
+    expect(hold.held()).toBeNull();
   });
 
   it('removes a failed selection from the temporary view projection', async () => {
@@ -66,8 +72,7 @@ describe('createLatestSpaceSelector', () => {
 
     await expect(selection.select('space-1')).resolves.toBe(false);
 
-    expect(selection.pendingActiveSpaceIdRef.current).toBeNull();
-    expect(selection.reprojects()).toBe(2);
+    expect(selection.held()).toBeNull();
   });
 
   it('does not select while a space deletion is in progress', async () => {

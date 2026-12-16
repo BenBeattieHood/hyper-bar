@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from '
 import type { BookmarkNode, BrowserTab } from '../../lib/bookmarks';
 import { TREE_ITEM_TWEEN_DURATION_MS } from '../components/SortableTree';
 import { activeTabRows, type ActiveTabRow } from '../lib/activeTabReveal';
+import { scrollIntoOwnView } from '../lib/sidebarPlacement';
 
 const rowSelector = ({ nodeId, pane }: ActiveTabRow) => pane === 'tabs'
   ? `.tab-row[data-tab-node-id="${CSS.escape(nodeId)}"]`
@@ -57,7 +58,8 @@ export function useActiveTabReveal({
     const reveal = () => {
       const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
       for (const row of shown) {
-        document.querySelector<HTMLElement>(rowSelector(row))?.scrollIntoView({ behavior, block: 'nearest' });
+        const element = document.querySelector<HTMLElement>(rowSelector(row));
+        if (element) scrollIntoOwnView(element, { behavior, block: 'nearest' });
       }
     };
     // Rows grow in over a tween as they appear, so they are found again once they have.

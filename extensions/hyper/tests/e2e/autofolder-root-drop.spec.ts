@@ -14,7 +14,7 @@ import {
   type ExtensionLaunchOptions,
 } from './helpers/extension';
 import { pressAndPull } from './helpers/sidebar';
-import { createTab } from './helpers/tabs';
+import { browserTab, createTab } from './helpers/tabs';
 
 const createOwnedTab = (worker: Worker, url: string, openerTabId?: number) =>
   createTab(worker, url, { active: false, openerTabId });
@@ -328,7 +328,14 @@ test('dedupes an autofolder only when it holds duplicate pages', async () => {
     await createOwnedTab(worker, 'https://one.test/a');
     // Hyper only folds duplicates the user is looking at, so a background tab can become one.
     const copy = await createOwnedTab(worker, 'https://one.test/copy');
+    // Redirecting a tab before its first page commits can lose the redirect to that page.
+    const landedOn = async (url: string) => {
+      const tab = await browserTab(worker, copy);
+      return tab.status === 'complete' && tab.url === url;
+    };
+    await expect.poll(() => landedOn('https://one.test/copy')).toBe(true);
     await callChrome(worker, 'tabs.update', copy, { url: 'https://one.test/a' });
+    await expect.poll(() => landedOn('https://one.test/a')).toBe(true);
     await createOwnedTab(worker, 'https://one.test/b');
     const twoTest = await createOwnedTab(worker, 'https://two.test/a');
     await expectFolderCount(page, 'one.test', 3);

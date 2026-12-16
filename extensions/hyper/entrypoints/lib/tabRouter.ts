@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { deriveSpaces, shownSpaces, type Space } from './bookmarks';
 import { ownershipNamesAnotherWindow } from './tabDisposition';
 import {

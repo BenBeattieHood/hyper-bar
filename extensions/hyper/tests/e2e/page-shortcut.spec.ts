@@ -15,6 +15,7 @@ import {
   extensionBaseUrl,
   extensionPath,
   sidepanelUrl,
+  untilSeen,
   withExtension,
   type ExtensionSession,
 } from './helpers/extension';
@@ -65,6 +66,7 @@ async function searchOverlay(webpage: Page): Promise<{ search: ReturnType<Frame[
   const searchFrame = webpage.frames().find((frame) =>
     new URL(frame.url()).searchParams.get('mode') === 'search-overlay');
   if (!searchFrame) throw new Error('The in-page Search frame did not open.');
+  await untilSeen(searchFrame);
   return { search: searchFrame.getByRole('combobox', searchName), searchFrame };
 }
 
@@ -138,7 +140,7 @@ test('routes the Chromium fallback action to Tabs from a focused webpage', async
     await searchButton.click();
     await expect(search).toBeVisible();
     await expect(search).toBeFocused();
-    expect(await sidepanel.locator('.search-command-shell').evaluate(
+    expect(await sidepanel.locator('.search-command-shell > .command-bar-border').evaluate(
       (element) => getComputedStyle(element, '::before').animationDuration,
     )).toBe('15s');
 
@@ -164,7 +166,7 @@ test('focuses New Tab Search with Cmd/Ctrl+P', async () => {
     await newTab.goto(`${extensionBaseUrl(worker)}/newtab.html`);
     const search = newTab.getByRole('combobox', searchName);
     await expect(search).toBeVisible();
-    expect(await newTab.locator('.command-bar-input').evaluate(
+    expect(await newTab.locator('.command-bar-input > .command-bar-border').evaluate(
       (element) => getComputedStyle(element, '::before').animationDuration,
     )).toBe('15s');
     await search.evaluate((input) => input.blur());
@@ -482,7 +484,7 @@ test('opens in-page Search from page content without invoking Print', async () =
     );
     const searchSurface = searchFrame.locator('.command-bar-input');
     await expect(searchSurface).toHaveCSS('background-color', 'rgb(248, 250, 249)');
-    expect(await searchSurface.evaluate(
+    expect(await searchSurface.locator('> .command-bar-border').evaluate(
       (element) => getComputedStyle(element, '::before').animationDuration,
     )).toBe('15s');
     await expect(searchSurface).toHaveCSS(
@@ -598,6 +600,7 @@ test('opens in-page Search from page content without invoking Print', async () =
     await expect(results).toHaveAttribute('aria-busy', 'false');
     await expect(reopenedCurrentPageResult).toHaveCount(0);
 
+    await untilSeen(reopenedSearchFrame);
     await reopenedSearch.fill('https://shortcut.test/destination');
     const directNavigation = reopenedSearchFrame.getByRole('option', {
       name: /Go to shortcut\.test/,
@@ -713,8 +716,10 @@ test('closes in-page Search from a click on its transparent surround', async () 
     // The frame spans more than the field, so this lands on its transparent padding.
     await surround.click({ position: { x: 8, y: 8 } });
     await expect(overlayHost).toHaveAttribute('data-open', 'false');
+    await expect(searchFrame.locator('html')).not.toHaveAttribute('data-hyper-seen', 'true');
 
     await openSearch();
+    await untilSeen(searchFrame);
     await search.fill('example');
     const result = searchFrame.getByRole('option', { name: /example\.com/ }).first();
     await expect(result).toBeVisible();
@@ -780,6 +785,15 @@ test('switches spaces from in-page Search when the sidebar is not mounted', asyn
       if (!spaces || !sourceSpace || sourceTab?.id === undefined) {
         throw new Error('Hyper space fixture could not be initialized.');
       }
+      // Closing the active sidebar tab after the target tab exists could let
+      // the browser activate the target tab, which moves Hyper to its space.
+      await extension.chrome.tabs.update(sourceTab.id, { active: true });
+      const initialiserTab = (await extension.chrome.tabs.query({})).find(
+        (tab) => tab.url?.endsWith('/sidepanel.html'),
+      );
+      if (initialiserTab?.id !== undefined) {
+        await extension.chrome.tabs.remove(initialiserTab.id);
+      }
       const targetSpace = await extension.chrome.bookmarks.create({
         parentId: spaces.id,
         title: 'Target Space',
@@ -800,21 +814,19 @@ test('switches spaces from in-page Search when the sidebar is not mounted', asyn
       };
       await extension.chrome.storage.session.set({
         [`tabSpaceId:${targetTab.id}`]: ownership,
+        // The window takes its active tab's space, so the source tab must own one.
+        [`tabSpaceId:${sourceTab.id}`]: { spaceId: sourceSpace.id, windowId: sourceTab.windowId },
       });
-      const initialiserTab = (await extension.chrome.tabs.query({})).find(
-        (tab) => tab.url?.endsWith('/sidepanel.html'),
-      );
-      if (initialiserTab?.id !== undefined) {
-        await extension.chrome.tabs.remove(initialiserTab.id);
-      }
-      await extension.chrome.tabs.update(sourceTab.id, { active: true });
       return {
+        sourceSpaceId: sourceSpace.id,
         targetSpaceId: targetSpace.id,
         targetTabId: targetTab.id,
         windowId: sourceTab.windowId,
       };
     }, 'https://source-space.test/');
 
+    await expect.poll(() => readActiveSpaceId(worker, fixture.windowId))
+      .toBe(fixture.sourceSpaceId);
     await sourcePage.bringToFront();
     await sourcePage.keyboard.press(searchShortcut);
     const { search, searchFrame } = await searchOverlay(sourcePage);
@@ -857,43 +869,40 @@ test('focuses the Hyper new-tab search and closes sidebar Search', async () => {
     const newtabSearch = newtab.getByRole('combobox', searchName);
     const brand = newtab.locator('.newtab-brand');
     await expect(brand).toHaveAttribute('aria-label', 'Hyper');
-    const brandPresentation = await brand.evaluate((element) => {
+    const ink = brand.locator('.hyper-mark-ink');
+    const brandPresentation = await ink.evaluate((element) => {
       const glyph = getComputedStyle(element, '::before');
+      const colours = getComputedStyle(element, '::after');
       return {
-        animationDuration: glyph.animationDuration,
-        background: getComputedStyle(element).backgroundColor,
-        dotContent: getComputedStyle(element, '::after').content,
-        glyphAnimation: glyph.animationName,
-        glyphBackground: glyph.backgroundImage,
+        background: getComputedStyle(element.parentElement!).backgroundColor,
+        coloursAnimation: colours.animationName,
+        coloursAnimationDuration: colours.animationDuration,
+        coloursBackground: colours.backgroundImage,
+        glyphBlend: glyph.mixBlendMode,
         glyphContent: glyph.content,
         glyphPaddingTop: glyph.paddingTop,
         glyphSize: glyph.fontSize,
       };
     });
     expect(brandPresentation.glyphContent).toContain('𝒉');
-    expect(brandPresentation.glyphAnimation).toBe('hyper-mark-gradient-spin');
-    expect(brandPresentation.glyphBackground).toContain('conic-gradient');
-    expect(brandPresentation.glyphBackground).toContain('at 100% 75%');
-    expect(brandPresentation.glyphBackground).toContain('60%');
-    expect(brandPresentation.glyphBackground).toContain('80%');
+    expect(brandPresentation.glyphBlend).toBe('screen');
     expect(brandPresentation.glyphPaddingTop).toBe('2px');
     expect(brandPresentation.glyphSize).toBe('27px');
-    expect(brandPresentation.animationDuration).toBe('40s');
+    expect(brandPresentation.coloursAnimation).toBe('hyper-mark-gradient-spin');
+    expect(brandPresentation.coloursAnimationDuration).toBe('40s');
+    expect(brandPresentation.coloursBackground).toContain('conic-gradient(from 150deg');
+    expect(brandPresentation.coloursBackground).toContain('60%');
+    expect(brandPresentation.coloursBackground).toContain('80%');
     expect(brandPresentation.background).toBe('rgb(255, 255, 255)');
-    expect(brandPresentation.dotContent).toBe('none');
-    const initialGradientAngle = await brand.evaluate((element) =>
-      getComputedStyle(element, '::before').getPropertyValue('--hyper-mark-angle'));
-    await expect.poll(() => brand.evaluate((element) =>
-      getComputedStyle(element, '::before').getPropertyValue('--hyper-mark-angle')))
-      .not.toBe(initialGradientAngle);
+    // The colours turn by transform alone, which the compositor runs without repainting the page.
+    const coloursTransform = () => ink.evaluate((element) => getComputedStyle(element, '::after').transform);
+    const initialTransform = await coloursTransform();
+    await expect.poll(coloursTransform).not.toBe(initialTransform);
     await newtab.emulateMedia({ reducedMotion: 'reduce' });
-    await expect.poll(() => brand.evaluate((element) => {
-      const glyph = getComputedStyle(element, '::before');
-      return {
-        angle: glyph.getPropertyValue('--hyper-mark-angle'),
-        animation: glyph.animationName,
-      };
-    })).toEqual({ angle: '150deg', animation: 'none' });
+    await expect.poll(() => ink.evaluate((element) => {
+      const colours = getComputedStyle(element, '::after');
+      return { animation: colours.animationName, transform: colours.transform };
+    })).toEqual({ animation: 'none', transform: 'none' });
     await newtab.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(newtabSearch).toBeFocused();
     await expect(sidebarSearch).toHaveCount(0);

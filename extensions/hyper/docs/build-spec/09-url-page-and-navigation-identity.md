@@ -23,9 +23,10 @@ Preserve the query for query-driven pages where the query is the content identit
 - Google `/search` URLs across supported Google country domains;
 - GitHub `/search`;
 - GitHub `/<owner>/<repo>/issues`;
-- GitHub `/<owner>/<repo>/pulls`.
+- GitHub `/<owner>/<repo>/pulls`;
+- YouTube `/watch` on `youtube.com` and its subdomains, keeping only the `v` parameter, so a start time or playlist does not make another page.
 
-This means Google searches for different terms and filtered GitHub issue/PR lists are different pages.
+This means Google searches for different terms, filtered GitHub issue/PR lists and different YouTube videos are different pages.
 Use this helper for visible-bookmark equivalence, indicators, and Search aggregation, not for deciding which tabs are copies of each other.
 
 ## 9.3 Exact current navigation

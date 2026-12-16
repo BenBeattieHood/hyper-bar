@@ -1,4 +1,7 @@
+import { browser } from './browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { timedMessagesSource } from './modelSignals';
+import { createModelStore } from './modelStore';
 import type { HyperModelPortClient } from './modelPort';
 import { createTabIntentHandlers, type TabIntentHandlerDependencies } from './tabIntentHandlers';
 import { installSpaceTabsBrowser, type TabSpec } from './testSpaceTabsBrowser';
@@ -111,7 +114,7 @@ describe('closing tabs', () => {
   });
 
   it('joins closes in a row into one undo, which makes their folder again once', async () => {
-    const messages = createTimedMessages({ reconcile: async () => undefined });
+    const messages = createTimedMessages({ signal: createModelStore().writer(timedMessagesSource) });
     const { closeTabs, tree, windowPages } = installBrowser(WORK_TABS, messages);
     await tree.api.move('c', { parentId: 'research' });
 

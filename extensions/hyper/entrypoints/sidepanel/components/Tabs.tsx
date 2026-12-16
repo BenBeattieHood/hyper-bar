@@ -19,6 +19,7 @@ import {
   type BrowserTab,
   type BookmarkNode,
 } from '../../lib/bookmarks';
+import { useSidebarState } from '../hooks/useSidebarView';
 import type { FlattenedTreeItem } from '../lib/drag';
 import type { SplitRows } from '../lib/splitRows';
 import { isAutoTabFolderId } from '../../lib/autoTabFolders';
@@ -29,8 +30,7 @@ import {
   tabVisibleBookmarkState,
 } from '../../lib/tabs';
 import type { SelectableDragItem, TreeDropIndicator } from '../types';
-import { Favicon, type FaviconAudioStates } from '@hyper/ui';
-import { InlineItemTitle } from '@hyper/ui';
+import { Favicon, InlineItemTitle, type FaviconAudioStates } from '@hyper/ui';
 import { CreateActionGroup } from './BookmarkMenu';
 import { BookmarkSyncButton, type BookmarkSyncAction } from './BookmarkSyncButton';
 import { SpaceIndicatorGroup } from './SpaceIndicatorGroup';
@@ -39,6 +39,7 @@ import { SortableTree, TreeMotionItem } from './SortableTree';
 import { pageIdentity } from '../../lib/urlIdentity';
 import type { TabName } from '../../lib/tabBookmarkLink';
 import type { HyperRemoteSpacePresence } from '../../lib/modelPort';
+import { preventMiddleClickAutoscroll } from '../lib/itemGesture';
 import { itemTooltip } from '../lib/itemTooltip';
 import { errorMessage } from '../lib/notify';
 import {
@@ -164,7 +165,6 @@ function FolderRow(props: FolderRowProps) {
               event.preventDefault();
               onCloseFolder(tabIds, title);
             }}
-            onMouseDownCapture={(event) => event.button === 1 && event.preventDefault()}
             onContextMenu={(event) => {
               if (!actions) return;
               const items = actions.itemsFor(dragData);
@@ -373,7 +373,6 @@ function TabRow(props: TabRowProps) {
               event.preventDefault();
               onClose(tab.id);
             }}
-            onMouseDownCapture={(event) => event.button === 1 && event.preventDefault()}
             onContextMenu={openMenu}
             aria-label={`${title}${bookmarkState === 'bookmarked' ? ', bookmarked' : ''}${isTabSleeping(tab) ? ', sleeping' : ''}${tab.audible ? ', playing audio' : ''}`}
             title={itemTooltip(title, rawUrl)}
@@ -496,7 +495,12 @@ function OtherWindowTabsLine({ count }: { count: number }) {
   );
 }
 
-export function Tabs(props: TabsProps) {
+/** The tab tree; it reads what the model calls each tab, and the names users gave them, itself. */
+export function Tabs(tabsProps: Omit<TabsProps, 'tabNaming'>) {
+  const tabNames = useSidebarState('tabNames');
+  const tabTitles = useSidebarState('tabTitles');
+  const tabNaming = useMemo(() => ({ tabNames, tabTitles }), [tabNames, tabTitles]);
+  const props: TabsProps = { ...tabsProps, tabNaming };
   const folderTabIds = useMemo(
     () => tabIdsByFolder(props.nodes, props.tabsByNodeId),
     [props.nodes, props.tabsByNodeId],
@@ -599,9 +603,7 @@ export function Tabs(props: TabsProps) {
     >
       <div
         {...surface.surfaceProps('tabs-tree-container')}
-        onMouseDownCapture={(event) => {
-          if (event.button === 1) event.preventDefault();
-        }}
+        onMouseDownCapture={preventMiddleClickAutoscroll}
         onDoubleClick={(event) => {
           if (
             event.target instanceof Element &&

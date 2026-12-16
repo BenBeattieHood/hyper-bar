@@ -1,36 +1,45 @@
 # Production deployment
 
-Merging to `main` runs `.github/workflows/release.yml`. After the extension checks and production builds pass, it:
+Every pull request and every push to `main` runs [.github/workflows/release.yml](.github/workflows/release.yml).
+Its `check` job installs with `npm ci`, runs `npm run check` for every workspace, zips the extension and builds the website.
+On `main`, once that job passes, the workflow then:
 
-1. uploads a versioned Chrome extension ZIP;
-2. submits the extension to every fully configured browser store; and
-3. tells the Render service to deploy the exact merged commit.
+1. uploads the versioned Chrome extension zip as a build artifact,
+2. submits that zip to every fully configured browser store, and
+3. tells Render to deploy the exact merged commit of the website.
 
-The workflow uses `0.1.<GitHub run number>.<run attempt>` as the extension manifest version. Store versions must increase, so keep this workflow for releases instead of manually submitting the same version again.
+The extension's manifest version is `0.1.<GitHub run number>.<run attempt>`, passed to the build as `HYPER_EXTENSION_VERSION` ([manifest.ts](extensions/hyper/entrypoints/lib/manifest.ts)).
+Local builds use `0.1.0`.
+Store versions must increase, so release through this workflow rather than submitting a build by hand.
 
 ## Render
 
-The production service is a static site:
+The website is a Render static site:
 
 - Service: `hyper-bar-static`
 - Service ID: `srv-dc3pd06q1p3s73bu5n10`
 - URL: https://hyper-bar-static.onrender.com
 - Branch: `main`
-- Build command: `npm ci --legacy-peer-deps && npm run build:site`
+- Build command: `npm ci && npm run build:site`
 - Publish directory: `apps/site/out`
-- Auto-deploy: off (GitHub Actions triggers deploys after checks)
+- Auto-deploy: off, because GitHub Actions triggers each deploy after the checks pass
 
-The static Render deploy hook is stored in the GitHub `production` environment as `RENDER_DEPLOY_HOOK_URL`.
+The service's deploy hook is the `RENDER_DEPLOY_HOOK_URL` secret in the GitHub `production` environment.
 
 ## Local site builds
 
-Run `npm run build` from `apps/site`, or `npm run build:site` from the repository root. Both generate the deployable static files in `apps/site/out`; the top-level `index.html` and `demo/index.html` are the expected entry points.
+Run `npm run build:site` from the repository root, or `npm run build` from `apps/site`.
+Both write the deployable static files to `apps/site/out`, whose entry points are `index.html` and `demo/index.html`.
 
 ## Browser stores
 
-The first version must already have been created in each store's developer dashboard. CI updates an existing extension; it does not create the listing or fill in store metadata.
+Create the first version of the extension in each store's developer dashboard by hand.
+The workflow updates an existing listing; it does not create one or fill in its store metadata.
+[CHROME_WEB_STORE_PRIVACY.md](extensions/hyper/CHROME_WEB_STORE_PRIVACY.md) holds the permission justifications the store asks for.
 
-Add the following non-secret IDs to the GitHub `production` environment as variables and the credentials as secrets. You may configure Chrome, Edge, or both. A partially configured store fails the release.
+Add each store's IDs to the GitHub `production` environment as variables and its credentials as secrets.
+You can configure Chrome, Edge or both.
+A store with only some of its values set fails the release, and with no store configured the workflow keeps the zip artifact without submitting it.
 
 ### Microsoft Edge Add-ons
 
@@ -55,13 +64,13 @@ Secrets:
 - `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL`
 - `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY`
 
-Keep multiline service-account private keys exactly as exported. GitHub Actions environment secrets preserve line breaks. If desired, a protected `production` environment can require approval before the release jobs start.
+Paste a multiline service-account private key exactly as exported.
+GitHub Actions environment secrets keep its line breaks.
 
 ## GitHub setup
 
 1. Open the repository's **Settings > Environments** page.
-2. Create an environment named `production` (optionally with required reviewers).
-3. Add the Render secret, plus the variables and secrets for each browser store being published.
-4. Ensure the workflow can access the environment, then merge to `main`.
-
-The `check` job also runs on pull requests. Store uploads and Render deploys run only for `main`.
+2. Create an environment named `production`.
+   Add required reviewers to it if every release should wait for an approval.
+3. Add the Render secret and the variables and secrets for each browser store you publish to.
+4. Merge to `main`.

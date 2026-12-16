@@ -4,12 +4,30 @@ import { motion, useReducedMotion } from 'motion/react';
 import { bookmarkableTabUrl, type BrowserTab } from '../../lib/bookmarks';
 import type { MediaPlaybackState } from '../../lib/mediaControl';
 import { useItemGesture } from '../lib/itemGesture';
-import { tabDisplayTitle, tabDisplayUrl } from '../../lib/tabs';
 import { Favicon } from '@hyper/ui';
 
+/**
+ * The media Now Playing shows: a tab in this window, or another window's,
+ * which arrives without its tab and so cannot be dragged.
+ */
+export interface NowPlayingMedia {
+  favIconUrl?: string;
+  muted: boolean;
+  tab?: BrowserTab;
+  title: string;
+  /** The page, or for another window's media only its site, for finding an icon. */
+  url: string;
+}
+
+/** The tab Now Playing's source button goes back to; one in another window comes without its tab. */
+export interface NowPlayingReturnTarget {
+  tab?: BrowserTab;
+  title: string;
+}
+
 interface NowPlayingProps {
-  tabs: BrowserTab[];
-  returnTab?: BrowserTab;
+  media: NowPlayingMedia;
+  returnTo?: NowPlayingReturnTarget;
   extensionOrigin: string;
   dropDisabled?: boolean;
   interactionDisabled?: boolean;
@@ -17,9 +35,9 @@ interface NowPlayingProps {
   playbackAccessEnabled: boolean;
   playbackState?: MediaPlaybackState;
   playbackUpdating?: boolean;
-  onFocus: (tab: BrowserTab) => void;
+  onOpen: () => void;
   onTogglePlayback: () => void;
-  onToggleMuted: (tab: BrowserTab) => void;
+  onToggleMuted: () => void;
 }
 
 const playIconPath = 'M5 3 L5 9 L14 9 L5 3 Z M5 9 L5 15 L14 9 L5 9 Z';
@@ -47,8 +65,8 @@ function PlaybackMorphIcon({ state }: { state: MediaPlaybackState }) {
 }
 
 export function NowPlaying({
-  tabs,
-  returnTab,
+  media,
+  returnTo,
   extensionOrigin,
   dropDisabled,
   interactionDisabled,
@@ -56,24 +74,19 @@ export function NowPlaying({
   playbackAccessEnabled,
   playbackState,
   playbackUpdating,
-  onFocus,
+  onOpen,
   onTogglePlayback,
   onToggleMuted,
 }: NowPlayingProps) {
-  const selectedTab = tabs.find((tab) => tab.id !== undefined);
   const gesture = useItemGesture();
-  const mediaTitle = selectedTab
-    ? tabDisplayTitle(selectedTab, 'Playing audio')
-    : 'Playing audio';
-  const showingReturnTab = returnTab?.id !== undefined && returnTab.id !== selectedTab?.id;
-  const buttonTab = showingReturnTab ? returnTab : selectedTab;
-  const buttonTitle = buttonTab
-    ? tabDisplayTitle(buttonTab, showingReturnTab ? 'Previous tab' : 'Playing audio')
-    : mediaTitle;
-  const mediaUrl = selectedTab ? tabDisplayUrl(selectedTab) : '';
+  const mediaTitle = media.title;
+  const showingReturnTab = returnTo !== undefined;
+  const buttonTab = showingReturnTab ? returnTo.tab : media.tab;
+  const buttonTitle = showingReturnTab ? returnTo.title : mediaTitle;
+  const dragDisabled = dropDisabled || interactionDisabled || buttonTab?.id === undefined;
   const draggable = useDraggable({
     id: `now-playing-tab:${buttonTab?.id ?? 'none'}`,
-    disabled: dropDisabled || interactionDisabled || buttonTab?.id === undefined,
+    disabled: dragDisabled,
     data: buttonTab?.id === undefined ? undefined : {
       kind: 'tab',
       tabId: buttonTab.id,
@@ -84,7 +97,6 @@ export function NowPlaying({
     },
   });
 
-  if (!selectedTab) return null;
   const showPlaybackControl = playbackAccessEnabled && playbackState !== undefined;
   const showMuteControl = !showPlaybackControl;
   const hasControl = showPlaybackControl || showMuteControl;
@@ -94,7 +106,7 @@ export function NowPlaying({
       className={`now-playing${hasControl ? ' has-control' : ''}${mediaUnavailable ? ' is-unavailable' : ''}${interactionDisabled ? ' is-disabled' : ''}${draggable.isDragging ? ' is-dragging' : ''}`}
       aria-label="Now playing"
       aria-disabled={interactionDisabled || undefined}
-      data-tab-id={selectedTab.id}
+      data-tab-id={media.tab?.id}
     >
       <button
         ref={draggable.setNodeRef}
@@ -103,14 +115,15 @@ export function NowPlaying({
         disabled={interactionDisabled}
         onClick={(event) => {
           if (event.button !== 0 || !gesture.isClick(event)) return;
-          if (buttonTab) onFocus(buttonTab);
+          onOpen();
         }}
         aria-label={showingReturnTab
           ? `Return to previous tab: ${buttonTitle}`
           : `Open audio tab: ${buttonTitle}`}
         title={buttonTitle}
         data-item-drag="true"
-        {...draggable.attributes}
+        // dnd-kit marks a disabled draggable aria-disabled, but the button still opens the tab.
+        {...(dragDisabled ? {} : draggable.attributes)}
         {...draggable.listeners}
         onPointerDownCapture={gesture.onPointerDownCapture}
       >
@@ -121,9 +134,9 @@ export function NowPlaying({
           >
             <span className="now-playing-source-icon-face is-media">
               <Favicon
-                url={mediaUrl}
+                url={media.url}
                 title={mediaTitle}
-                sourceUrl={selectedTab.favIconUrl}
+                sourceUrl={media.favIconUrl}
               />
             </span>
             <span className="now-playing-source-icon-face is-return" aria-hidden="true">
@@ -155,13 +168,13 @@ export function NowPlaying({
           type="button"
           className="now-playing-control"
           disabled={interactionDisabled || mediaUnavailable}
-          onClick={() => onToggleMuted(selectedTab)}
-          aria-label={selectedTab.mutedInfo?.muted
+          onClick={onToggleMuted}
+          aria-label={media.muted
             ? `Unmute ${mediaTitle}`
             : `Mute ${mediaTitle}`}
-          title={selectedTab.mutedInfo?.muted ? 'Unmute audio tab' : 'Mute audio tab'}
+          title={media.muted ? 'Unmute audio tab' : 'Mute audio tab'}
         >
-          {selectedTab.mutedInfo?.muted
+          {media.muted
             ? <VolumeX size={14} aria-hidden="true" />
             : <Volume2 size={14} aria-hidden="true" />}
         </button>

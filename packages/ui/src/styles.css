@@ -1,11 +1,16 @@
+/*
+ * The shared components' own styles. They use the host's theme variables,
+ * such as --ink and --surface-strong, so a host sets those first.
+ */
+
 .item-title-input {
   min-width: 0;
   height: auto;
   margin: -2px -5px;
   padding: 2px 5px;
   border: 0;
-  color: inherit;
-  background: var(--surface-strong, rgba(255, 255, 255, 0.72));
+  color: var(--ink);
+  background: var(--surface-strong);
   outline: none;
   text-overflow: clip;
 }
@@ -42,8 +47,13 @@
   background: var(--favicon-colour);
 }
 
-.favicon.has-image .favicon-visual { background: transparent; }
-.favicon.is-loading .favicon-visual { opacity: 0.5; }
+.favicon.has-image .favicon-visual {
+  background: transparent;
+}
+
+.favicon.is-loading .favicon-visual {
+  opacity: 0.5;
+}
 
 .favicon-large {
   width: 30px;
@@ -65,14 +75,18 @@
   inset: 1px;
   z-index: 2;
   box-sizing: border-box;
-  border: 2px solid color-mix(in srgb, var(--ink, #111827) 28%, transparent);
-  border-top-color: var(--ink, #111827);
+  border: 2px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  border-top-color: var(--ink);
   border-radius: 50%;
   pointer-events: none;
   animation: favicon-loading-spin 700ms linear infinite;
 }
 
-@keyframes favicon-loading-spin { to { transform: rotate(360deg); } }
+@keyframes favicon-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .favicon-audio-overlay {
   position: absolute;
@@ -80,7 +94,10 @@
   bottom: -1px;
   width: 10px;
   height: 10px;
-  color: var(--ink, #111827);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
   background: transparent;
   pointer-events: none;
 }
@@ -90,24 +107,70 @@
   transform-box: fill-box;
   transform-origin: bottom;
   animation: favicon-audio-level 700ms ease-in-out infinite alternate;
-  transition: x 320ms cubic-bezier(0.4, 0, 0.2, 1), y 320ms cubic-bezier(0.4, 0, 0.2, 1), width 320ms cubic-bezier(0.4, 0, 0.2, 1), height 320ms cubic-bezier(0.4, 0, 0.2, 1), opacity 260ms ease-in-out, transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    x 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    y 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    width 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    height 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 260ms ease-in-out,
+    transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.favicon-audio-overlay > .audio-pause-half { animation-delay: -420ms; }
-.favicon-audio-overlay > .audio-equaliser-outer.is-right { animation-delay: -180ms; }
-.favicon-audio-overlay.is-paused > rect { y: 2px; height: 6px; animation: none; transform: scaleY(1); }
-.favicon-audio-overlay.is-paused > .audio-equaliser-outer { width: 0; height: 0; opacity: 0; }
-.favicon-audio-overlay.is-paused > .audio-equaliser-outer.is-left { x: 2px; y: 5px; }
-.favicon-audio-overlay.is-paused > .audio-equaliser-outer.is-right { x: 8px; y: 5px; }
-.favicon-audio-overlay.is-paused > .audio-pause-half.is-left { x: 2px; }
-.favicon-audio-overlay.is-paused > .audio-pause-half.is-right { x: 6px; }
+.favicon-audio-overlay > .audio-pause-half {
+  animation-delay: -420ms;
+}
+
+.favicon-audio-overlay > .audio-equaliser-outer.is-right {
+  animation-delay: -180ms;
+}
+
+.favicon-audio-overlay.is-paused > rect {
+  y: 2px;
+  height: 6px;
+  animation: none;
+  transform: scaleY(1);
+}
+
+.favicon-audio-overlay.is-paused > .audio-equaliser-outer {
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.favicon-audio-overlay.is-paused > .audio-equaliser-outer.is-left {
+  x: 2px;
+  y: 5px;
+}
+
+.favicon-audio-overlay.is-paused > .audio-equaliser-outer.is-right {
+  x: 8px;
+  y: 5px;
+}
+
+.favicon-audio-overlay.is-paused > .audio-pause-half.is-left {
+  x: 2px;
+}
+
+.favicon-audio-overlay.is-paused > .audio-pause-half.is-right {
+  x: 6px;
+}
 
 @keyframes favicon-audio-level {
-  from { transform: scaleY(0.35); }
-  to { transform: scaleY(1); }
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .favicon-loading-spinner,
-  .favicon-audio-overlay > rect { animation: none; }
+  .favicon-audio-overlay > rect {
+    animation: none;
+  }
+
+  .favicon-audio-overlay > rect {
+    transition: none;
+  }
 }

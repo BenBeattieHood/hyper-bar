@@ -1,3 +1,5 @@
+import type { Browser } from 'wxt/browser';
+import { browser } from './browser';
 import { sessionStorageArea, type SessionStorageArea } from './sessionValues';
 import {
   clampInPageSidebarWidth,
@@ -5,6 +7,7 @@ import {
   isInPageSidebarRequest,
   type InPageSidebarState,
 } from './inPageSidebarProtocol';
+import { createTabFrameTokens } from './tabFrameTokens';
 
 const TOKENS_KEY = 'hyperInPageSidebarTokens';
 // A reloading sidebar drops and reclaims its port; pages should not flash the mark meanwhile.
@@ -60,24 +63,14 @@ export function createInPageSidebarController(
     (async (windowId) => tabIds(await browser.tabs.query({ windowId })));
   const windowIds = dependencies.windowIds ?? (async () =>
     (await browser.windows.getAll()).flatMap((window) => window.id === undefined ? [] : [window.id]));
-  const session = dependencies.session ?? sessionStorageArea();
+  const tokens = createTabFrameTokens(TOKENS_KEY, dependencies.session ?? sessionStorageArea());
   const nativeSidebarWindows = new Set<number>();
   const settling = new Map<number, ReturnType<typeof setTimeout>>();
   const announced = new Map<number, string>();
-  const tokens = new Map<number, string>();
   let enabled = dependencies.enabled();
   let width = dependencies.width();
 
-  const ready = (session?.get(TOKENS_KEY) ?? Promise.resolve({} as Record<string, unknown>)).then((stored) => {
-    const saved = stored[TOKENS_KEY];
-    if (!saved || typeof saved !== 'object') return;
-    for (const [tabId, token] of Object.entries(saved)) {
-      if (typeof token === 'string' && !tokens.has(Number(tabId))) tokens.set(Number(tabId), token);
-    }
-  }).catch(() => undefined);
-  const persist = () => void session?.set({ [TOKENS_KEY]: Object.fromEntries(tokens) })
-    .catch(() => undefined);
-  const answerable = Promise.all([ready, dependencies.modelRead]);
+  const answerable = Promise.all([tokens.ready, dependencies.modelRead]);
   const available = (windowId: number) =>
     dependencies.enabled() && !nativeSidebarWindows.has(windowId);
   const stateIn = (windowId: number): InPageSidebarState => available(windowId)
@@ -94,7 +87,7 @@ export function createInPageSidebarController(
   };
 
   return {
-    authorize: (tabId, token) => tokens.get(tabId) === token,
+    authorize: tokens.authorize,
     handleMessage(message, sender) {
       if (!isInPageSidebarRequest(message)) return undefined;
       const tab = sender.tab;
@@ -109,13 +102,7 @@ export function createInPageSidebarController(
           await dependencies.saveWidth(resized);
           return { ...state, width: resized };
         }
-        let token = tokens.get(tab.id as number);
-        if (!token) {
-          token = crypto.randomUUID();
-          tokens.set(tab.id as number, token);
-          persist();
-        }
-        return { ...state, url: frameUrl(token) };
+        return { ...state, url: frameUrl(await tokens.issue(tab.id as number)) };
       });
     },
     nativeSidebarPresence(windowId, present) {
@@ -132,7 +119,7 @@ export function createInPageSidebarController(
         void announce(windowId);
       }, NATIVE_SIDEBAR_SETTLE_MS));
     },
-    ready,
+    ready: tokens.ready,
     refresh() {
       const next = { enabled: dependencies.enabled(), width: dependencies.width() };
       if (next.enabled === enabled && next.width === width) return;
@@ -140,8 +127,6 @@ export function createInPageSidebarController(
       void windowIds().then((ids) => ids.forEach((windowId) => void announce(windowId)))
         .catch(() => undefined);
     },
-    removeTab(tabId) {
-      if (tokens.delete(tabId)) persist();
-    },
+    removeTab: tokens.removeTab,
   };
 }

@@ -1,6 +1,7 @@
+import type { Browser } from 'wxt/browser';
 import { describe, expect, it } from 'vitest';
 import { splitViewFolderBookmarkTitle, tabFolderBookmarkTitle } from './bookmarks';
-import { createHyperModelStore, hyperModelAtom } from './model';
+import { createHyperModel, hyperModelAtom } from './model';
 import type { SearchItem } from './search';
 import { createSearchItemInterner, searchRecordsForWindow } from './searchProjection';
 import { hyperBookmarkTree, spaceTabsFolder, testBacking } from './testBookmarkTree';
@@ -8,7 +9,7 @@ import { commitTestSources, testTab } from './testFixtures';
 
 describe('window search records', () => {
   it('derives a window-scoped search record set from one committed revision', () => {
-    const model = createHyperModelStore();
+    const model = createHyperModel();
     commitTestSources(model, {
       extensionOrigin: 'chrome-extension://x/',
       tabs: [
@@ -36,7 +37,7 @@ describe('window search records', () => {
       tabContentVersions: { 1: 0 },
     });
 
-    const records = searchRecordsForWindow(model.get(hyperModelAtom), 7);
+    const records = searchRecordsForWindow(model.read(hyperModelAtom), 7);
 
     expect(records?.activeSpaceId).toBe('');
     expect(records?.items.map((item) => item.id)).toEqual(expect.arrayContaining([
@@ -58,7 +59,7 @@ describe('window search records', () => {
       title: id,
       url,
     });
-    const model = createHyperModelStore();
+    const model = createHyperModel();
     commitTestSources(model, {
       extensionOrigin: 'chrome-extension://x/',
       tabs: [
@@ -74,7 +75,7 @@ describe('window search records', () => {
       ],
     });
 
-    const items = searchRecordsForWindow(model.get(hyperModelAtom), 7)?.items ?? [];
+    const items = searchRecordsForWindow(model.read(hyperModelAtom), 7)?.items ?? [];
     const faviconFor = (id: string) => items.find((item) => item.id === id)?.faviconUrl;
 
     expect(faviconFor('history:1')).toBe('https://docs.example/icon.png');
@@ -92,7 +93,7 @@ describe('window search records', () => {
         ] },
       ] },
     ])] }]);
-    const model = createHyperModelStore();
+    const model = createHyperModel();
     commitTestSources(model, {
       bookmarkTree: tree,
       extensionOrigin: 'chrome-extension://x/',
@@ -111,7 +112,7 @@ describe('window search records', () => {
       },
     });
 
-    const tabs = searchRecordsForWindow(model.get(hyperModelAtom), 7)?.items
+    const tabs = searchRecordsForWindow(model.read(hyperModelAtom), 7)?.items
       .filter((item) => item.kind === 'tab') ?? [];
     const foldersOf = (id: string) => tabs.find((item) => item.id === id)?.folders;
 
