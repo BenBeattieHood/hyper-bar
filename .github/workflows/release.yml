@@ -35,6 +35,9 @@ jobs:
       - name: Check extension
         run: pnpm run check
 
+      - name: Build Auto companion
+        run: pnpm run build:auto
+
       - name: Build extension
         env:
           HYPER_EXTENSION_VERSION: 0.1.${{ github.run_number }}.${{ github.run_attempt }}

@@ -24,8 +24,9 @@ Run every command below from the repository root; each forwards to the workspace
 
 - `pnpm run check`: typecheck plus quiet unit tests for every workspace and the root scripts.
   Run this first; it prints only failures.
-- `pnpm run build`: production build of the extension into `extensions/hyper/output/chrome-mv3`.
-  Always run it after changing extension code, then tell the user to Reload Hyper in `edge://extensions` and reload open tabs.
+- `pnpm run build`: production builds of Hyper and the Auto companion into their respective `output/chrome-mv3` folders.
+  Always run it after changing extension code, then tell the user to reload the relevant extension and open tabs.
+- `pnpm run build:hyper` and `pnpm run build:auto`: build either extension independently.
 - `pnpm run test:e2e:sandboxed -- tests/e2e/<file> -g "<title>" > logs/e2e-<name>.log 2>&1`: builds the extension into its own `extensions/hyper/output/e2e-run-<id>` folder, so concurrent runs cannot rebuild each other's, and runs Playwright with the line reporter in a locked-down Linux container.
   Spec paths and `--extension output/<dir>` are relative to `extensions/hyper`.
   Read only the log tail.
@@ -35,7 +36,7 @@ Run every command below from the repository root; each forwards to the workspace
   A trusted runner the user starts outside the sandbox runs the container; if the command says the runner is not running, or prints a security warning, stop and relay its message to the user.
 - `pnpm run build:site`: static export of the site into `apps/site/out`; `pnpm run dev:site` serves it with hot reload.
   Run the build after changing the site, the fake browser or extension code the demo mounts.
-- `pnpm run verify`: compile, full unit tests, Chrome and Firefox builds, the root scripts' checks and the site build.
+- `pnpm run verify`: compile and test both extensions, build Hyper for Chrome and Firefox and Auto for Chromium, run the root scripts' checks, and build the site.
 - `pnpm run index`: regenerates `INDEX.md`. It lists any function with no description; give it a doc comment.
 
 ## Help pages
