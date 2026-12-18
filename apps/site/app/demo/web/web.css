@@ -75,15 +75,6 @@
   object-fit: cover;
 }
 
-/* SVG charts and diagrams are images too; keep their layout box but replace the drawing. */
-.web-scroll[data-quiet-content='true'] svg[role='img'] {
-  background: #d1d5db;
-}
-
-.web-scroll[data-quiet-content='true'] svg[role='img'] > * {
-  visibility: hidden;
-}
-
 /* Chromium's status bubble: the address of the link under the pointer, at the page's bottom left. */
 .web-status {
   position: absolute;
