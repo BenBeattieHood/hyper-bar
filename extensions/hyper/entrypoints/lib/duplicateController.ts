@@ -52,11 +52,13 @@ export function allowsDuplicate(origin: NewTabOrigin): boolean {
 }
 
 /**
- * At Max, only a copy made on purpose, by Duplicate or Alt, is kept with an
- * offer; a link opened in the background or from another app is prevented.
+ * A link from another app very rarely means a second copy, so it is prevented
+ * unless deduplication is off. At Max, a link opened in the background is too,
+ * and only a copy made on purpose, by Duplicate or Alt, is kept with an offer.
  */
 export function preventsDuplicate(origin: NewTabOrigin, level: DeduplicationLevel): boolean {
-  return level === 'max' && (origin === 'background-link' || origin === 'external');
+  if (origin === 'external') return level !== 'none';
+  return level === 'max' && origin === 'background-link';
 }
 
 /** A countdown is only offered while its tab is still in the window it was offered to. */

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { requestFromArgs } from './client.ts';
 import {
@@ -9,6 +10,7 @@ import {
   PINNED_IMAGES,
   PROJECT_DIR,
   PROJECTS,
+  type E2eProject,
   RUNNER_SOURCE,
   dockerRunArgs,
   fileSharingGaps,
@@ -299,19 +301,23 @@ describe('e2e runner reads of checkout files', () => {
       .toEqual(['1765-huge']);
   });
 
-  it('pairs each supported workspace with its digest-pinned Playwright image', () => {
-    for (const [version, digest] of Object.entries(PINNED_IMAGES)) {
-      expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
-      expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  it('pins exactly the Playwright version each workspace has installed', () => {
+    const checkout = fileURLToPath(new URL('../..', import.meta.url));
+    for (const project of Object.keys(PROJECTS) as E2eProject[]) {
+      const manifest = join(checkout, PROJECTS[project].directory, 'node_modules/@playwright/test/package.json');
+      const installed = (JSON.parse(readFileSync(manifest, 'utf8')) as { version: string }).version;
+      expect({ project, version: PROJECTS[project].playwrightVersion }).toEqual({ project, version: installed });
+      expect(playwrightImage(project).image).toMatch(/^mcr\.microsoft\.com\/playwright@sha256:[0-9a-f]{64}$/);
     }
-    expect(playwrightImage('hyper')).toEqual({
-      version: PROJECTS.hyper.playwrightVersion,
-      image: `mcr.microsoft.com/playwright@${PINNED_IMAGES[PROJECTS.hyper.playwrightVersion]}`,
-    });
-    expect(playwrightImage('auto')).toEqual({
-      version: PROJECTS.auto.playwrightVersion,
-      image: `mcr.microsoft.com/playwright@${PINNED_IMAGES[PROJECTS.auto.playwrightVersion]}`,
-    });
+    const used = new Set(Object.values(PROJECTS).map(({ playwrightVersion }) => playwrightVersion));
+    expect(Object.keys(PINNED_IMAGES).sort()).toEqual([...used].sort());
+  });
+
+  it('refuses to mask a hidden entry of a workspace the request did not pick', () => {
+    const hidden = { folders: [], files: [`${PROJECTS.auto.directory}/.env`] };
+    expect(() => dockerRunArgs(parseRequest({ id, specs: [] }), { ...container, hidden })).toThrow(/cannot be masked/);
+    const wxt = { folders: [`${PROJECT_DIR}/.wxt`], files: [] };
+    expect(() => dockerRunArgs(parseRequest({ id, specs: [] }), { ...container, hidden: wxt })).toThrow(/cannot be masked/);
   });
 
   it('makes every character but printable ASCII and line breaks visible', () => {

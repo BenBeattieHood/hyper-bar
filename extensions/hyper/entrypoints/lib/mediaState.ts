@@ -73,10 +73,13 @@ export function mediaTargetForWindow(
 ): TabMediaState | undefined {
   const candidates = Object.values(states).filter((state) => tabs.some((tab) =>
     tab.id === state.tabId && tab.windowId === windowId));
-  const retained = candidates.find((state) => state.tabId === retainedTabIds[windowId]);
-  return retained ??
-    candidates.find((state) => state.state === 'playing') ??
-    candidates.find((state) => state.state === 'paused');
+  const retainedTabId = retainedTabIds[windowId];
+  const retained = candidates.find((state) => state.tabId === retainedTabId);
+  const playing = candidates.find((state) => state.state === 'playing');
+  if (retained ?? playing) return retained ?? playing;
+  // Between tracks the retained tab has no player, and keeps Now Playing over another tab's paused one.
+  if (tabs.some((tab) => tab.id === retainedTabId && tab.windowId === windowId)) return undefined;
+  return candidates.find((state) => state.state === 'paused');
 }
 
 /**

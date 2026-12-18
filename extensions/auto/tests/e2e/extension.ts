@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-// `npm run build:e2e` builds here, so a test run never replaces the build a developer's browser loads.
+// `pnpm run build:e2e` builds here, so a test run never replaces the build a developer's browser loads.
 const extensionPath = resolve(process.env.AUTO_EXTENSION_PATH ?? 'output/chrome-mv3-e2e');
 
 export const SITE = 'https://auto.test';

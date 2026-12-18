@@ -280,6 +280,13 @@ describe('the fake browser', () => {
       remote.subscribe((snapshot) => snapshots.push(snapshot.windows[0]!.tabs!.length));
       await remote.user.openTab(1, 'https://c.test/');
       await vi.waitFor(() => expect(snapshots.at(-1)).toBe(3));
+
+      const [first] = await background.tabs.query({ url: 'https://a.test/' });
+      const activations: unknown[] = [];
+      background.tabs.onActivated.addListener((info: unknown) => activations.push(info));
+      await remote.stage.setLastAccessed([{ lastAccessed: 42, tabId: first!.id! }]);
+      expect((await background.tabs.get(first!.id!)).lastAccessed).toBe(42);
+      expect(activations).toEqual([]);
       remote.dispose();
     });
   });

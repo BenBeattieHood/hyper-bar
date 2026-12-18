@@ -110,7 +110,8 @@ test('the editor offers Playwright completions and type errors', async ({ sideba
   await sidebar.getByRole('button', { name: 'New automation' }).click();
   const editor = sidebar.locator('.editor-host');
   await openLineAtEnd(sidebar);
-  await sidebar.keyboard.type('await page.getByR', { delay: 20 });
+  // Enough of the name to put getByRole first, ahead of Playwright's getByRef.
+  await sidebar.keyboard.type('await page.getByRo', { delay: 20 });
   const suggestions = sidebar.locator('.suggest-widget .monaco-list-row');
   await expect(suggestions.filter({ hasText: 'getByRole' }).first()).toBeVisible();
   await sidebar.keyboard.press('Enter');

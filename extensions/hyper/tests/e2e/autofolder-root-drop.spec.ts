@@ -16,8 +16,8 @@ import {
 import { pressAndPull } from './helpers/sidebar';
 import { browserTab, createTab } from './helpers/tabs';
 
-const createOwnedTab = (worker: Worker, url: string, openerTabId?: number) =>
-  createTab(worker, url, { active: false, openerTabId });
+const createOwnedTab = (worker: Worker, url: string) =>
+  createTab(worker, url, { active: false });
 
 /** Turns on autofolders, routes the test pages, and opens the sidebar. */
 async function withAutofolders(
@@ -337,19 +337,10 @@ test('dedupes an autofolder only when it holds duplicate pages', async () => {
     await callChrome(worker, 'tabs.update', copy, { url: 'https://one.test/a' });
     await expect.poll(() => landedOn('https://one.test/a')).toBe(true);
     await createOwnedTab(worker, 'https://one.test/b');
-    const twoTest = await createOwnedTab(worker, 'https://two.test/a');
+    await createOwnedTab(worker, 'https://two.test/a');
     await expectFolderCount(page, 'one.test', 3);
     await expectFolderCount(page, 'two.test', 1);
     await expect(page.getByRole('button', { name: 'Dedupe tabs in two.test' })).toHaveCount(0);
-
-    // Copies Hyper permits, from another app or a ctrl/cmd-click, are still the folder's to sweep.
-    for (const openerTabId of [undefined, twoTest]) {
-      await createOwnedTab(worker, 'https://two.test/a', openerTabId);
-      await expectFolderCount(page, 'two.test', 2);
-      await page.getByRole('button', { name: 'Dedupe tabs in two.test' }).click();
-      await expectFolderCount(page, 'two.test', 1);
-      await expect(page.getByRole('button', { name: 'Dedupe tabs in two.test' })).toHaveCount(0);
-    }
 
     // A different query is a different page, as with two frames of one Figma file.
     for (const node of [1, 2]) await createOwnedTab(worker, `https://two.test/file/?node-id=${node}`);

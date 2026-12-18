@@ -1,4 +1,4 @@
-import { afterAll, bench, describe } from 'vitest';
+import { afterAll, test } from 'vitest';
 import { hyperModelAtom } from '../../entrypoints/lib/model';
 import { historySearchItemsSource } from '../../entrypoints/lib/modelSignals';
 import { createSearchController } from '../../entrypoints/lib/searchController';
@@ -47,45 +47,47 @@ afterAll(() => {
   if (sorted.length) console.log(`first query after open, median ${sorted[sorted.length >> 1]!.toFixed(2)} ms`);
 });
 
-describe(`search keystrokes (${records.items.length} records)`, () => {
-  bench('type "metrics dashboard" (17 keystrokes)', () => typeOut('metrics dashboard'));
-  bench('type "github pull" (11 keystrokes)', () => typeOut('github pull'));
-  bench('one keystroke after a new model revision', async () => {
-    commitAgain();
-    structuredClone(await controller.search(request('roadmap'), client));
-  });
+test(`search keystrokes (${records.items.length} records)`, async ({ bench }) => {
+  await bench.compare(
+    bench('type "metrics dashboard" (17 keystrokes)', () => typeOut('metrics dashboard')),
+    bench('type "github pull" (11 keystrokes)', () => typeOut('github pull')),
+    bench('one keystroke after a new model revision', async () => {
+      commitAgain();
+      structuredClone(await controller.search(request('roadmap'), client));
+    }),
+  );
 });
 
-describe('search stages', () => {
-  bench('project window records from a new revision', () => {
-    searchRecordsForWindow(commitAgain(), WINDOW_ID);
-  });
-  bench('first query on a cold index', () => {
-    new SharedSearchIndex(() => BENCH_NOW).searchRequest(
-      { commands: profile.commands, items: records.items },
-      'roadmap',
-      records.activeSpaceId,
-      18,
-      false,
-    );
-  });
-
-  // Opening Search indexes in idle batches of 400 before the first keystroke.
-  bench('one idle batch of 400 records while Search opens', () => {
-    new SharedSearchIndex(() => BENCH_NOW).prepare(records.items, 400);
-  });
-
-  bench('index in idle batches, then the first query', () => {
-    const index = new SharedSearchIndex(() => BENCH_NOW);
-    while (index.prepare(records.items, 400));
-    const started = performance.now();
-    index.searchRequest(
-      { commands: profile.commands, items: records.items },
-      'roadmap',
-      records.activeSpaceId,
-      18,
-      false,
-    );
-    firstQueryAfterOpen.push(performance.now() - started);
-  });
+test('search stages', async ({ bench }) => {
+  await bench.compare(
+    bench('project window records from a new revision', () => {
+      searchRecordsForWindow(commitAgain(), WINDOW_ID);
+    }),
+    bench('first query on a cold index', () => {
+      new SharedSearchIndex(() => BENCH_NOW).searchRequest(
+        { commands: profile.commands, items: records.items },
+        'roadmap',
+        records.activeSpaceId,
+        18,
+        false,
+      );
+    }),
+    // Opening Search indexes in idle batches of 400 before the first keystroke.
+    bench('one idle batch of 400 records while Search opens', () => {
+      new SharedSearchIndex(() => BENCH_NOW).prepare(records.items, 400);
+    }),
+    bench('index in idle batches, then the first query', () => {
+      const index = new SharedSearchIndex(() => BENCH_NOW);
+      while (index.prepare(records.items, 400));
+      const started = performance.now();
+      index.searchRequest(
+        { commands: profile.commands, items: records.items },
+        'roadmap',
+        records.activeSpaceId,
+        18,
+        false,
+      );
+      firstQueryAfterOpen.push(performance.now() - started);
+    }),
+  );
 });

@@ -439,12 +439,42 @@ function projectedItem(item: SearchItem, activeSpaceId: string): SearchItem {
 
 const recentItemKinds = ['tab', 'bookmark', 'history'] as const;
 
+/**
+ * How directly a record reaches its page, lowest first: its open tab, then a
+ * favourite, a bookmark and last a history entry, which opens it afresh.
+ */
+function pageReach(item: SearchItem): number {
+  return item.kind === 'tab' ? 0 : item.source === 'favourite' ? 1 : item.kind === 'bookmark' ? 2 : 3;
+}
+
 function preferredRecentItem(current: SearchItem | undefined, candidate: SearchItem): SearchItem {
   if (!current) return candidate;
-  const rank = (item: SearchItem) => item.kind === 'tab'
-    ? 0
-    : item.source === 'favourite' ? 1 : item.kind === 'bookmark' ? 2 : 3;
-  return rank(candidate) < rank(current) ? candidate : current;
+  return pageReach(candidate) < pageReach(current) ? candidate : current;
+}
+
+/**
+ * Shows each page once, at the place of its best match, as the matching record
+ * that reaches it most directly, so an open tab stands for its bookmark and
+ * history entries rather than appearing beside them.
+ */
+function onePerPage<T extends { record: SearchRecord; score: number }>(ranked: readonly T[]): T[] {
+  const pageOf = ({ record }: T) => record.kind === 'item' ? searchItemText(record.item).identity : undefined;
+  const reach = ({ record }: T) => record.kind === 'item' ? pageReach(record.item) : 0;
+  const representatives = new Map<string, T>();
+  for (const entry of ranked) {
+    const page = pageOf(entry);
+    if (!page) continue;
+    const current = representatives.get(page);
+    if (!current || reach(entry) < reach(current)) representatives.set(page, entry);
+  }
+  const shown = new Set<string>();
+  return ranked.flatMap((entry) => {
+    const page = pageOf(entry);
+    if (!page) return [entry];
+    if (shown.has(page)) return [];
+    shown.add(page);
+    return [{ ...representatives.get(page)!, score: entry.score }];
+  });
 }
 
 function pageNavigation(url: string): NavigationTarget | undefined {
@@ -486,8 +516,8 @@ export function recentSearchResults(
     if (identity) byPage.set(identity, preferredRecentItem(byPage.get(identity), item));
   }
   const results: SharedSearchResult[] = [];
+  // A page shows once, whether it was picked as a tab, a bookmark, history or its address.
   const shown = new Set<string>();
-  const shownPageIdentities = new Set<string>();
   for (const { query, resultId } of recentSearchSelections(selectionHistory)) {
     if (results.length >= limit) break;
     const recent = { query, resultId };
@@ -514,17 +544,13 @@ export function recentSearchResults(
       }
     }
     if (!result) continue;
-    const shownAs = result.kind === 'item'
-      ? `item:${result.item.id}`
-      : searchResultPreferenceId(result);
+    const page = result.kind === 'item'
+      ? searchItemText(result.item).identity
+      : result.kind === 'navigate' && result.target.kind === 'url' ? pageIdentity(result.target.url) : undefined;
+    const shownAs = page
+      ? `page:${page}`
+      : result.kind === 'item' ? `item:${result.item.id}` : searchResultPreferenceId(result);
     if (shown.has(shownAs)) continue;
-    if (result.kind === 'item' && result.item.kind !== 'folder') {
-      const identity = pageIdentity(result.item.url);
-      if (identity) {
-        if (shownPageIdentities.has(identity)) continue;
-        shownPageIdentities.add(identity);
-      }
-    }
     shown.add(shownAs);
     results.push(result);
   }
@@ -692,23 +718,13 @@ export class SharedSearchIndex {
       score += chosenScore(preferenceId, context);
       return { accuracy, recency: recordRecency(record, summary, now), record, score };
     });
-    const shownPageIdentities = new Set<string>();
-    const uniqueRanked = ranked
-      .sort((left, right) =>
-        right.score - left.score ||
-        right.accuracy - left.accuracy ||
-        // Slight: recency only orders matches that are otherwise equally good.
-        right.recency - left.recency ||
-        titleCollator.compare(recordTitle(left.record), recordTitle(right.record)))
-      .filter(({ record }) => {
-        if (record.kind !== 'item' || record.item.kind === 'folder') return true;
-        const identity = searchItemText(record.item).identity;
-        if (!identity) return true;
-        if (shownPageIdentities.has(identity)) return false;
-        shownPageIdentities.add(identity);
-        return true;
-      });
-    return uniqueRanked
+    ranked.sort((left, right) =>
+      right.score - left.score ||
+      right.accuracy - left.accuracy ||
+      // Slight: recency only orders matches that are otherwise equally good.
+      right.recency - left.recency ||
+      titleCollator.compare(recordTitle(left.record), recordTitle(right.record)));
+    return onePerPage(ranked)
       .slice(0, limit)
       .map(({ record, score }) => ({
         result: record.kind === 'command'

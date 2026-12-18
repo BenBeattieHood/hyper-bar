@@ -430,6 +430,10 @@ export function createFakeBrowserHost(options: FakeBrowserOptions = {}) {
     },
     shape,
     snapshot,
+    /** Sets up the browser's state directly, as no person or extension could, for a demo to tidy up after itself. */
+    stage: {
+      setLastAccessed: (times: ReadonlyArray<{ lastAccessed: number; tabId: number }>) => tabStrip.setLastAccessed(times),
+    },
     subscribe(watcher: (snapshot: FakeBrowserSnapshot) => void) {
       watchers.add(watcher);
       return () => {

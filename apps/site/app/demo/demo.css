@@ -7,4 +7,9 @@ body > .hyper-browser-window,
 .browser-extension > *,
 .browser-extension .app-shell { min-height: 0; }
 .browser-extension { background: var(--canvas); }
+/* Hyper's own scrollers contain overscroll, which in the demo would trap the
+   site's scrolling whenever the pointer crosses one that cannot scroll. Up and
+   down they hand it on to the site instead; sideways they still stop it, so a
+   swipe cannot take the site back. */
+.hyper-browser-window .workspace-scroll { overscroll-behavior-y: auto; }
 .hyper-browser-window { height: 100dvh; min-height: 0; }

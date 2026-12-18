@@ -56,6 +56,8 @@ export function createNavigationUpdateQueue(
 
 /** A tab sent back (or closed) because the page it opened is already open in its space. */
 export interface PendingDeduplicatedBack {
+  /** A copy the user opened that the deduplication setting closed rather than kept, so its message offers undo. */
+  prevented?: boolean;
   sourceGeneration: number;
   /** A link the user opened in the background, so taking the dedupe back leaves them on its page. */
   sourceOpenedInBackground?: boolean;
@@ -188,8 +190,8 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
 
   /**
    * Deduping is a best guess the user can cancel (build spec §27 case b); at
-   * Max it is a prevention they can undo. Once the chance passes, the tab kept
-   * takes the closed one's place.
+   * Max, or for a copy the user opened, it is a prevention they can undo. Once
+   * the chance passes, the tab kept takes the closed one's place.
    */
   const offerCancel = (
     pending: PendingDeduplicatedBack,
@@ -197,14 +199,14 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     title?: string,
     place?: DuplicatePlace,
   ) => {
-    const preventing = dependencies.deduplication() === 'max';
+    const max = dependencies.deduplication() === 'max';
     dependencies.messages.offer(pending.targetWindowId, {
       act: () => dependencies.queueMutation(() => cancelDedupe(pending, sourceIndex)),
       ...(title ? { detail: title } : {}),
-      kind: preventing ? 'undo' : 'opt-out',
+      kind: max || pending.prevented ? 'undo' : 'opt-out',
       ...(place ? { settle: () => void winnerPlacement.restore(place) } : {}),
       tabId: pending.targetTabId,
-      text: preventing ? DUPLICATE_PREVENTED_TEXT : DEDUPLICATED_TAB_TEXT,
+      text: max ? DUPLICATE_PREVENTED_TEXT : DEDUPLICATED_TAB_TEXT,
     });
   };
 
@@ -420,14 +422,15 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
 
   /**
    * A new tab opened on a page its space already shows closes, and the
-   * existing tab takes focus. One `openedInBackground` is closed as well, at
-   * Max, as if the user had opened it in front.
+   * existing tab takes focus. A copy the user opened that the deduplication
+   * setting `prevented` closes too, even from the background, as if the user
+   * had opened it in front.
    */
   const closeNewlyGroupedDuplicate = async (
     tabId: number,
     confirmedNavigation?: { generation: number; url: string },
     activeAtCreation = false,
-    openedInBackground = false,
+    prevented = false,
   ): Promise<boolean> => {
     if (!deduplicating()) return false;
     const [source, sourceOwnership] = await Promise.all([
@@ -439,7 +442,7 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     const identity = normaliseUrl(confirmedNavigation?.url ?? sourceUrl);
     if (
       !source ||
-      (!source.active && !activeAtCreation && !openedInBackground) ||
+      (!source.active && !activeAtCreation && !prevented) ||
       !sourceOwnership ||
       !identity ||
       keptDuplicate(tabId, identity) ||
@@ -457,9 +460,10 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
       sourceOwnership.spaceId,
       target,
       (url) => normaliseUrl(url) === identity,
-      activeAtCreation || openedInBackground,
+      activeAtCreation || prevented,
       confirmedNavigation,
-      openedInBackground && !source.active,
+      prevented && !source.active,
+      prevented,
     );
   };
 
@@ -505,9 +509,11 @@ export function createNavigationDedupe(dependencies: NavigationDedupeDependencie
     activeAtCreation: boolean,
     confirmedNavigation?: { generation: number; url: string },
     openedInBackground = false,
+    prevented = false,
   ): Promise<boolean> => {
     const targetTabId = target.id as number;
     const pending: PendingDeduplicatedBack = {
+      ...(prevented ? { prevented: true } : {}),
       sourceGeneration: confirmedNavigation?.generation ?? generations.get(tabId) ?? 0,
       ...(openedInBackground ? { sourceOpenedInBackground: true } : {}),
       sourceOpenerTabId: source.openerTabId,

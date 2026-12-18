@@ -3,6 +3,7 @@ import {
   ScriptError,
   compileBody,
   describeValue,
+  functionSource,
   evaluateValue,
   runBody,
   scriptDiagnostics,
@@ -90,6 +91,23 @@ describe('script', () => {
     ]);
     await expect(runBody(body, {}, debug)).rejects.toMatchObject({ message: 'The run was stopped.', line: 5 });
     expect(asked).toEqual([[1, true], [4, true], [2, false], [5, true]]);
+  });
+
+  it('knows the JavaScript each function in the body was written as, nested or not', async () => {
+    const seen: unknown[] = [];
+    await runBody(code(
+      'const add = (n: number) => (m: number) => n + m;',
+      'keep(add, add(1), async function () { return [1, 2].map((x) => x * 2); });',
+    ), { keep: (...values: unknown[]) => seen.push(...values) });
+
+    expect(seen.map(functionSource)).toEqual([
+      '((n) => (m) => n + m)',
+      '((m) => n + m)',
+      '(async function () { return [1, 2].map((x) => x * 2); })',
+    ]);
+    // The functions still run as written.
+    expect((seen[1] as (m: number) => number)(2)).toBe(3);
+    expect(functionSource(() => 1)).toBeUndefined();
   });
 
   it('fails with the line that was running', async () => {

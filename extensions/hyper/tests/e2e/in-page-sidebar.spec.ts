@@ -258,8 +258,12 @@ test('a grouped tile lists its pages below the tile, and on click only in a narr
       await page.mouse.move(260, 350, { steps: 4 });
       await page.mouse.up();
       await expect.poll(async () => Math.round((await (await sidebar.frameElement()).boundingBox())!.width)).toBe(260);
-      await tile().hover();
-      await expect(sidebar.locator('.favourite-hover-label')).toHaveText('inpage.test');
+      // Chromium can route the first move after the resize to the page that captured it, so the hover repeats until the sidebar sees it.
+      await expect(async () => {
+        await page.mouse.move(400, 350);
+        await tile().hover();
+        await expect(sidebar.locator('.favourite-hover-label')).toHaveText('inpage.test', { timeout: 1000 });
+      }).toPass();
       await page.waitForTimeout(400);
       await expect(sidebar.locator('.favourite-group-list')).toHaveCount(0);
       await tile().click();

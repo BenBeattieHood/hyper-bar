@@ -1,6 +1,6 @@
 # Hyper workspace
 
-This monorepo holds [Hyper](extensions/hyper/README.md), an Arc-inspired spatial sidebar for browser bookmarks and tabs, and the tooling around it.
+This monorepo holds [Hyper](extensions/hyper/README.md), an Arc-inspired spatial sidebar for browser bookmarks and tabs, its companion extension [Auto](extensions/auto/README.md), and the tooling around them.
 
 | Workspace | What it is |
 | --- | --- |
@@ -8,7 +8,7 @@ This monorepo holds [Hyper](extensions/hyper/README.md), an Arc-inspired spatial
 | [packages/ui](packages/ui/README.md) | `@hyper/ui`, presentational components the extension and the site share. |
 | [packages/fake-browser](packages/fake-browser/README.md) | `@hyper/fake-browser`, an in-memory extension API that runs Hyper outside a browser. |
 | [apps/site](apps/site/README.md) | `@hyper/site`, the Next.js website with a live demo of Hyper. |
-| [extensions/companions](extensions/companions/README.md) | Reserved for extensions that work alongside Hyper. |
+| [extensions/auto](extensions/auto/README.md) | Auto, a side-panel extension that records and replays automations on the current tab. |
 
 ## Development
 
@@ -16,10 +16,10 @@ This monorepo holds [Hyper](extensions/hyper/README.md), an Arc-inspired spatial
 pnpm install
 pnpm run dev:hyper   # WXT dev server with a Chromium profile that has Hyper installed
 pnpm run check       # TypeScript plus unit tests for every workspace, printing only failures
-pnpm run build       # production build into extensions/hyper/output/chrome-mv3
+pnpm run build       # production builds into extensions/hyper/output/chrome-mv3 and extensions/auto/output/chrome-mv3
 pnpm run dev:site    # Next.js dev server for the website and its live demo
 pnpm run build:site  # static export of the website into apps/site/out
-pnpm run verify      # compile, unit tests, Chrome and Firefox builds, and the site build
+pnpm run verify      # compile, unit tests, both extensions' builds, and the site build
 pnpm run index       # regenerate INDEX.md
 ```
 
@@ -78,4 +78,4 @@ When `runner.ts` changes, the runner and the agent's runs warn until you install
 That command runs only the installed runner: it shows the diff with hidden characters made visible and installs exactly what you confirm.
 Restart the runner afterwards.
 Never grant an agent sandbox write access to `~/.hyper-e2e`.
-Treat a job's log and artifacts as written by untrusted code: read logs in an editor rather than printing them in a terminal, and open traces with a Playwright installed outside the checkout, never with `pnpm dlx` inside it, whose `node_modules` the agent can change.
+Treat a job's log and artifacts as written by untrusted code: read logs in an editor rather than printing them in a terminal, and open traces with a Playwright installed outside the checkout, never with `pnpm exec` inside it, whose `node_modules` the agent can change.

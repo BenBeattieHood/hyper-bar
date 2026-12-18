@@ -9,8 +9,8 @@ Hyper's passes are the precedent: they removed unused intents and helpers, moved
 ## Before starting
 
 - `git status` must show only your own work; other agent sessions may share this checkout.
-- `npm run check`, `npm run build` and the e2e suite must pass, so any later failure is the pass's own.
-- Note each line budget in `tests/unit/architecture.test.ts` and any function `npm run index` lists as undescribed.
+- `pnpm run check`, `pnpm run build:auto` and the e2e suite must pass, so any later failure is the pass's own.
+- Note each line budget in `tests/unit/architecture.test.ts` and any function `pnpm run index` lists as undescribed.
 
 ## Checklist
 
@@ -33,11 +33,11 @@ Work through these in order, one commit per coherent change.
 7. **Rules.**
    Turn each convention found broken into a check in `architecture.test.ts` or the compiler, and let ratchets follow every improvement down.
 8. **Docs.**
-   Add a decision for each structural choice, add replaced designs to [decision 11](decisions/11-rejected-designs-stay-rejected.md), update the `AGENTS.md` module maps, give undescribed functions a doc comment, and run `npm run index`.
+   Add a decision for each structural choice, add replaced designs to [decision 11](decisions/11-rejected-designs-stay-rejected.md), update the `AGENTS.md` module maps, give undescribed functions a doc comment, and run `pnpm run index`.
 
 ## Finishing
 
-- `npm run check`, `npm run build`, and the full e2e suite with `--repeat-each=3` must pass.
+- `pnpm run check`, `pnpm run build:auto`, and the full e2e suite with `--repeat-each=3` must pass.
 - Look at the appearance screenshots in both themes; a pass must not move a pixel.
 - Report what was left undone and why, so the next pass starts there.
 - A bug found during the pass is fixed in its own commit, with a test that fails without the fix.

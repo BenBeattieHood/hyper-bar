@@ -1,0 +1,4 @@
+/* Hyper's new tab contains overscroll, which in the demo would trap the site's
+   scrolling whenever the pointer crosses it. Up and down it hands it on to the
+   site instead; sideways it still stops it, so a swipe cannot take the site back. */
+html .newtab-shell { overscroll-behavior-y: auto; }

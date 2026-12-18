@@ -407,10 +407,9 @@ export async function openExtensionsInDeveloperMode(context: BrowserContext): Pr
   const extensionsPage = await context.newPage();
   await extensionsPage.goto('chrome://extensions');
   const developerMode = extensionsPage.locator('#devMode');
-  if (await developerMode.getAttribute('aria-pressed') !== 'true') {
-    await developerMode.press('Space');
-  }
-  await expect(developerMode).toHaveAttribute('aria-pressed', 'true');
+  // Chromium's toggles are switches; `isChecked` reads whichever ARIA state its version sets.
+  if (!await developerMode.isChecked()) await developerMode.press('Space');
+  await expect(developerMode).toBeChecked();
   return extensionsPage;
 }
 
@@ -481,15 +480,18 @@ export async function reenableHyperExtension(
   await extensionsPage.goto('chrome://extensions');
   const toggle = extensionsPage.locator(`extensions-item#${extensionId}`)
     .locator('#enableToggle');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toBeChecked();
+  // Under load the page can drop a click that lands before it is ready, so try again until it turns off.
+  await expect(async () => {
+    if (await toggle.isChecked()) await toggle.click();
+    await expect(toggle).not.toBeChecked({ timeout: 2_000 });
+  }).toPass();
   await whileDisabled?.();
   const nextWorker = nextHyperWorker(context, worker);
   await toggle.click();
   const reenabledPage = await openRestartedSidepanel(context, baseUrl);
   const reenabledWorker = await nextWorker;
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle).toBeChecked();
   await pinExtensionHost(reenabledWorker, baseUrl);
   await extensionsPage.close();
   return { context, page: reenabledPage, worker: reenabledWorker };

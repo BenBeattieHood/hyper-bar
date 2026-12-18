@@ -26,7 +26,7 @@ type PortLike = Endpoint & { close?(): void };
 type ClientMessage =
   | { context: ContextInfo; type: 'hello' }
   | { args: unknown[]; id: number; method: string; type: 'call' }
-  | { action: string; args: unknown[]; id: number; type: 'user' }
+  | { action: string; args: unknown[]; id: number; type: 'stage' | 'user' }
   | { event: string; type: 'listen' | 'unlisten' }
   | { name: string; portId: number; type: 'connect' }
   | { message: unknown; portId: number; type: 'port-message' }
@@ -108,8 +108,8 @@ export function serveFakeBrowserPort(host: FakeBrowserHost, port: PortLike): voi
       post({ snapshot: host.snapshot(), type: 'snapshot' });
       return;
     }
-    if (message.type === 'user') {
-      answer(message.id, () => (host.user as Record<string, (...args: unknown[]) => unknown>)[message.action]!(...message.args));
+    if (message.type === 'user' || message.type === 'stage') {
+      answer(message.id, () => (host[message.type] as Record<string, (...args: unknown[]) => unknown>)[message.action]!(...message.args));
       return;
     }
     if (message.type === 'goodbye') {
@@ -195,6 +195,8 @@ export interface RemoteFakeBrowser {
   install(target: object): void;
   /** The browser's latest windows, tabs and groups, once `subscribe` has been called. */
   snapshot(): FakeBrowserSnapshot | undefined;
+  /** Sets up the browser's state directly, as `host.stage` does. */
+  stage: Promised<FakeBrowserHost['stage']>;
   subscribe(watcher: (snapshot: FakeBrowserSnapshot) => void): () => void;
   user: Promised<FakeBrowserHost['user']>;
 }
@@ -211,7 +213,7 @@ export function connectFakeBrowser(port: PortLike, context: ContextInfo): Promis
   let watching = false;
   let api: FakeBrowserApi | undefined;
 
-  const request = (message: WithoutId<Extract<ClientMessage, { type: 'call' | 'user' }>>) => new Promise<unknown>((resolve, reject) => {
+  const request = (message: WithoutId<Extract<ClientMessage, { type: 'call' | 'stage' | 'user' }>>) => new Promise<unknown>((resolve, reject) => {
     const id = lastId += 1;
     pending.set(id, { reject, resolve });
     post({ ...message, id } as ClientMessage);
@@ -300,11 +302,11 @@ export function connectFakeBrowser(port: PortLike, context: ContextInfo): Promis
             },
             shape,
           });
-          const userActions = new Proxy({}, {
+          const actions = <Actions>(type: 'stage' | 'user') => new Proxy({}, {
             get: (_target, action) => typeof action === 'string'
-              ? (...args: unknown[]) => request({ action, args, type: 'user' })
+              ? (...args: unknown[]) => request({ action, args, type })
               : undefined,
-          }) as RemoteFakeBrowser['user'];
+          }) as Actions;
           resolveReady({
             api,
             dispose: () => {
@@ -325,7 +327,8 @@ export function connectFakeBrowser(port: PortLike, context: ContextInfo): Promis
                 watchers.delete(watcher);
               };
             },
-            user: userActions,
+            stage: actions<RemoteFakeBrowser['stage']>('stage'),
+            user: actions<RemoteFakeBrowser['user']>('user'),
           });
           break;
         }

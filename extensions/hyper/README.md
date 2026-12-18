@@ -98,12 +98,13 @@ How they are channelled and presented is the design point.
   Optional open-page text enriches matching in memory only.
   Pressing `Enter` before the results for what you typed have arrived acts on them as soon as they do, and a page that never stops changing, such as one retitling itself, cannot hold Search, a search from the new tab, or the rest of Hyper up.
   If the browser has no default search engine, a search from the new tab or page Search says so and links to the browser's search engine setting.
-- When you deliberately open a page that is already open in the same space and window (Duplicate, a ctrl/cmd or middle click, Open link in new tab, a link from another app, a forced-new open, or a ctrl/cmd click on a Search result), Hyper keeps the copy.
+- When you deliberately open a page that is already open in the same space and window (Duplicate, a ctrl/cmd or middle click, Open link in new tab, a forced-new open, or a ctrl/cmd click on a Search result), Hyper keeps the copy.
   For a few seconds (seven by default, set by Message timing in Settings), the header says "Deduplicate?" in place of the space title, Settings and Search, beside a shrinking ring whose tick button closes the copy and returns to the original.
   Messages with a countdown, such as this and "Linked to bookmark", take over the header this way, toned blue for information, yellow for a warning, and red for an error.
   The button shows what it does: a tick accepts an offer, a cross reverses something Hyper did by itself, an undo arrow reverses your own action, and a copy button copies an error.
   Being permitted only spares a copy from automatic dedupe: a folder's broom button still counts it, as an easy way to consolidate.
   Links a page opens for itself, and navigating a tab onto a page already open, still switch to the existing tab.
+  So does a link from another app: the copy closes, and "Deduplicated tab" offers an undo arrow to open it after all.
 - Dragging supports mouse, touch, and keyboard input.
   Focus a draggable item, press `Space`, move with the arrow keys, then press `Space` to drop or `Escape` to cancel.
   Dragging one of several selected rows carries them all, and every row it carries closes up while it does.

@@ -91,6 +91,26 @@ test('once a dedupe can no longer be cancelled, the kept tab takes the closed on
   });
 });
 
+test('a link from another app to a page already open is deduped, and Undo opens it after all', async () => {
+  await withDuplicateLink(async ({ original, page, sourceTab, worker }) => {
+    // A tab opened through the API arrives like a link from outside the browser.
+    await createTab(worker, ORIGINAL);
+
+    await expect.poll(() => navigationState(worker, [original, sourceTab])).toMatchObject({ activeTabId: original });
+    await expect.poll(async () => (await allTabUrls(worker)).length).toBe(2);
+    await answerNotice(page, 'Deduplicated tab', 'Undo', 'lucide-undo-2');
+
+    await expect.poll(async () => (await allTabUrls(worker)).filter((tab) => tab.url === ORIGINAL))
+      .toEqual([
+        { active: false, id: original, url: ORIGINAL },
+        expect.objectContaining({ active: true, url: ORIGINAL }),
+      ]);
+    await page.waitForTimeout(1_500);
+    expect((await allTabUrls(worker)).length).toBe(3);
+    await expect(page.locator('.topbar .countdown-notice')).toHaveCount(0);
+  });
+});
+
 test('at Max a link opened in the background is prevented, and Undo opens it after all, still behind', async () => {
   await withDuplicateLink(async ({ original, page, source, sourceTab, worker }) => {
     await saveHyperPreference(worker, 'deduplication', 'max');

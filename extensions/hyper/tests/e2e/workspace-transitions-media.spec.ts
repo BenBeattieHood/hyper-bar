@@ -517,10 +517,11 @@ test('uses play and pause without page-search access', () => withProfile('media-
   const pausePath = 'M4 3 L4 15 L8 15 L8 3 Z M10 3 L10 15 L14 15 L14 3 Z';
   const playPath = 'M5 3 L5 9 L14 9 L5 3 Z M5 9 L5 15 L14 9 L5 9 Z';
   const expectAudioState = audioStateExpectation(audibleTabOverlay, audibleBookmarkOverlay);
+  // Where the CSS places each bar; Chromium measures a collapsed bar as an empty box at the origin instead.
   const audioBarBoxes = () => audibleTabOverlay.locator(':scope > rect').evaluateAll(
     (rects) => rects.map((rect) => {
-      const bounds = (rect as SVGGraphicsElement).getBBox();
-      return [bounds.x, bounds.y, bounds.width, bounds.height];
+      const style = getComputedStyle(rect);
+      return [style.x, style.y, style.width, style.height].map((value) => Number.parseFloat(value));
     }),
   );
   const expectPlayback = async (state: 'paused' | 'playing', barBoxes: number[][]) => {
@@ -612,6 +613,8 @@ test('greys Now Playing out between tracks for five seconds before hiding it', (
   const { context, worker } = await profile.launchExtension({ closeInitialPage: true });
   const page = await context.newPage();
   await routeHtml(context, 'https://motion.test/**', playingVideoPage);
+  // Only the shared tabs play, so a player Hyper paused elsewhere cannot take Now Playing when the last track ends.
+  await routeHtml(context, 'https://motion.test/nested', '<!doctype html><title>Nested motion page</title><main>Nested motion page</main>');
   const mediaTabId = await activateMotionMediaTab(worker, await createMotionFixture(worker));
   await expect.poll(() => pageScriptMediaState(worker, mediaTabId)).toBe('playing');
   await exposeMotionTabsAsAudible(page, worker);

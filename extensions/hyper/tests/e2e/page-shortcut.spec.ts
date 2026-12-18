@@ -448,6 +448,8 @@ test('opens in-page Search from page content without invoking Print', async () =
         </script>
       `,
     }));
+    // A page this tab has moved on from, so Search has history of its own to show beside the open page.
+    await webpage.goto('https://shortcut.test/earlier');
     await webpage.goto('https://shortcut.test/');
     const pageEditor = webpage.getByRole('textbox', { name: 'Page editor' });
     await webpage.bringToFront();
@@ -510,7 +512,7 @@ test('opens in-page Search from page content without invoking Print', async () =
 
     await search.fill('shortcut');
     const currentPageResult = searchFrame.getByRole('option', {
-      name: /^shortcut\.test https:\/\/shortcut\.test\//,
+      name: /^shortcut\.test https:\/\/shortcut\.test\/(?!earlier)/,
     });
     await expect(currentPageResult).toBeVisible();
     // Only the surround is transparent: the results popup must stay opaque over the page.

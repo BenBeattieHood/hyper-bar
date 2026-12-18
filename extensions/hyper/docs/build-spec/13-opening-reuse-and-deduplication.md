@@ -61,9 +61,12 @@ A source tab that was closed instead opens again at its old index in its window,
 The tab the user kept is not deduped again, nor offered "Deduplicate?", until it shows another page.
 `navigationDedupe.ts` owns the offer and the kept pages.
 
+A link from outside the browser (no opener, including Safe Links wrappers) to a page its space already shows in that window is closed the same way, since another app has no way to show the tab the user already has.
+As that closes a tab the user opened, its "Deduplicated tab" message has an undo button ([§27](27-timed-messages.md) case c), which acts as the cross does.
+
 ## 13.5 Allowed duplicates
 
-A copy the user asked for is kept: native Duplicate (or `Alt`-click; in Firefox, copied ownership whose backing another live tab claims), a link opened in the background with ctrl/cmd or middle click or Open link in new tab, a link from outside the browser (no opener, including Safe Links wrappers), a forced-new open, and a ctrl/cmd or middle click on a Search result.
+A copy the user asked for is kept: native Duplicate (or `Alt`-click; in Firefox, copied ownership whose backing another live tab claims), a link opened in the background with ctrl/cmd or middle click or Open link in new tab, a forced-new open, and a ctrl/cmd or middle click on a Search result.
 When it shares a strict normalized URL with an older tab in the same space and window, the copy may be deliberate, so deduplication is an opt-in follow-up ([§27](27-timed-messages.md) case a): show a "Deduplicate?" timed message in that window's header; its tick button closes the copy and focuses its original.
 Nothing is written to the copy's backing.
 Every tab folder and autofolder that holds the same strict normalized URL more than once, counting subfolders, shows a broom button that closes the extra copies (kept ones included), keeping the active copy or else the first; derive it on each render from the tabs the folder holds (`duplicateTabIdsByFolder` in `sidepanel/lib/tabFolders.ts`), never from remembered events.
@@ -123,7 +126,7 @@ The `deduplication` preference, a three-stop slider in Settings, sets how hard H
 | --- | --- | --- |
 | None | Nothing is deduplicated or offered. | Nothing is offered. |
 | Balanced (default) | As §13.4 and §13.5 describe. | "Link open in [space]. Switch?" |
-| Max | §13.4, plus links opened in the background and links from other apps are closed as §13.4 closes a new tab, with "Duplicate prevented" and undo. Duplicate and `Alt`-click are still kept with "Deduplicate?". | Switches at once, with "Switched to [space]" and undo. |
+| Max | §13.4, plus links opened in the background are closed as §13.4 closes a new tab, and every close says "Duplicate prevented" with undo. Duplicate and `Alt`-click are still kept with "Deduplicate?". | Switches at once, with "Switched to [space]" and undo. |
 
 At every level, a bookmark, favourite or Search result click still shows the tab that has the page (§13.1 to §13.3), and the broom still closes a folder's copies, because those are things the user asks for.
 `preventsDuplicate` in `duplicateController.ts` decides which new tabs Max prevents, and `tabNavigationIngress.ts` sends them to `navigationDedupe.ts` rather than keeping them.

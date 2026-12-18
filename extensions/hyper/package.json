@@ -32,7 +32,7 @@
     "test:e2e:sandboxed": "node ../../scripts/e2e-runner/client.ts",
     "test": "vitest run --pool=threads",
     "test:quiet": "vitest run --pool=threads --reporter=dot --silent=passed-only",
-    "bench:search": "vitest bench --run tests/bench/search.bench.ts",
+    "bench:search": "vitest bench --run --reporter=verbose tests/bench/search.bench.ts",
     "check": "pnpm run --silent compile && pnpm run --silent test:quiet",
     "verify": "pnpm run compile && pnpm test && pnpm run build && pnpm run build:firefox",
     "prepare:wxt": "wxt prepare"
@@ -52,13 +52,13 @@
   },
   "devDependencies": {
     "@hyper/fake-browser": "workspace:*",
-    "@playwright/test": "^1.62.1",
-    "@types/node": "^26.2.0",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
-    "@wxt-dev/module-react": "^1.2.2",
-    "typescript": "^7.0.2",
-    "vitest": "^4.1.10",
-    "wxt": "^0.21.3"
+    "@wxt-dev/module-react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wxt": "catalog:"
   }
 }

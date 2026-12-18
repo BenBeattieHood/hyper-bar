@@ -143,10 +143,28 @@
 .browser-window-controls i:nth-child(3) { background: #28c840; }
 .hyper-browser-window[data-platform='other'] .browser-window-controls { display: none; }
 .hyper-browser-window[data-platform='other'] .browser-tab-list { margin-left: 8px; }
-.browser-tab-list { display: flex; flex: 0 1 auto; align-self: stretch; align-items: flex-end; min-width: 0; }
-.browser-tab-group { position: relative; display: flex; flex: 0 1 auto; align-self: stretch; align-items: flex-end; min-width: 0; }
-/* Only tabs give up width when the strip is full; a collapsed group keeps its chip and spacing. */
-.browser-tab-group.is-collapsed { flex-shrink: 0; }
+/* Once its tabs are as narrow as they go, the strip scrolls sideways, as the browser's does. */
+/* A grid, so each tab can shrink evenly from its full width to its least, each chip keeps its width, and
+   once its tabs are as narrow as they go, the strip scrolls sideways, as the browser's does. FakeBrowser
+   lays out its columns. */
+.browser-tab-list {
+  --tab-track: minmax(44px, 240px);
+  display: grid;
+  flex: 0 1 auto;
+  align-self: stretch;
+  justify-content: start;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.browser-tab-list:is([data-overflows-start], [data-overflows-end]) {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+}
+.browser-tab-list[data-overflows-start] { --fade-start: 20px; }
+.browser-tab-list[data-overflows-end] { --fade-end: 20px; }
+.browser-tab-group { position: relative; display: grid; grid-template-columns: subgrid; }
 /* The group's line runs along the top from its chip, over its tabs, stopping short of the last tab's corner. */
 .browser-tab-group:not(.is-collapsed)::before {
   content: '';
@@ -185,7 +203,7 @@
 .browser-tab-button {
   position: relative;
   display: flex;
-  flex: 0 1 240px;
+  align-self: end;
   align-items: center;
   gap: 8px;
   height: 36px;
@@ -198,6 +216,7 @@
   font: 13px/16px var(--chrome-font);
   white-space: nowrap;
   cursor: pointer;
+  container: browser-tab / inline-size;
 }
 .browser-tab-button:is(:first-child, .browser-tab-group-chip + *, .is-active, :hover, .is-active + *, :hover + *) { background-image: none; }
 .browser-tab-group.is-collapsed + .browser-tab-button { background-image: none; }
@@ -238,6 +257,16 @@
   cursor: pointer;
 }
 .browser-tab-close:hover { background: var(--chrome-control-hover); }
+/* As tabs narrow, the browser drops the close button from all but the active tab, then the titles, and the
+   active tab trades its icon for its close button. */
+@container browser-tab (max-width: 88px) {
+  .browser-tab-button:not(.is-active) .browser-tab-close { display: none; }
+}
+@container browser-tab (max-width: 60px) {
+  .browser-tab-button > span:not(.favicon) { display: none; }
+  .browser-tab-button.is-active .favicon { display: none; }
+  .browser-tab-button > :is(.favicon, .browser-tab-close) { margin-inline: auto; }
+}
 .browser-tab-add {
   display: grid;
   flex: 0 0 auto;
@@ -372,9 +401,8 @@ button.browser-address-icon[aria-expanded='true'] { background: var(--chrome-ico
   --chrome-popup: #2b2b2b;
 }
 .hyper-browser-window[data-platform='windows'] .browser-window-controls { display: none; }
-.hyper-browser-window[data-platform='windows'] .browser-tab-list { margin-left: 7px; }
+.hyper-browser-window[data-platform='windows'] .browser-tab-list { --tab-track: minmax(44px, 236px); margin-left: 7px; }
 .hyper-browser-window[data-platform='windows'] .browser-tab-button {
-  flex-basis: 236px;
   align-self: flex-start;
   height: 32px;
   margin-top: 9px;
@@ -442,7 +470,7 @@ button.browser-address-icon[aria-expanded='true'] { background: var(--chrome-ico
 
 .hyper-browser-content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 37%);
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 24%, 340px);
   min-height: 0;
   overflow: hidden;
   background: #e6e9e5;

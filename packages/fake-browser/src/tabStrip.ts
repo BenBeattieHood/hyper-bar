@@ -1042,6 +1042,14 @@ export function createTabStrip(core: Core, dependencies: TabStripDependencies) {
         setPinned(tab, !tab.pinned);
       },
     },
+    /**
+     * Sets when tabs were last used, as the browser keeps it, without an event,
+     * since Chromium sends none for it. A demo puts recency back this way after
+     * showing what it changes.
+     */
+    setLastAccessed: (times: ReadonlyArray<{ lastAccessed: number; tabId: number }>) => {
+      for (const { lastAccessed, tabId } of times) tabRecord(tabId).lastAccessed = lastAccessed;
+    },
     /** Opens a tab at `url`, or a window if there is none, as `sessions.restore` and default-engine search do. */
     restoreTab: (tab: Tab) => {
       const windowId = windows.has(tab.windowId) ? tab.windowId : createWindow({ url: [] }).id;

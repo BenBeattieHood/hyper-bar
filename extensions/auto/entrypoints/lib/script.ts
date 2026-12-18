@@ -105,6 +105,7 @@ function goesToPageFirst(statements: readonly Statement[]): boolean {
 const LINE_HOOK = '__autoLine';
 const PAUSE_HOOK = '__autoPause';
 const MAIN_HOOK = '__autoMain';
+const SOURCE_HOOK = '__autoSource';
 const NAME_PARAM = '__autoName';
 const VALUE_PARAM = '__autoValue';
 const HOOK_PREFIX = '__auto';
@@ -261,11 +262,17 @@ function hookCode({ line, canPause, firstOnLine, names }: StatementHook): string
  * with `let`, so a paused run can change any of them; the editor still reports assigning a `const`. Throws on a syntax error.
  */
 export function compileBody(body: string): string {
-  const { hooks, consts } = instrumentation(parseBody(body));
-  // At one offset, `const` is replaced before the hook goes in front of it.
+  const file = parseBody(body);
+  const { hooks, consts } = instrumentation(file);
+  const functions = inlineFunctions(file, body);
+  // Edits at one offset apply in `order`, each going in front of those before it: `const` is replaced, a function
+  // opens, the hook goes in front of its statement, and a function closes. Where functions end together, the outer
+  // one has the smaller order, so the inner one closes in front of it.
   const edits = [
     ...consts.map((offset) => ({ offset, remove: 'const'.length, text: 'let', order: 0 })),
-    ...hooks.map((hook) => ({ offset: hook.offset, remove: 0, text: hookCode(hook), order: 1 })),
+    ...functions.map(({ start }) => ({ offset: start, remove: 0, text: `${SOURCE_HOOK}(`, order: 1 })),
+    ...hooks.map((hook) => ({ offset: hook.offset, remove: 0, text: hookCode(hook), order: 2 })),
+    ...functions.map(({ start, end, source }) => ({ offset: end, remove: 0, text: `, ${JSON.stringify(source)})`, order: 3 + 1 / (end - start + 2) })),
   ].sort((a, b) => b.offset - a.offset || a.order - b.order);
   let source = body;
   // The leading semicolon ends a statement the user left without one; the hook stays on the statement's line.
@@ -274,6 +281,27 @@ export function compileBody(body: string): string {
     transforms: ['typescript'],
     disableESTransforms: true,
   }).code;
+}
+
+/** Every function expression in the body, with its source as JavaScript, so a page can run it. */
+function inlineFunctions(file: File, body: string): Array<{ start: number; end: number; source: string }> {
+  const found: Array<{ start: number; end: number; source: string }> = [];
+  walk(file.program, (node) => {
+    if ((node.type !== 'ArrowFunctionExpression' && node.type !== 'FunctionExpression') || node.start == null || node.end == null) return;
+    const code = transform(`(${body.slice(node.start, node.end)})`, { transforms: ['typescript'], disableESTransforms: true }).code;
+    found.push({ start: node.start, end: node.end, source: code.trim().replace(/;$/, '') });
+  });
+  return found;
+}
+
+const functionSources = new WeakMap<object, string>();
+
+/**
+ * The JavaScript a function written in a test body was made from. The interpreter's functions are its own closures,
+ * so their `toString` cannot give it; `page.evaluate` sends this to the page instead.
+ */
+export function functionSource(fn: unknown): string | undefined {
+  return typeof fn === 'function' ? functionSources.get(fn) : undefined;
 }
 
 /** A failure while running a test body, with the body line that was running. */
@@ -347,6 +375,10 @@ export async function runBody(body: string, scope: Record<string, unknown>, debu
       debug?.pause(at, pausedScope(reads, write)),
     [MAIN_HOOK]: (fn: () => Promise<void>) => {
       main = fn;
+    },
+    [SOURCE_HOOK]: <T extends object>(fn: T, source: string): T => {
+      functionSources.set(fn, source);
+      return fn;
     },
   });
   try {

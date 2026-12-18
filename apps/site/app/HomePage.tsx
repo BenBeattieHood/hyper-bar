@@ -1,13 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowUpRight, BookOpen, Check, Folder, Hash, Layers, Moon, Music2, Search, ShieldCheck, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, BookOpen, Check, Compass, Folder, Hash, Layers, Moon, Music2, Search, ShieldCheck, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import { searchHelp, helpSearchItemTarget } from 'hyper-sidebar/help/search';
 import { currentPlatform, helpKeyChoices, helpPlainText, type ShortcutPlatform } from 'hyper-sidebar/help/topics';
 import './site-theme.css';
 import HyperDemo from './HyperDemo';
+import { useDemoTourLauncher } from './useDemoTourLauncher';
+import { useHeaderMakesRoomForDemo } from './useHeaderMakesRoomForDemo';
 import FeatureDemo, { type FeatureDemoKind } from './FeatureDemos';
 import { helpTargetHref } from './help/helpLinks';
 import { resolveSiteTheme, SITE_THEME_KEY, type SiteTheme as Theme } from './siteTheme';
@@ -153,13 +155,16 @@ function ThemeControl({ theme, onToggle }: { theme: Theme | null; onToggle: () =
 }
 
 export default function HomePage() {
-  const demoRef = useRef<HTMLElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const demoRef = useRef<HTMLDivElement | null>(null);
   const helpInputRef = useRef<HTMLInputElement | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
   const [helpQuery, setHelpQuery] = useState('');
   const shortcuts = useShortcutLabels();
   const helpResults = useMemo(() => searchHelp(helpQuery, HELP_RESULT_LIMIT), [helpQuery]);
+  useHeaderMakesRoomForDemo(headerRef, demoRef);
+  const startTour = useDemoTourLauncher(demoRef);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -195,10 +200,6 @@ export default function HomePage() {
     setTheme(next);
   }, [theme]);
 
-  const scrollToDemo = useCallback(() => {
-    demoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
-
   const handleFeatureTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     let nextIndex: number;
     if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
@@ -220,7 +221,7 @@ export default function HomePage() {
 
   return (
     <div className="site-shell" id="top">
-      <header className="site-nav" aria-label="Primary navigation">
+      <header className="site-nav" aria-label="Primary navigation" ref={headerRef}>
         <a className="brand" href="#top" aria-label="Hyper home"><img className="brand-icon" src="/hyper-icon.svg" alt="" aria-hidden="true" /><span>Hyper</span></a>
         <nav aria-label="Site links">
           <a href="#demo">Demo</a>
@@ -248,10 +249,16 @@ export default function HomePage() {
           </p>
         </section>
 
-        <section className="demo-section content-section" id="demo" ref={demoRef}>
-          <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Live demo</p>
+        <section className="demo-section content-section">
+          <div className="demo-intro">
+            <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Live demo</p>
+            <button className="tour-launch" type="button" onClick={startTour}>
+              <Compass size={14} strokeWidth={1.8} aria-hidden="true" />
+              Take the tour
+            </button>
+          </div>
           <div className="demo-layout">
-            <div className="demo-frame">
+            <div className="demo-frame" id="demo" ref={demoRef}>
               <HyperDemo />
             </div>
           </div>

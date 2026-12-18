@@ -153,6 +153,15 @@ describe('navigation dedupe', () => {
     expect(offer.mock.calls[0]![1]).toMatchObject({ kind: 'undo', tabId: 10, text: 'Duplicate prevented' });
   });
 
+  it('at Balanced gives a prevented copy an undo, still calling it deduplicated', async () => {
+    installBrowser([existing, opened], { 10: 'work', 11: 'work' });
+    const { navigationDedupe, offer } = dedupe();
+
+    await navigationDedupe.closeNewlyGroupedDuplicate(11, undefined, false, true);
+
+    expect(offer.mock.calls[0]![1]).toMatchObject({ kind: 'undo', tabId: 10, text: 'Deduplicated tab' });
+  });
+
   it('closes a link opened in the background as if opened in front, and its undo leaves the user on the linking page', async () => {
     const linking: FakeTab = { ...existing, active: true, id: 12, index: 2, url: 'https://example.com/links' };
     const background: FakeTab = { ...opened, active: false, index: 3, openerTabId: 12 };

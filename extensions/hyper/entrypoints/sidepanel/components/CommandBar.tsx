@@ -426,6 +426,7 @@ export function CommandBar({
       userInteracted = true;
     };
     const focusInput = () => {
+      // Never scroll to focus: a framed New Tab, such as the site's demo, would scroll the page around it.
       if (!userInteracted) inputRef.current?.focus({ preventScroll: true });
     };
     const frame = requestAnimationFrame(focusInput);
@@ -706,7 +707,6 @@ export function CommandBar({
           aria-controls={resultsVisible ? 'command-bar-results' : undefined}
           aria-expanded={resultsVisible}
           aria-activedescendant={selectedResultDomId}
-          autoFocus={variant === 'newtab'}
           autoComplete="off"
           spellCheck={false}
         />}

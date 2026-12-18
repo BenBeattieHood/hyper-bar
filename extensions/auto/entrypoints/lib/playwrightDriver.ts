@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 
-import { BrowserContext, expect, Page, type CdpCommand } from './pageAutomation';
+import { accessibleName, BrowserContext, DetachedError, elementRole, expect, Page, type CdpCommand } from './pageAutomation';
 import { runBody, type RunDebugger } from './script';
 
 /** An action emitted by the in-page recording bridge. */
@@ -28,7 +28,13 @@ function isRecordedAction(value: unknown): value is RecordedAction {
 
 /** A string as a JavaScript literal, for recorded source code. */
 function codeString(value: string): string {
-  return `'${JSON.stringify(value).slice(1, -1).replace(/'/g, "\\'")}'`;
+  // A double quote needs no escape between single quotes.
+  return `'${JSON.stringify(value).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`;
+}
+
+/** A CSS attribute value in double quotes. */
+function cssString(value: string): string {
+  return `"${value.replace(/["\\]/g, (character) => `\\${character}`).replace(/\n/g, '\\a ')}"`;
 }
 
 /** A readable, stable locator expression for the element the recorder observed. */
@@ -37,33 +43,29 @@ export function recordedLocator(target: RecordedAction['target']): string {
   if (target.placeholder) return `page.getByPlaceholder(${codeString(target.placeholder)})`;
   if (target.label) return `page.getByLabel(${codeString(target.label)})`;
   if (target.testId) return `page.getByTestId(${codeString(target.testId)})`;
-  if (target.nameAttribute) return `page.locator(${codeString(`${target.tag}[name="${target.nameAttribute.replace(/"/g, '\\"')}"]`)})`;
-  if (target.id) return `page.locator(${codeString(`#${target.id}`)})`;
+  if (target.nameAttribute) return `page.locator(${codeString(`${target.tag}[name=${cssString(target.nameAttribute)}]`)})`;
+  // An id such as `opt:1` would not be an id selector after `#`.
+  if (target.id) return `page.locator(${codeString(/^[A-Za-z_][\w-]*$/.test(target.id) ? `#${target.id}` : `[id=${cssString(target.id)}]`)})`;
   if (target.name) return `page.getByText(${codeString(target.name)})`;
   return `page.locator(${codeString(target.tag)})`;
 }
 
-/** The page-side listener forwards user clicks and completed form edits through the debugger binding. */
+/**
+ * The page-side listener forwards user clicks and completed form edits through the debugger binding. It finds roles
+ * and names with the same code playback does, so what it records finds the same element again.
+ */
 const RECORDING_SCRIPT = `(() => {
   if (window.__autoRecordingCleanup) return;
-  let inputTimer;
+  const roleFor = ${elementRole};
+  const nameFor = ${accessibleName};
+  let pending;
   const send = (action, element) => {
     if (typeof window.__autoRecord !== 'function') return;
     const labels = element.labels ? Array.from(element.labels).map(label => label.innerText).filter(Boolean) : [];
-    const name = element.getAttribute('aria-label') || labels[0] || element.innerText || element.textContent || element.alt || element.title || '';
     const tag = element.tagName.toLowerCase();
-    const inputType = element.type || '';
-    let role = element.getAttribute('role') || '';
-    if (!role) {
-      if (tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset'].includes(inputType))) role = 'button';
-      else if (tag === 'a' && element.hasAttribute('href')) role = 'link';
-      else if (tag === 'textarea' || (tag === 'input' && !['checkbox', 'radio', 'hidden', 'button', 'submit', 'reset'].includes(inputType))) role = 'textbox';
-      else if (tag === 'input' && inputType === 'checkbox') role = 'checkbox';
-      else if (tag === 'input' && inputType === 'radio') role = 'radio';
-    }
     window.__autoRecord(JSON.stringify({ action, target: {
-      tag, role: role || undefined,
-      name: String(name).replace(/\\s+/g, ' ').trim().slice(0, 160) || undefined,
+      tag, role: roleFor(element) || undefined,
+      name: nameFor(element).slice(0, 160) || undefined,
       label: labels[0] && labels[0].replace(/\\s+/g, ' ').trim(),
       placeholder: element.getAttribute('placeholder') || undefined,
       testId: element.getAttribute('data-testid') || undefined,
@@ -72,27 +74,40 @@ const RECORDING_SCRIPT = `(() => {
       value: action === 'fill' ? String(element.value ?? '') : undefined,
     } }));
   };
+  // A fill waits for typing to pause, but goes out before anything that follows it, so steps stay in order.
+  const flush = () => {
+    if (!pending) return;
+    const { element, timer } = pending;
+    pending = undefined;
+    clearTimeout(timer);
+    send('fill', element);
+  };
   const click = event => {
+    flush();
     const element = event.target instanceof Element ? event.target.closest('button,a[href],input,textarea,select,[role],[data-testid],[aria-label]') : null;
     if (!element || element.matches('input[type="hidden"]')) return;
-    if (element.matches('input,textarea,select') && !['checkbox', 'radio', 'button', 'submit'].includes(element.type)) return;
+    // As in Playwright codegen, clicking into a text field is a step; a select records the choice it changes to.
+    if (element.matches('select')) return;
     send('click', element);
   };
   const input = event => {
     const element = event.target;
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)) return;
     if (element instanceof HTMLInputElement && ['checkbox', 'radio', 'button', 'submit', 'reset', 'hidden'].includes(element.type)) return;
-    clearTimeout(inputTimer);
-    inputTimer = setTimeout(() => send('fill', element), 350);
+    if (pending && pending.element !== element) flush();
+    clearTimeout(pending?.timer);
+    pending = { element, timer: setTimeout(flush, 350) };
   };
   document.addEventListener('click', click, true);
   document.addEventListener('input', input, true);
   document.addEventListener('change', input, true);
+  window.addEventListener('pagehide', flush, true);
   window.__autoRecordingCleanup = () => {
-    clearTimeout(inputTimer);
+    flush();
     document.removeEventListener('click', click, true);
     document.removeEventListener('input', input, true);
     document.removeEventListener('change', input, true);
+    window.removeEventListener('pagehide', flush, true);
     delete window.__autoRecordingCleanup;
   };
 })();`;
@@ -113,7 +128,7 @@ function chromeDebuggerCall<T>(call: (done: (value: T) => void) => void): Promis
 
 /** One attached tab and the commands/events it exposes. */
 class DebuggerSession implements CdpCommand {
-  private closed = false;
+  private detached = false;
   private closing?: Promise<void>;
   onEvent?: (method: string, params: Record<string, unknown>) => void;
   onDetach?: (reason: string) => void;
@@ -123,10 +138,19 @@ class DebuggerSession implements CdpCommand {
   constructor(readonly tabId: number) {
     this.eventListener = (source, method, params) => { if (source.tabId === tabId) this.onEvent?.(method, params ?? {}); };
     this.detachListener = (source, reason) => {
-      if (source.tabId !== tabId || this.closed) return;
-      this.closed = true;
+      if (source.tabId !== tabId || this.detached) return;
+      this.detached = true;
+      this.removeListeners();
       this.onDetach?.(reason);
     };
+  }
+
+  /** Whether the tab is detached, by Auto or the browser, so every command fails. */
+  get closed(): boolean { return this.detached; }
+
+  private removeListeners(): void {
+    chrome.debugger.onEvent.removeListener(this.eventListener);
+    chrome.debugger.onDetach.removeListener(this.detachListener);
   }
 
   /** Attaches to the tab and enables the CDP Page and Runtime domains. */
@@ -145,7 +169,7 @@ class DebuggerSession implements CdpCommand {
 
   /** Sends a CDP command to the attached tab. */
   send<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> {
-    if (this.closed) return Promise.reject(new Error('The browser detached Auto from this tab.'));
+    if (this.detached) return Promise.reject(new DetachedError());
     return chromeDebuggerCall<T>((done) => chrome.debugger.sendCommand({ tabId: this.tabId }, method, params, (result) => done(result as T)));
   }
 
@@ -164,10 +188,9 @@ class DebuggerSession implements CdpCommand {
   /** Removes listeners and detaches from Chrome once. */
   close(): Promise<void> {
     this.closing ??= (async () => {
-      chrome.debugger.onEvent.removeListener(this.eventListener);
-      chrome.debugger.onDetach.removeListener(this.detachListener);
-      if (this.closed) return;
-      this.closed = true;
+      this.removeListeners();
+      if (this.detached) return;
+      this.detached = true;
       await chromeDebuggerCall<void>((done) => chrome.debugger.detach({ tabId: this.tabId }, () => done(undefined))).catch(() => undefined);
     })();
     return this.closing;
@@ -188,6 +211,8 @@ interface RecordingSession {
   actions: Array<{ key: string; code: string }>;
   scriptIdentifier?: string;
   stopping: boolean;
+  /** Settles once recording has let go of the tab; every call to stop waits for the same one. */
+  stopped?: Promise<void>;
 }
 
 /** The message of a thrown value, without terminal formatting. */
@@ -242,9 +267,15 @@ export class PlaywrightDriver {
   async stopRecording(): Promise<void> {
     const session = this.recording;
     if (!session) return;
-    session.stopping = true;
-    this.recording = undefined;
+    session.stopped ??= this.finishRecording(session);
+    await session.stopped;
+  }
+
+  private async finishRecording(session: RecordingSession): Promise<void> {
+    // Cleaning up sends any fill still waiting for typing to pause, so it is recorded before recording ends.
     await session.cdp.evaluate('window.__autoRecordingCleanup?.()').catch(() => undefined);
+    session.stopping = true;
+    if (this.recording === session) this.recording = undefined;
     await session.cdp.send('Runtime.removeBinding', { name: '__autoRecord' }).catch(() => undefined);
     if (session.scriptIdentifier) {
       await session.cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: session.scriptIdentifier }).catch(() => undefined);

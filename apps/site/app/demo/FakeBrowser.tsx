@@ -3,6 +3,7 @@
 import { Favicon } from '@hyper/ui';
 import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from 'lucide-react';
 import {
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -10,6 +11,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { DEMO_WINDOW_ID, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
 import AddressBar from './AddressBar';
@@ -18,6 +20,7 @@ import { demoWebPage, playsInBackground, SEARCH_URL } from './web/catalogue';
 import { demoHelpTarget } from './web/help';
 import HelpFrame from './web/HelpFrame';
 import NewTabFrame from './web/NewTabFrame';
+import { useDemoTour } from './tour/useDemoTour';
 import type { BrowserTab as Tab } from './web/types';
 import WebPage from './web/WebPage';
 
@@ -39,6 +42,56 @@ function destinationFor(text: string): string {
   return `${SEARCH_URL}${encodeURIComponent(trimmed)}`;
 }
 
+/** How far from the tab strip's ends the active tab is kept, clear of their fades and with room for its feet. */
+const ACTIVE_TAB_MARGIN = 20;
+
+/** Marks each end of the tab strip that has tabs scrolled out past it, which the strip fades. */
+function markOverflow(strip: HTMLElement): void {
+  strip.toggleAttribute('data-overflows-start', strip.scrollLeft > 0.5);
+  strip.toggleAttribute('data-overflows-end', strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 0.5);
+}
+
+/**
+ * Scrolls the tab strip, when its tabs overflow it, to show the active tab
+ * whole, as it changes and as the strip narrows, and fades the ends tabs are
+ * scrolled out past. It scrolls only the strip, since scrollIntoView could
+ * also scroll the site around the demo.
+ */
+function useTabStripScroll(list: RefObject<HTMLElement | null>, activeTabId: number | undefined): void {
+  // Tabs opening, closing and groups folding change what overflows without resizing the strip.
+  useEffect(() => {
+    if (list.current) markOverflow(list.current);
+  });
+
+  useEffect(() => {
+    const strip = list.current;
+    if (!strip) return;
+    const onScroll = () => markOverflow(strip);
+    strip.addEventListener('scroll', onScroll, { passive: true });
+    return () => strip.removeEventListener('scroll', onScroll);
+  }, [list]);
+
+  useEffect(() => {
+    const strip = list.current;
+    if (!strip) return;
+    const reveal = () => {
+      const tab = strip.querySelector('.browser-tab-button.is-active');
+      if (!tab) return;
+      const stripBox = strip.getBoundingClientRect();
+      const tabBox = tab.getBoundingClientRect();
+      const before = stripBox.left - (tabBox.left - ACTIVE_TAB_MARGIN);
+      const after = tabBox.right + ACTIVE_TAB_MARGIN - stripBox.right;
+      if (before > 0) strip.scrollLeft -= before;
+      else if (after > 0) strip.scrollLeft += Math.min(after, -before);
+      markOverflow(strip);
+    };
+    reveal();
+    const resizes = new ResizeObserver(reveal);
+    resizes.observe(strip);
+    return () => resizes.disconnect();
+  }, [activeTabId, list]);
+}
+
 interface FakeBrowserProps {
   /** Opens a port to the fake browser, for a new tab page's frame or a page's content script to connect over. */
   openPort: () => MessagePort;
@@ -51,8 +104,7 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
   const snapshot = useSyncExternalStore(remote.subscribe, remote.snapshot, remote.snapshot);
   const appearance = useBrowserAppearance();
   const window = snapshot?.windows.find((candidate) => candidate.id === DEMO_WINDOW_ID);
-  // Keep the active New Tab page visible at the start of the demo strip, ahead of the space's working tabs.
-  const tabs = [...(window?.tabs ?? [])].sort((left, right) => Number(right.url === NEW_TAB_URL) - Number(left.url === NEW_TAB_URL));
+  const tabs = window?.tabs ?? [];
   const activeTab = tabs.find((tab) => tab.active);
   const history = activeTab ? snapshot?.navigation[activeTab.id] : undefined;
   const [sidebarWidth, setSidebarWidth] = useState<number | null>(null);
@@ -62,6 +114,9 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
   if (activeTab && !shown.has(activeTab.id)) setShown(new Set(shown).add(activeTab.id));
   const pages = tabs.filter((tab) => !tab.discarded && (shown.has(tab.id) || playsInBackground(demoWebPage(tab.url ?? '')?.kind)));
   const contentRef = useRef<HTMLDivElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  useTabStripScroll(tabListRef, activeTab?.id);
+  useDemoTour(remote);
 
   const navigate = (text: string) => {
     const url = destinationFor(text);
@@ -108,25 +163,30 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
       ><X size={16} strokeWidth={1.5} absoluteStrokeWidth /></button>
     </div>
   );
-  // Each run of tabs in one group sits behind that group's chip, as the browser draws it.
+  // Each run of tabs in one group sits behind that group's chip, as the browser draws it. The strip's
+  // grid gives each chip its own width, and each tab a column that shrinks evenly with the rest.
   const strip: ReactNode[] = [];
+  const columns: string[] = [];
   for (let index = 0; index < tabs.length;) {
     const tab = tabs[index]!;
     const group = groups.get(tab.groupId);
     if (!group) {
       strip.push(tabButton(tab));
+      columns.push('var(--tab-track)');
       index += 1;
       continue;
     }
     let end = index;
     while (end < tabs.length && tabs[end]!.groupId === group.id) end += 1;
+    const shownTabs = group.collapsed ? 0 : end - index;
+    columns.push('max-content', ...Array<string>(shownTabs).fill('var(--tab-track)'));
     strip.push(
       <div
         key={`group-${group.id}`}
         role="group"
         aria-label={group.title || 'Unnamed group'}
         className={`browser-tab-group${group.collapsed ? ' is-collapsed' : ''}`}
-        style={{ '--tab-group-colour': `var(--tab-group-${group.color})` } as CSSProperties}
+        style={{ '--tab-group-colour': `var(--tab-group-${group.color})`, gridColumn: `span ${1 + shownTabs}` } as CSSProperties}
       >
         <button
           type="button"
@@ -154,7 +214,7 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
       {/* The tabs share the window's title bar, as Chromium browsers draw them. */}
       <div className="hyper-browser-tabs">
         <div className="browser-window-controls" aria-hidden="true"><i /><i /><i /></div>
-        <div className="browser-tab-list" role="tablist" aria-label="Browser tabs">{strip}</div>
+        <div className="browser-tab-list" role="tablist" aria-label="Browser tabs" ref={tabListRef} style={{ gridTemplateColumns: columns.join(' ') }}>{strip}</div>
         <button type="button" className="browser-tab-add" onClick={() => void remote.user.openTab(DEMO_WINDOW_ID)} aria-label="New browser tab">
           <Plus size={24} strokeWidth={1.25} absoluteStrokeWidth />
         </button>

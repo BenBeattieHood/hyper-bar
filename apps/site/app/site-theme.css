@@ -75,8 +75,12 @@
 }
 
 html {
+  /* How far below the header a link's target lands. */
+  --scroll-offset: 82px;
+  /* The gap above and below the demo when it fills the viewport; equals DEMO_GAP in useHeaderMakesRoomForDemo.ts. */
+  --demo-gap: 30px;
   scroll-behavior: smooth;
-  scroll-padding-top: 82px;
+  scroll-padding-top: var(--scroll-offset);
 }
 
 html,
@@ -133,6 +137,28 @@ a {
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--page) 88%, transparent);
   backdrop-filter: blur(18px);
+  /* The page must not scroll to keep the header in place as it scrolls away for the demo. */
+  overflow-anchor: none;
+}
+
+/* While the demo comes up to fill the viewport, the header scrolls away to make
+   room, and slides back once the demo has gone; useHeaderMakesRoomForDemo sets
+   the stage. */
+.site-nav[data-demo-stage='released'] {
+  position: relative;
+  top: var(--header-released-top, 0);
+}
+
+.site-nav[data-demo-stage='tucked'] {
+  transform: translateY(-100%);
+}
+
+.site-nav[data-demo-stage='tucked']:focus-within {
+  transform: none;
+}
+
+.site-nav[data-header-slides] {
+  transition: transform 220ms ease;
 }
 
 .brand {
@@ -196,7 +222,8 @@ a {
 }
 
 .theme-control,
-.nav-action {
+.nav-action,
+.tour-launch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -212,12 +239,14 @@ a {
   transition: border-color 150ms ease, color 150ms ease, background 150ms ease, transform 150ms ease;
 }
 
-.theme-control {
+.theme-control,
+.tour-launch {
   cursor: pointer;
 }
 
 .theme-control:hover,
-.nav-action:hover {
+.nav-action:hover,
+.tour-launch:hover {
   border-color: var(--line-strong);
   color: var(--text);
   transform: translateY(-1px);
@@ -481,6 +510,14 @@ a {
   padding-top: 58px;
 }
 
+.demo-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .demo-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -489,6 +526,8 @@ a {
 
 .demo-frame {
   min-width: 0;
+  /* The Demo link lands with the demo filling the viewport, and the header scrolled away. */
+  scroll-margin-top: calc(var(--demo-gap) - var(--scroll-offset));
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 14px;
@@ -527,10 +566,19 @@ a {
 .hyper-production-demo {
   display: block;
   width: 100%;
-  height: min(66vh, 660px);
-  min-height: 560px;
+  /* 16:9, unless that is taller than the viewport less a gap above and below, which the frame's border sits in. */
+  aspect-ratio: 16 / 9;
+  max-height: calc(100svh - 2 * var(--demo-gap) - 2px);
   border: 0;
   background: #101313;
+}
+
+/* On a desktop, the demo fills the viewport less the gaps, though never taller than 4:3. */
+@media (min-width: 981px) {
+  .hyper-production-demo {
+    aspect-ratio: auto;
+    height: min(calc(100svh - 2 * var(--demo-gap) - 2px), 75vw);
+  }
 }
 
 kbd {
@@ -2412,7 +2460,7 @@ kbd {
 
 @media (max-width: 700px) {
   html {
-    scroll-padding-top: 66px;
+    --scroll-offset: 66px;
   }
 
   .site-nav {
@@ -2471,9 +2519,10 @@ kbd {
     font-size: 11px;
   }
 
+  /* A phone's width at 16:9 would leave no room for the sidebar. */
   .hyper-production-demo {
+    aspect-ratio: auto;
     height: 650px;
-    min-height: 650px;
   }
 
   .feature-explorer {
@@ -2636,7 +2685,6 @@ kbd {
 
   .hyper-production-demo {
     height: 690px;
-    min-height: 690px;
   }
 
   .site-footer {

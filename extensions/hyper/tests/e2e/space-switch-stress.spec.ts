@@ -335,6 +335,8 @@ test('switching spaces, moving tabs between windows and moving folders never ope
     await rapid(page, ['Space 2', 'Space 3', 'Space 1'], 40);
     await check(`switching after folder ${iteration} went global`);
     await globalButton.click();
+    // The panel expands from the button; until the space beneath goes, a press there lands on that space.
+    await expect(page.locator('.space-panel:not(.global-bookmarks-panel)')).toHaveCount(0);
     const globalFolder = page.locator(`#global-bookmarks-panel [data-bookmark-node-id="${folder}"] .folder-item`);
     await dropOn(globalFolder, spaceDotById(page, space2));
     await expect.poll(() => bookmarkParentId(worker, folder)).toBe(space2Bookmarks);

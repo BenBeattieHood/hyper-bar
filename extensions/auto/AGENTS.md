@@ -2,6 +2,8 @@
 
 Auto is a Chromium side-panel extension that records clicks on the current tab as Playwright-shaped code and plays it back through its own Chrome DevTools Protocol adapter, built with WXT (MV3), React 19 and Monaco.
 The user loads it unpacked from `output/chrome-mv3`.
+It is one workspace of the monorepo; the [workspace guide](../../AGENTS.md) lists the commands, which run from the repository root.
+Paths below are relative to this folder.
 
 ## Layout
 
@@ -13,25 +15,18 @@ The user loads it unpacked from `output/chrome-mv3`.
 | `tests/unit/` | Vitest tests, including `architecture.test.ts`: executable architecture rules and line-budget ratchets. |
 | `tests/e2e/` | Playwright specs that load the built extension; fixtures and shared helpers are in `extension.ts`. |
 | `docs/` | Decision log, debugging guide and the oil-and-grease procedure. Start at [docs/README.md](docs/README.md). |
-| `INDEX.md` | Generated index of every file and function with its responsibility. Regenerate with `npm run index`; never edit by hand. |
-| `scripts/` | Repo tooling: `generateIndex.ts` (writes `INDEX.md`) and `icons.ts` (`npm run icons`). |
+| `scripts/icons.ts` | Draws the extension icons; run it with `pnpm --filter auto run icons` from the root. |
 
 WXT treats every top-level file in `entrypoints/` as an entrypoint, so new modules go in a subfolder, never directly in `entrypoints/`.
 
 ## Commands
 
-- `npm run check`: typecheck plus quiet unit tests.
-  Run this first; it prints only failures.
-- `npm run build`: production build into `output/chrome-mv3`.
+- `pnpm run build:auto`, from the root: production build into `output/chrome-mv3`.
   Run it after changing code, then tell the user to reload Auto in `chrome://extensions`.
-- `npm run test:e2e:quiet -- tests/e2e/<file> -g "<title>" > logs/e2e-<name>.log 2>&1`: builds `output/chrome-mv3-e2e` and runs Playwright with the line reporter.
+- `pnpm run test:e2e:auto:sandboxed -- tests/e2e/<file> -g "<title>" > logs/e2e-auto-<name>.log 2>&1`, from the root: builds into a folder of its own under `output/` and runs Playwright in the trusted container runner.
   Read only the log tail.
   It never touches `output/chrome-mv3`, so the user's loaded extension and other sessions' runs are safe ([decision 10](docs/decisions/10-end-to-end-tests-build-into-their-own-folder.md)).
-  If the Chromium download stalls, set `AUTO_E2E_EXECUTABLE` to a cached build ([debugging](docs/debugging.md#running-end-to-end-tests)).
-- On macOS, Chromium cannot launch inside the VS Code agent sandbox, which denies the Mach `bootstrap_check_in` its child processes need.
-  Request e2e runs outside the sandbox from the start, and batch specs into one command, since each run needs the user's approval.
-- `npm run verify`: compile, full unit tests and build.
-- `npm run index`: regenerates `INDEX.md`. It lists any function with no description; give it a doc comment.
+  Batch specs into one command; never ask to run e2e outside the sandbox.
 
 ## Rules
 
@@ -54,9 +49,9 @@ No test checks these, so check them yourself:
 
 - Trace one change through `entrypoints/sidepanel/hooks/useModel.ts` -> `entrypoints/lib/modelClient.ts` -> `entrypoints/lib/modelServer.ts` -> `entrypoints/lib/intents.ts` -> its handler in `entrypoints/lib/automationController.ts` -> `entrypoints/lib/modelChanges.ts`.
   Read only the files on that path.
-- Find a file or function in `INDEX.md` before opening files to look for it.
+- Find a file or function in the root [INDEX.md](../../INDEX.md) before opening files to look for it.
 - Never search or read `output/`, `logs/`, `.wxt/`, `node_modules/` or `test-results/`.
-- Send long command output to `logs/` (gitignored) and read the tail or grep it.
+- Send long command output to the root `logs/` (gitignored) and read the tail or grep it.
 - Test observable behaviour at the nearest layer: model rules in `modelChanges.test.ts`, intent handling and recording in `automationController.test.ts` with its fake driver, and only what needs a real browser in e2e.
   Run focused tests before the full `check` and `build`.
 - Rerun a failing e2e test alone with `--repeat-each=3` before treating it as a regression, then compare against a control worktree ([debugging](docs/debugging.md#telling-a-regression-from-flakiness)).

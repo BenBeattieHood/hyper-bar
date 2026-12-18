@@ -146,6 +146,11 @@ const MESSAGES = {
     text: 'Deduplicated tab',
     when: 'A link took you to a page already open in this space, so Hyper showed that tab instead. Cross to keep both.',
   },
+  deduplicatedFromApp: {
+    kind: 'undo',
+    text: 'Deduplicated tab',
+    when: 'A link from another app opens a page already open in this space, so Hyper shows that tab instead. Undo to open the copy anyway.',
+  },
   duplicatePrevented: {
     kind: 'undo',
     text: 'Duplicate prevented',
@@ -677,6 +682,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         text: [
           'Hyper puts what you most likely mean first. What you picked last time for a similar search comes top, then commands, then titles: favourites, then tabs in this space, other tabs and bookmarks. History, addresses and folder names follow. A recent visit nudges a result up.',
           'Type a few words and every result holds them all.',
+          'Each page shows up once. If it’s open, you get its tab; otherwise its favourite or bookmark, and history only when that’s all there is.',
         ],
       },
       {
@@ -796,6 +802,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         text: [
           '- Click a bookmark, favourite or search result and Hyper shows the tab that already has it, if this space has one.',
           '- Follow a link to a page that’s open in this space and Hyper shows that tab, and puts the page you came from back as it was. You’ll see “Deduplicated tab”; click the cross to keep both.',
+          '- Open a link from another app, like your email or chat, to a page that’s open in this space, and Hyper shows that tab too. Click undo on “Deduplicated tab” if you wanted the copy.',
           '- Open a new tab while you have an empty one and Hyper shows the empty one.',
           '- Open a page another space has and Hyper asks “Link open in Work. Switch?” Tick to close your copy and hop over.',
           'Once the message has gone, the tab you kept moves into the closed copy’s spot, as long as they sat in the same folder. That way the page is right where you just looked for it.',
@@ -818,7 +825,6 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
           'Sometimes two is the point. With **Deduplication** on Balanced, these open a second copy:',
           '- **Duplicate** in a tab’s menu, or {alt}-click a tab or bookmark.',
           '- {mod}-click or middle-click a link.',
-          '- Links from other apps.',
           'Hyper then asks “Deduplicate?” in case you didn’t mean it. Ignore it to keep both.',
           'The same address with a different query isn’t a copy, so two frames of one design file can stay open.',
         ],
@@ -855,6 +861,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     messages: [
       MESSAGES.deduplicate,
       MESSAGES.deduplicated,
+      MESSAGES.deduplicatedFromApp,
       MESSAGES.duplicatePrevented,
       MESSAGES.alreadyOpen,
       MESSAGES.switchedSpace,
@@ -911,6 +918,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     messages: [
       MESSAGES.deduplicate,
       MESSAGES.deduplicated,
+      MESSAGES.deduplicatedFromApp,
       MESSAGES.duplicatePrevented,
       MESSAGES.alreadyOpen,
       MESSAGES.switchedSpace,

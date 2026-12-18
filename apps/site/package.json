@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "compile": "next typegen && tsc --noEmit",
+    "compile": "next typegen > /dev/null && tsc --noEmit",
     "check": "pnpm run --silent compile"
   },
   "dependencies": {
@@ -14,14 +14,16 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@hyper/fake-browser": "workspace:*",
     "@hyper/ui": "workspace:*",
+    "driver.js": "^1.14.0",
     "hyper-sidebar": "workspace:*",
+    "lucide": "^1.30.0",
     "lucide-react": "^1.30.0",
     "next": "^16.5.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@types/node": "^26.2.0",
+    "@types/node": "catalog:",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "typescript": "^5.9.3"

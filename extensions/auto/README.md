@@ -68,16 +68,14 @@ The extension follows a model-view-controller design.
 ## Development
 
 ```sh
-npm install
-npm run dev      # runs Chromium with the extension loaded
-npm run build    # writes output/chrome-mv3, which can be loaded unpacked
-npm run check    # type check and unit tests
-npm run test:e2e # builds, then runs the Playwright end-to-end tests
+pnpm install                      # from the workspace root
+pnpm --filter auto run dev        # runs Chromium with the extension loaded
+pnpm run build:auto               # writes output/chrome-mv3, which can be loaded unpacked
+pnpm --filter auto run check      # type check and unit tests
+pnpm --filter auto run test:e2e   # builds, then runs the Playwright end-to-end tests
 ```
 
 From the workspace root, `pnpm run test:e2e:auto:sandboxed -- tests/e2e/files.spec.ts -g "adding an input file"` runs an Auto spec in the trusted, locked-down runner described in the root README.
-
-The project installs from the public npm registry (see `.npmrc`).
 
 The end-to-end tests load the built extension into Chromium and open the sidebar page as a tab.
 Set `AUTO_E2E_EXECUTABLE` to use a specific Chromium binary, and `AUTO_E2E_CONSOLE=1` to print the extension's console output.

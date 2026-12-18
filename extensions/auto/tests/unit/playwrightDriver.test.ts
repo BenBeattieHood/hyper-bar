@@ -24,6 +24,13 @@ describe('recordedLocator', () => {
     expect(recordedLocator({ tag: 'button', id: 'save' })).toBe(`page.locator('#save')`);
     expect(recordedLocator({ tag: 'button' })).toBe(`page.locator('button')`);
   });
+
+  it('quotes ids and names that a CSS selector could not take as they are', () => {
+    expect(recordedLocator({ tag: 'input', id: 'opt:1' })).toBe(`page.locator('[id="opt:1"]')`);
+    expect(recordedLocator({ tag: 'input', id: '1st' })).toBe(`page.locator('[id="1st"]')`);
+    const selector = (code: string) => new Function(`return ${code.slice('page.locator('.length, -1)}`)() as string;
+    expect(selector(recordedLocator({ tag: 'input', nameAttribute: 'it\'s a "b\\c' }))).toBe('input[name="it\'s a \\"b\\\\c"]');
+  });
 });
 
 describe('PlaywrightDriver recording', () => {

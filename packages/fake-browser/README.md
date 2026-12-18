@@ -9,6 +9,7 @@ The site uses it to show Hyper working live; see [decision 70](../../extensions/
 `host.context({ kind, url, windowId, tabId })` gives one extension context its own `browser` object, and `host.install(globalThis, info)` sets it as `browser` and `chrome`.
 `host.user` acts as the person using the browser, `host.subscribe` reports its windows and tabs as they change, and `host.settled()` waits for loads and events to finish.
 `host.user.followLink` follows a link in a page as the browser would: in the same tab, a background tab or a new active tab, depending on the modifier keys.
+`host.stage` sets up state no person or extension could, such as `stage.setLastAccessed`, which a demo uses to put recency back after showing what changes it.
 
 A context of kind `'content'` is a content script in the page its `tabId` and `frameId` name.
 As in Chrome, it gets only `runtime` and `storage`: `runtime.sendMessage` reaches the extension with the page's tab as the sender, and `tabs.sendMessage` from the extension reaches it.

@@ -5,10 +5,10 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
-    "postinstall": "pnpm --filter hyper-sidebar run --silent prepare:wxt",
+    "postinstall": "pnpm --filter hyper-sidebar --filter auto run --silent prepare:wxt",
     "bench:search": "pnpm --filter hyper-sidebar run --silent bench:search",
     "build:hyper": "pnpm --filter hyper-sidebar run --silent build",
     "build:auto": "pnpm --filter auto run --silent build",
@@ -18,16 +18,16 @@
     "check": "pnpm --filter hyper-sidebar run --silent check && pnpm --filter auto run --silent check && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm --filter @hyper/site run --silent check && pnpm run --silent check:scripts",
     "dev:hyper": "pnpm --filter hyper-sidebar run dev",
     "dev:site": "pnpm --filter @hyper/site run dev",
-    "test:e2e:auto:sandboxed": "pnpm --filter auto run --silent test:e2e:sandboxed --",
+    "test:e2e:auto:sandboxed": "pnpm --filter auto run --silent test:e2e:sandboxed",
     "index": "node scripts/generateIndex.ts",
-    "test:e2e:sandboxed": "pnpm --filter hyper-sidebar run --silent test:e2e:sandboxed --",
+    "test:e2e:sandboxed": "pnpm --filter hyper-sidebar run --silent test:e2e:sandboxed",
     "verify": "pnpm --filter hyper-sidebar run verify && pnpm --filter auto run verify && pnpm --filter @hyper/ui run --silent check && pnpm --filter @hyper/fake-browser run --silent check && pnpm run check:scripts && pnpm --filter @hyper/site run --silent check && pnpm run build:site"
   },
   "devDependencies": {
-    "@babel/parser": "^7.29.18",
-    "@babel/types": "^7.29.18",
-    "@types/node": "^26.2.0",
-    "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "@babel/parser": "catalog:",
+    "@babel/types": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

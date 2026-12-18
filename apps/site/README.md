@@ -40,6 +40,19 @@ Each page embeds `/help/embed`, which runs the sidebar over its own fake browser
 In the demo, a tab at Hyper's help address shows these pages, and their embeds connect to the demo's fake browser, so they show the visitor's demo spaces.
 See [§28](../../extensions/hyper/docs/build-spec/28-help-pages.md) for how help works.
 
+### Tour
+
+A guided tour, built on [driver.js](https://driverjs.com/), walks a visitor through Hyper's features in the demo.
+It runs inside `/demo`, from `app/demo/tour/`: `tourStops.ts` lists the stops in order, and `useDemoTour.ts` runs them.
+Each stop highlights part of the window and shows its feature off by driving the real sidebar, much as a visitor would: it picks tabs, archives a space, types a search or opens settings.
+Leaving a stop puts back what it changed.
+A stop that switches spaces also brings back the tab the demo showed when the tour started, and when each tab was last used, which orders the recent tabs on the bar; it sets that through the fake browser's `stage.setLastAccessed`, since no visitor could.
+A stop the demo cannot show at its size, such as the new tab page on a phone, is skipped.
+
+The home page starts the tour through `app/useDemoTourLauncher.ts`, which talks to the demo's frame with the messages in `app/demo/tour/tourMessages.ts`.
+It starts on its own the first time the demo is in view, once per browser, remembered in `localStorage` under `hyper-demo-tour-seen`.
+The "Take the tour" button above the demo starts it again, and `/demo?tour` starts it on load.
+
 ### Window frame
 
 The frame imitates the visitor's browser and operating system: Chrome on macOS, and Edge on Windows 11.

@@ -12,7 +12,7 @@ The user runs it in Edge, loaded unpacked from `extensions/hyper/output/chrome-m
 | `packages/ui/` | `@hyper/ui`, presentational components the extension and the site share. They must not touch extension APIs or the model; see [packages/ui/README.md](packages/ui/README.md). |
 | `packages/fake-browser/` | `@hyper/fake-browser`, an in-memory extension API that runs Hyper's real background and views outside a browser; see [packages/fake-browser/README.md](packages/fake-browser/README.md). |
 | `apps/site/` | `@hyper/site`, the statically exported Next.js website, whose `/demo` runs Hyper's real background and sidebar over the fake browser; see [apps/site/README.md](apps/site/README.md). |
-| `extensions/companions/` | Reserved for extensions that work alongside Hyper, one subfolder each. |
+| `extensions/auto/` | Auto, a companion extension that records and replays automations on the current tab. Read [extensions/auto/AGENTS.md](extensions/auto/AGENTS.md) before changing it. |
 | `.github/workflows/release.yml` | CI: checks every pull request, and on `main` publishes the extension and deploys the site; see [DEPLOYMENT.md](DEPLOYMENT.md). |
 | `scripts/generateIndex.ts` | Writes `INDEX.md`; `scripts/indexDescriptions.json` holds responsibilities for functions without a doc comment. |
 | `scripts/e2e-runner/` | The trusted runner and sandbox client for container e2e runs ([decision 66](extensions/hyper/docs/decisions/66-e2e-runs-in-a-container-jail.md)). |
@@ -33,7 +33,7 @@ Run every command below from the repository root; each forwards to the workspace
   Read only the log tail.
   It also takes `--repeat-each <n>`, `-j <workers>` and `--grep-invert <text>`; failure artifacts are in the folder it prints last.
 - Chromium cannot launch inside the agent sandbox, so never ask to run e2e outside it.
-  When you change a workspace's `@playwright/test` version, update its fixed version in `PROJECTS` and add the matching image digest to `PINNED_IMAGES` in `scripts/e2e-runner/runner.ts` (from the `Docker-Content-Digest` header of `https://mcr.microsoft.com/v2/playwright/manifests/v<version>-noble` requested with `Accept: application/vnd.oci.image.index.v1+json`); remove unused pins and ask the user to install the change with the runner's `update` command.
+  When you change `@playwright/test`, which the catalog in `pnpm-workspace.yaml` pins exactly, update each workspace's fixed version in `PROJECTS` and add the matching image digest to `PINNED_IMAGES` in `scripts/e2e-runner/runner.ts` (from the `Docker-Content-Digest` header of `https://mcr.microsoft.com/v2/playwright/manifests/v<version>-noble` requested with `Accept: application/vnd.oci.image.index.v1+json`); remove unused pins and ask the user to install the change with the runner's `update` command.
   A trusted runner the user starts outside the sandbox runs the container; if the command says the runner is not running, or prints a security warning, stop and relay its message to the user.
 - `pnpm run build:site`: static export of the site into `apps/site/out`; `pnpm run dev:site` serves it with hot reload.
   Run the build after changing the site, the fake browser or extension code the demo mounts.

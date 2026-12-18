@@ -2,3 +2,22 @@ packages:
   - extensions/*
   - packages/*
   - apps/*
+
+# Shared tooling versions, so every workspace builds and tests with the same ones.
+# Playwright is exact because the e2e runner pins the matching image by version
+# (scripts/e2e-runner/runner.ts PROJECTS and PINNED_IMAGES).
+catalog:
+  '@babel/parser': ^7.29.18
+  '@babel/types': ^7.29.18
+  '@playwright/test': 1.66.0
+  '@types/node': ^26.6.11
+  '@wxt-dev/module-react': ^1.2.2
+  playwright-core: 1.66.0
+  typescript: ^7.0.2
+  vite: ^8.4.4
+  vitest: ^5.1.2
+  wxt: ^0.21.5
+
+overrides:
+  # monaco-editor pins dompurify 3.4.17, which has SAFE_FOR_TEMPLATES bypasses fixed in 3.5.0.
+  dompurify: ^3.5.1

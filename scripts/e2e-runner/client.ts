@@ -205,13 +205,10 @@ function pruneStaleRunBuilds(outputDir: string): void {
 
 /** Builds the extension into output/<name> for this run alone, resolving to the build's exit code. */
 function buildForRun(projectDir: string, name: string, project: E2eProject): number {
-  const environment = Object.fromEntries(
-    Object.entries(PROJECTS[project].buildEnvironment).map(([key, value]) => [key, value || name]),
-  );
-  const build = spawnSync('pnpm', ['run', 'build:e2e', '--silent'], {
+  const build = spawnSync('pnpm', ['run', '--silent', 'build:e2e'], {
     cwd: projectDir,
     stdio: 'inherit',
-    env: { ...process.env, ...environment },
+    env: { ...process.env, [PROJECTS[project].outDirEnv]: name },
   });
   return build.status ?? 1;
 }

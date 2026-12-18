@@ -95,7 +95,13 @@ describe('preventsDuplicate', () => {
     expect(preventsDuplicate('background-link', 'max')).toBe(true);
     expect(preventsDuplicate('external', 'max')).toBe(true);
     expect(preventsDuplicate('duplicate', 'max')).toBe(false);
+  });
+
+  it('at Balanced prevents only links from another app, and at None nothing', () => {
+    expect(preventsDuplicate('external', 'balanced')).toBe(true);
     expect(preventsDuplicate('background-link', 'balanced')).toBe(false);
+    expect(preventsDuplicate('duplicate', 'balanced')).toBe(false);
+    expect(preventsDuplicate('external', 'none')).toBe(false);
   });
 });
 

@@ -64,6 +64,7 @@ export async function startDemoBrowser(
   background.main();
   seeding.fireInstalled();
   await seedDemoProfile(seeding, options.profile ?? demoProfile, DEMO_WINDOW_ID);
+  // The visitor starts on a New Tab page, which Hyper files with the first space's tabs.
   const newTab = seeding.user.openTab(DEMO_WINDOW_ID, NEW_TAB_URL);
   seeding.user.activateTab(newTab.id);
   await seeding.settled();

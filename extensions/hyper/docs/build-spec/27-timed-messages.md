@@ -87,6 +87,7 @@ Any other message in between, or the message going, ends the run, and the next o
 | "Deduplicate?" after a kept duplicate opens ([§13.5](13-opening-reuse-and-deduplication.md)) | a) Tick | `duplicateController.ts` |
 | "Fix play/pause?" while Now Playing can only mute a page Hyper's script cannot reach ([§17.3](17-tabs-tab-folders-and-media.md)) | a) Tick | `mediaAccessOffers.ts` |
 | "Deduplicated tab" after a link to an open page is sent back or closed ([§13.4](13-opening-reuse-and-deduplication.md)) | b) Cross | `navigationDedupe.ts` |
+| "Deduplicated tab" after a link from another app to an open page is closed ([§13.4](13-opening-reuse-and-deduplication.md)) | c) Undo | `navigationDedupe.ts` |
 | "Duplicate prevented" when Deduplication is on Max and a copy is closed ([§13.8](13-opening-reuse-and-deduplication.md)) | c) Undo | `navigationDedupe.ts` |
 | "Link open in [space]. Switch?" after the user opens a page another space shows ([§13.6](13-opening-reuse-and-deduplication.md)) | a) Tick | `crossSpaceDuplicates.ts` |
 | "Switched to [space]" when Deduplication is on Max and Hyper goes to the space that has the page ([§13.6](13-opening-reuse-and-deduplication.md)) | c) Undo | `crossSpaceDuplicates.ts` |

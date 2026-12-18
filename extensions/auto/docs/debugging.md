@@ -9,8 +9,10 @@ The rules themselves live in the [decisions](decisions/README.md).
 
 - Recording injects a small click and form-input listener into the inspected page and forwards actions over a CDP Runtime binding. If recording starts but actions do not appear, check that the debugger remains attached and that the page has not navigated to a browser-owned URL.
 - The recorder intentionally emits an existing page's actions only; it does not add a `page.goto` for the starting URL. Automations that need a fixed starting page should add `page.goto(...)` themselves.
+- The recorder and the `getByRole` engine share `elementRole` and `accessibleName` from `pageAutomation.ts`, so a recorded role and name find the same element when played back. A fill is sent once typing pauses, or at once when a click or page change follows it, so steps stay in order.
 - Runs interpret the body with `page`, `context` and `expect` in scope ([decision 12](decisions/12-automations-run-in-an-interpreter.md)). The local API is intentionally smaller than Playwright: use locators, common form actions, keyboard/mouse actions, page navigation and the assertions implemented in `pageAutomation.ts`.
 - Monaco uses published `playwright-core` declarations for familiar authoring completions. Those declarations are broader than Auto's runtime API, so an editor completion does not guarantee that an operation is implemented.
+- As in Playwright, actions wait up to five seconds for their element, and expectations on a locator or the page look again until they hold or five seconds pass; a failure says what it last received.
 - `browser` calls are reported before a run; runs have only `page` and `context`, and `context.newPage()` is the supported way to open another tab.
 
 ## Interpreter limits
@@ -20,6 +22,7 @@ Runs strip types with sucrase and interpret the result with sval (`entrypoints/l
 - sval cannot run class fields, private members, accessors or static blocks; `scriptDiagnostics` reports them in the editor before a run.
 - Imports and exports are refused: `page`, `context`, `expect` and the file functions are already in scope.
 - A run does not type-check; a type error the editor shows can still fail at run time on its line.
+- The interpreter's functions are its own closures, so their `toString` is not the code the user wrote. `compileBody` wraps every arrow and function expression in `__autoSource` with its type-stripped source, and `page.evaluate` sends that; a function declaration has no expression to wrap, so passing one fails with a message saying to write the function inline.
 - A failure names the statement that was running: `compileBody` makes every statement call `__autoLine` first, so a `ScriptError` line is the start of the innermost statement, not the failing expression.
 - Only statements that may await call `__autoPause`, so a breakpoint cannot be set in a plain function or callback, and a synchronous loop cannot be stopped ([decision 19](decisions/19-a-running-automation-can-be-watched-paused-and-changed.md)).
 - `__autoLine(line, canPause, firstOnLine)` lets a run pause only before the first statement on a line, so stepping never stops twice on one line.
@@ -50,7 +53,8 @@ Runs strip types with sucrase and interpret the result with sval (`entrypoints/l
 
 ## Running end-to-end tests
 
-- Chromium cannot launch inside the macOS agent sandbox, so run e2e outside it from the start, batching specs into one command.
+- Agents run e2e with `pnpm run test:e2e:auto:sandboxed` from the root, which runs Playwright in the trusted container runner the root README describes.
+  The container passes no other environment through, so the variables below apply only to `pnpm --filter auto run test:e2e` run outside the agent sandbox.
 - The newest Playwright Chromium download can stall behind a corporate proxy.
   Point `AUTO_E2E_EXECUTABLE` at a cached build, such as `~/Library/Caches/ms-playwright/chromium-1234/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`.
 - `AUTO_E2E_CONSOLE=1` prints the background's and sidebar's console as `[log] ...` lines.
@@ -62,7 +66,7 @@ Runs strip types with sucrase and interpret the result with sval (`entrypoints/l
 ## Telling a regression from flakiness
 
 1. Rerun the failing test alone with `--repeat-each=3`.
-2. If it still fails, run it against a control: `git worktree add ../auto-control HEAD`, symlink this checkout's `node_modules` into it, run `npm run build:e2e` there, then run `npx playwright test` here with `AUTO_EXTENSION_PATH=../auto-control/output/chrome-mv3-e2e`.
+2. If it still fails, run it against a control: `git worktree add` the last commit without your change, run `pnpm install --frozen-lockfile --offline` and `pnpm --filter auto run build:e2e` there, copy its `extensions/auto/output/chrome-mv3-e2e` to `extensions/auto/output/control-e2e` here, then run `pnpm run test:e2e:auto:sandboxed` with `--extension output/control-e2e`.
    A failure the control also shows predates your change.
 3. Check `git status` and recent commits first: another agent session working in the same checkout can change the code under a run.
 

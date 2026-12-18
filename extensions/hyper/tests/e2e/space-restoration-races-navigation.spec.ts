@@ -123,6 +123,13 @@ test('same-domain navigation preserves order and deduplication focuses its desti
     await expect(cooldown).toHaveCount(0);
     return copyId;
   };
+  // A link from another app to a page already open closes, and the header offers to undo that.
+  const externalCopyDeduped = async () => {
+    await expect.poll(async () => (await matchingOne()).matchingTabIds).toEqual([firstTabId]);
+    const notice = page.locator('.topbar .countdown-notice');
+    await expect(notice.getByRole('status')).toHaveText('Deduplicated tab');
+    await expect(notice.getByRole('button', { name: 'Undo' }).locator('svg.lucide-undo-2')).toBeVisible();
+  };
 
   // A middle-click, ctrl/cmd-click or Open link in new tab opens its link beside the page without focusing it.
   await thirdPage.bringToFront();
@@ -133,14 +140,14 @@ test('same-domain navigation preserves order and deduplication focuses its desti
   await dedupeAllowedCopy();
   await expect.poll(async () => (await matchingOne()).activeTabId).toBe(thirdTabId);
 
+  // The tabs API reports no opener as a tab is created, so another extension's tab arrives like a link from another app.
   await callChrome(worker, 'tabs.create', {
     active: false,
     openerTabId: thirdTabId,
     url: 'https://space-race.test/one',
   });
-  await expect.poll(async () => (await matchingOne()).activeTabId).toBe(thirdTabId);
-  await dedupeAllowedCopy();
-  await expect.poll(async () => (await matchingOne()).activeTabId).toBe(thirdTabId);
+  await externalCopyDeduped();
+  await expect.poll(async () => (await matchingOne()).activeTabId).toBe(firstTabId);
 
   await thirdPage.bringToFront();
   await waitForNewPage(context, () =>
@@ -173,18 +180,14 @@ test('same-domain navigation preserves order and deduplication focuses its desti
     }));
   await safeLinksPage.goto(safeLinksUrl);
   await expect(safeLinksPage).toHaveTitle('Microsoft Safe Links');
-  await dedupeAllowedCopy();
-  expect(safeLinksPage.isClosed()).toBe(true);
+  await externalCopyDeduped();
+  await expect.poll(() => safeLinksPage.isClosed()).toBe(true);
   await expect.poll(async () => (await matchingOne()).activeTabId).toBe(firstTabId);
 
   const baselineExternalDuplicateTabIds = await currentWindowTabIds(worker);
   // A tab opened through the API arrives like a link from outside the browser.
   await createTab(worker, 'https://space-race.test/one');
-  await expect.poll(async () => (await matchingOne()).matchingTabIds).toHaveLength(2);
-  const externalCopyId = (await matchingOne()).matchingTabIds
-    .find((tabId) => tabId !== firstTabId) as number;
-  expect(externalCopyId).toBeDefined();
-  await dedupeAllowedCopy();
+  await externalCopyDeduped();
   await expect.poll(() => currentWindowTabIds(worker))
     .toEqual(baselineExternalDuplicateTabIds);
   await expect.poll(async () => (await matchingOne()).activeTabId).toBe(firstTabId);

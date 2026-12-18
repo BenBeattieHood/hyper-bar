@@ -355,7 +355,7 @@ describe('SharedSearchIndex', () => {
       .toEqual(['history:recent', 'history:week', 'history:old']);
   });
 
-  it('lends a recent visit to the tab or bookmark of that page instead of its history entry', () => {
+  it('lends a recent visit to the tab or bookmark of that page, which then stands for its history entry', () => {
     const items = [
       searchIndexItem('bookmark:quiet', 'Release notes', 'bookmark', { url: 'https://quiet.example/' }),
       searchIndexItem('bookmark:visited', 'Release notes', 'bookmark', { url: 'https://visited.example/' }),
@@ -630,8 +630,9 @@ describe('SharedSearchIndex', () => {
         url: 'https://github.com/netbank',
       }),
       searchIndexItem('bookmark:url', 'Bookmark URL', 'bookmark', {
-        url: 'https://github.com/netbank',
+        url: 'https://github.com/netbank/bookmark',
       }),
+      // The favourite's page, which the favourite stands for.
       searchIndexItem('history:url', 'Visited page', 'history', {
         url: 'https://github.com/netbank',
       }),
@@ -646,11 +647,11 @@ describe('SharedSearchIndex', () => {
       }),
       searchIndexItem('tab:current-url', 'Current URL', 'tab', {
         openSpaces: [{ id: 'space-a', title: 'Current' }],
-        url: 'https://github.com/netbank',
+        url: 'https://github.com/netbank/current',
       }),
       searchIndexItem('tab:other-url', 'Other URL', 'tab', {
         openSpaces: [{ id: 'space-b', title: 'Other' }],
-        url: 'https://github.com/netbank',
+        url: 'https://github.com/netbank/other',
       }),
       searchIndexItem('tab:weak-url', 'Weak URL', 'tab', {
         openSpaces: [{ id: 'space-a', title: 'Current' }],
@@ -672,6 +673,9 @@ describe('SharedSearchIndex', () => {
         'bookmark:title',
         'history:title',
         'favourite:url',
+        'tab:current-url',
+        'tab:other-url',
+        'bookmark:url',
       ]);
     expect(queryIndex(index, items, 'githubnetba', 'space-a', commands)).toEqual([]);
     expect(queryIndex(index, items, 'gith', 'space-a', commands).map(resultId))
@@ -682,7 +686,10 @@ describe('SharedSearchIndex', () => {
         'bookmark:title',
         'history:title',
         'favourite:url',
+        'tab:current-url',
         'tab:weak-url',
+        'tab:other-url',
+        'bookmark:url',
       ]);
   });
 
@@ -747,15 +754,17 @@ describe('SharedSearchIndex', () => {
     }, 'opn setngs', 'space-a')).toEqual([{ kind: 'command', commandId: 'settings' }]);
   });
 
-  it('deduplicates bookmark, tab, and history results to the topmost match', () => {
+  it('shows a page once, as its open tab, at the place of its best match', () => {
     const url = 'https://docs.example.com/guide?from=search';
     const items = [
-      searchIndexItem('bookmark:guide', 'Other bookmark title', 'bookmark', { url }),
-      searchIndexItem('tab:guide', 'Docs guide', 'tab', { url }),
+      searchIndexItem('bookmark:guide', 'Docs guide', 'bookmark', { url }),
+      searchIndexItem('tab:guide', 'Untitled', 'tab', { openSpaces: [{ id: 'space-a', title: 'Current' }], url }),
       searchIndexItem('history:guide', 'Docs guide archive', 'history', { url }),
+      searchIndexItem('history:other', 'Docs guide notes', 'history', { url: 'https://notes.example/' }),
     ];
 
-    expect(rank(items, 'docs guide')).toEqual(['tab:guide']);
+    expect(rank(items, 'docs guide')).toEqual(['tab:guide', 'history:other']);
+    expect(rank(items.filter(({ kind }) => kind !== 'tab'), 'docs guide')).toEqual(['bookmark:guide', 'history:other']);
   });
 });
 describe('search tiers', () => {
@@ -1002,8 +1011,9 @@ describe('recent search results', () => {
       .toEqual(['navigate:search:two', 'navigate:search:one', 'bookmark:2']);
   });
 
-  it('shows only the newest recent entry when bookmark and history share a page', () => {
+  it('shows a page once, as its newest pick, whether picked as a record or by its address', () => {
     const selections = remember([
+      ['docs.example', 'navigate:url:https://docs.example/'],
       ['docs history', searchResultPreferenceId({ kind: 'item', item: history })],
       ['docs bookmark', searchResultPreferenceId({ kind: 'item', item: bookmark })],
     ]);

@@ -13,7 +13,8 @@
 .web-scroll {
   height: 100%;
   overflow: auto;
-  overscroll-behavior: contain;
+  /* Up and down, scrolling past the page's end carries on into the site the demo sits in, as from any embedded frame; sideways it stops here, so a swipe cannot take the site back. */
+  overscroll-behavior-x: contain;
   background: #fff;
   /* A page's scrollbars and form controls follow its own colour scheme, not the browser's theme. */
   color-scheme: light;

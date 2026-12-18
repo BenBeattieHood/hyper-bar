@@ -24,18 +24,20 @@
  *   rest made plain, so a host tool that opens them reads only what was written.
  * - A request is data, never a command line: every field is validated and only
  *   then mapped onto fixed `docker` and `playwright` arguments, with no shell.
- * - Requests select only a fixed workspace (Hyper or Auto); the container sees hidden entries at the checkout root and
- *   that workspace, such as .git and .env, replaced by empty ones, and the workspace must not be a symlink. It mounts the whole checkout
- *   once rather than chosen parts, because Docker follows a symlink at a mount's
- *   source on the host, while symlinks inside a mount resolve in the container.
+ * - A request picks one fixed workspace, Hyper or Auto, never a path. The
+ *   container sees hidden entries at the checkout root and in that workspace,
+ *   such as .git and .env, replaced by empty ones, and the workspace must not be
+ *   a symlink. It mounts the whole checkout once rather than chosen parts,
+ *   because Docker follows a symlink at a mount's source on the host, while
+ *   symlinks inside a mount resolve in the container.
  * - Repo files it reads are untrusted: no symlinks or hard links, a size cap, and
  *   error messages that never echo their content.
  * - Updating never runs repo code: the installed copy reads the repo's runner.ts
  *   as data, refuses it unless it is plain ASCII, shows its diff and installs
  *   exactly the bytes the user confirmed.
  * - It runs only images pinned below by digest, with a fixed Playwright version
- *   per workspace, so neither a re-pointed tag nor an edited manifest picks what runs,
- *   and it runs them under gVisor when Docker has that runtime.
+ *   per workspace, so neither a re-pointed tag nor an edited manifest picks what
+ *   runs, and it runs them under gVisor when Docker has that runtime.
  * - Agent text it logs is escaped and kept to one short line, so warnings stay in
  *   view, and a job is bounded in time, memory, log size and artifact size, and
  *   runs as a non-root user, so a request can neither fake runner output, fill
@@ -103,44 +105,45 @@ const DOCKER_COMMAND_TIMEOUT_MS = 30_000;
 const FALLBACK_CONTAINER_USER = '1000:1000';
 /** Marks a checkout's containers, so a restarted runner can stop any its predecessor left running. */
 const CONTAINER_LABEL = 'hyper-e2e.checkout';
-/**
- * The workspace that holds playwright.config.ts and tests/e2e, relative to the
- * checkout. Requests name specs and builds relative to it, and Playwright runs
- * there, while the container mounts the whole checkout so hoisted dependencies
- * in its node_modules resolve.
- */
+/** Hyper's workspace, relative to the checkout. */
 export const PROJECT_DIR = 'extensions/hyper';
 export type E2eProject = 'hyper' | 'auto';
 
-/** Fixed workspace settings; a request may choose a key, never a path or command. */
+/**
+ * Fixed workspace settings; a request may choose a key, never a path or command.
+ * Each workspace holds playwright.config.ts and tests/e2e. Requests name specs
+ * and builds relative to it, and Playwright runs there, while the container
+ * mounts the whole checkout so pnpm's links into the root node_modules resolve.
+ */
 export const PROJECTS: Readonly<Record<E2eProject, {
   directory: string;
+  /** Tells the workspace's e2e fixture which built extension to load. */
   extensionEnv: string;
+  /** Names the folder under output/ that the workspace's `build:e2e` writes. */
+  outDirEnv: string;
+  /** Must equal the workspace's installed `@playwright/test`, which runner.test.ts checks. */
   playwrightVersion: string;
-  buildEnvironment: Readonly<Record<string, string>>;
 }>> = {
   hyper: {
     directory: PROJECT_DIR,
     extensionEnv: 'HYPER_EXTENSION_PATH',
-    playwrightVersion: '1.62.1',
-    buildEnvironment: { HYPER_E2E_OUT_DIR: '' },
+    outDirEnv: 'HYPER_E2E_OUT_DIR',
+    playwrightVersion: '1.66.0',
   },
   auto: {
     directory: 'extensions/auto',
     extensionEnv: 'AUTO_EXTENSION_PATH',
+    outDirEnv: 'AUTO_E2E_OUT_DIR',
     playwrightVersion: '1.66.0',
-    buildEnvironment: { AUTO_E2E_BUILD: '1', AUTO_E2E_OUT_DIR: '' },
   },
 };
 
 /** Folders, relative to the checkout, whose hidden entries the container sees empty. */
 const MASKED_FOLDERS = ['.'];
 /** Hidden project entries need `.wxt`, which each workspace's TypeScript config extends. */
-const VISIBLE_HIDDEN_ENTRIES = new Set(['extensions/hyper/.wxt', 'extensions/auto/.wxt']);
+const VISIBLE_HIDDEN_NAME = '.wxt';
 /** Names that are safe inside a `--mount` option, which commas, quotes and `=` would break. */
 const HIDDEN_NAME_PATTERN = /^\.[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-/** A masked path: a hidden name at the checkout root or in a supported workspace. */
-const HIDDEN_PATH_PATTERN = /^(?:\.[A-Za-z0-9_][A-Za-z0-9._-]*|extensions\/(?:hyper|auto)\/\.[A-Za-z0-9_][A-Za-z0-9._-]*)$/;
 const MAX_HIDDEN_ENTRIES = 64;
 /** What Docker Desktop shares with its VM when its settings name no folders. */
 const DEFAULT_SHARED_FOLDERS = ['/Users', '/Volumes', '/private', '/tmp', '/var/folders'];
@@ -158,7 +161,6 @@ const IMAGE_REPOSITORY = 'mcr.microsoft.com/playwright';
  * installing it, and drop versions the checkout no longer uses.
  */
 export const PINNED_IMAGES: Readonly<Record<string, string>> = {
-  '1.62.1': 'sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e',
   '1.66.0': 'sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe',
 };
 /** gVisor's Docker runtime, which gives the container its own user-space kernel when installed. */
@@ -322,7 +324,7 @@ export function hiddenEntries(repo: string, projectName: E2eProject = 'hyper'): 
       if (!HIDDEN_NAME_PATTERN.test(name)) throw new Error('a hidden entry has a name that cannot be masked');
       return folder === '.' ? name : `${folder}/${name}`;
     }))
-    .filter((path) => path !== `${projectDirectory}/.wxt`)
+    .filter((path) => path !== `${projectDirectory}/${VISIBLE_HIDDEN_NAME}`)
     .sort();
   if (paths.length > MAX_HIDDEN_ENTRIES) throw new Error(`the checkout has more than ${MAX_HIDDEN_ENTRIES} hidden entries`);
   const entries: HiddenEntries = { folders: [], files: [] };
@@ -361,12 +363,12 @@ export function dockerRunArgs(request: E2eRequest, options: ContainerOptions): s
   for (const path of [options.repo, options.resultsDir, options.emptyFile]) {
     if (path.includes(',') || path.includes('"')) throw new Error('paths with commas or quotes cannot be mounted');
   }
-  for (const name of [...options.hidden.folders, ...options.hidden.files]) {
-    const workspaceHidden = name.startsWith(`${PROJECTS[request.project].directory}/.`);
-    const checkoutHidden = name.startsWith('.') && !name.includes('/');
-    if (!HIDDEN_PATH_PATTERN.test(name) || (!workspaceHidden && !checkoutHidden) || VISIBLE_HIDDEN_ENTRIES.has(name)) {
-      throw new Error('a hidden entry cannot be masked');
-    }
+  for (const path of [...options.hidden.folders, ...options.hidden.files]) {
+    const slash = path.lastIndexOf('/');
+    const folder = slash < 0 ? '.' : path.slice(0, slash);
+    const name = path.slice(slash + 1);
+    const masked = folder === '.' || (folder === project.directory && name !== VISIBLE_HIDDEN_NAME);
+    if (!masked || !HIDDEN_NAME_PATTERN.test(name)) throw new Error('a hidden entry cannot be masked');
   }
   if (!/^\d+:\d+$/.test(options.user) || options.user.startsWith('0:')) throw new Error('the container user must be a non-root uid:gid');
   return [

@@ -13,6 +13,7 @@ import {
   backgroundMusicTabIds,
   currentNowPlayingReturn,
   mediaControlTabs,
+  mediaTargetForWindow,
   nowPlayingReturnFace,
   remoteNowPlaying,
   remoteNowPlayingFace,
@@ -81,6 +82,18 @@ describe('mediaControlTabs', () => {
 
     expect(mediaControlTabs([tab], 3, undefined, 17)).toEqual([tab]);
     expect(mediaControlTabs([tab], 3)).toEqual([]);
+  });
+});
+
+describe('mediaTargetForWindow', () => {
+  const state = (tabId: number, playback: 'paused' | 'playing') =>
+    ({ tabId, frameId: 0, elementIndex: 0, state: playback, navigationVersion: 0, url: 'https://a.example/' });
+
+  it('keeps the retained tab between tracks rather than taking another tab’s paused player', () => {
+    const tabs = [audioTab(17, false), audioTab(19, false)];
+    expect(mediaTargetForWindow(tabs, 3, { 19: state(19, 'paused') }, { 3: 17 })).toBeUndefined();
+    expect(mediaTargetForWindow(tabs, 3, { 19: state(19, 'playing') }, { 3: 17 })).toMatchObject({ tabId: 19 });
+    expect(mediaTargetForWindow([audioTab(19, false)], 3, { 19: state(19, 'paused') }, { 3: 17 })).toMatchObject({ tabId: 19 });
   });
 });
 

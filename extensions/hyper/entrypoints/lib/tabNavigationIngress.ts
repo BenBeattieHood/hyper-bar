@@ -64,7 +64,7 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
   } = dependencies;
   const pendingDeduplicatedBacks = navigationDedupe.pendingBacks;
   const tabNavigationUrls = new Map<number, string>();
-  // Copies Max prevents rather than offers, until their first page settles.
+  // Copies the deduplication setting prevents rather than offers, until their first page settles.
   const preventedCopies = new Set<number>();
   const newTabNavigationIds = new Set<number>();
   const suppressedDeduplicatedBackUrls = new Map<number, {
@@ -89,7 +89,7 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
     }).catch(() => undefined);
   };
 
-  /** Closes a copy Max prevents in favour of its space's tab, keeping it in front if it was. */
+  /** Closes a copy the deduplication setting prevents in favour of its space's tab, keeping it in front if it was. */
   const preventCopy = async (
     tabId: number,
     activeAtCreation: boolean,
@@ -105,6 +105,13 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
     preventedCopies.has(tabId)
       ? preventCopy(tabId, false, confirmedNavigation)
       : duplicateController.allow(tabId);
+
+  /** A wrapper page such as Safe Links means the link came from another app, however its tab began. */
+  const restartAtWrapperPage = (tabId: number, url: string | undefined) => {
+    if (!duplicateController.restartAtWrapperPage(tabId, url)) return false;
+    if (duplicateController.prevents('external')) preventedCopies.add(tabId);
+    return true;
+  };
 
   const seedNavigationUrls = () => void browser.tabs.query({}).then((tabs) => {
     for (const tab of tabs) {
@@ -310,7 +317,7 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
     scheduleHyperModelReconciliation();
     recordTabStatus(details.tabId, 'complete');
     // A wrapper page is still on its way to the page the tab was opened for.
-    if (duplicateController.restartAtWrapperPage(details.tabId, details.url)) return;
+    if (restartAtWrapperPage(details.tabId, details.url)) return;
     if (!isBlankTabPage(details.url, hyperNewTabUrl)) newTabNavigationIds.delete(details.tabId);
   };
   const navigationFailed = (details: ListenerDetails<typeof browser.webNavigation.onErrorOccurred>[0]) => {
@@ -334,7 +341,7 @@ export function createTabNavigationIngress(dependencies: TabNavigationIngressDep
     if (changeInfo.url !== undefined) {
       const previousUrl = tabNavigationUrls.get(tabId);
       tabNavigationUrls.set(tabId, changeInfo.url);
-      duplicateController.restartAtWrapperPage(tabId, changeInfo.url);
+      restartAtWrapperPage(tabId, changeInfo.url);
       const generation = advanceTabGeneration(tabNavigationGenerations, tabId);
       const newTabNavigation = newTabNavigationIds.has(tabId);
       const suppressed = suppressedDeduplicatedBackUrls.get(tabId);

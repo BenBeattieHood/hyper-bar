@@ -13,19 +13,18 @@
     "test": "vitest run",
     "test:quiet": "vitest run --reporter=dot --silent=passed-only",
     "build:e2e": "AUTO_E2E_BUILD=1 wxt build",
-    "test:e2e": "npm run build:e2e && playwright test",
-    "test:e2e:quiet": "npm run build:e2e --silent && playwright test --reporter=line",
+    "test:e2e": "pnpm run build:e2e && playwright test",
+    "test:e2e:quiet": "pnpm run --silent build:e2e && playwright test --reporter=line",
     "test:e2e:sandboxed": "node ../../scripts/e2e-runner/client.ts --project auto",
-    "check": "npm run compile --silent && npm run test:quiet --silent",
-    "verify": "npm run compile && npm test && npm run build",
-    "index": "node scripts/generateIndex.ts",
-    "postinstall": "wxt prepare",
-    "icons": "node scripts/icons.ts"
+    "check": "pnpm run --silent compile && pnpm run --silent test:quiet",
+    "verify": "pnpm run compile && pnpm test && pnpm run build",
+    "icons": "node scripts/icons.ts",
+    "prepare:wxt": "wxt prepare"
   },
   "dependencies": {
-    "@babel/parser": "^7.29.17",
+    "@babel/parser": "catalog:",
     "@babel/traverse": "^7.29.17",
-    "@babel/types": "^7.29.17",
+    "@babel/types": "catalog:",
     "@xyflow/react": "^13.0.3",
     "diff-match-patch": "^1.0.5",
     "lucide-react": "^1.87.0",
@@ -37,22 +36,19 @@
     "sval": "^0.6.12"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "catalog:",
     "@resvg/resvg-js": "^2.6.2",
     "@types/babel__traverse": "^7.28.0",
     "@types/chrome": "^0.3.10",
     "@types/diff-match-patch": "^1.0.36",
-    "@types/node": "^26.6.11",
+    "@types/node": "catalog:",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@wxt-dev/module-react": "^1.2.2",
-    "playwright-core": "^1.66.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.2.1",
-    "vitest": "^5.1.2",
-    "wxt": "^0.21.5"
-  },
-  "overrides": {
-    "dompurify": "^3.5.1"
+    "@wxt-dev/module-react": "catalog:",
+    "playwright-core": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "wxt": "catalog:"
   }
 }

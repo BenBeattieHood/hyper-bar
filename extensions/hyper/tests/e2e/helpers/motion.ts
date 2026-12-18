@@ -1,6 +1,7 @@
 import type { Locator, Page, Worker } from '@playwright/test';
 import { seedActiveSpaceId } from '../fixtures/activeSpace';
 import { localBookmarksRootId } from '../fixtures/localBookmarks';
+import { saveHyperPreference } from '../fixtures/preferences';
 import { callChrome, repairedHyperStructure, seedBookmarks, type BookmarkNode } from './chrome';
 import type { ExtensionGlobal } from './extensionGlobal';
 import { routeHtml, titledPage, type ExtensionLaunchOptions, type Profile } from './extension';
@@ -71,6 +72,8 @@ export async function createMotionFixture(worker: Worker): Promise<MotionFixture
       }],
     },
   ], structure.spaceBookmarks);
+  // Opening one page twice through the tabs API looks like another app doing so, which Hyper dedupes.
+  await saveHyperPreference(worker, 'deduplication', 'none');
   const [firstTabId, secondTabId, nestedTabId] = await createTabs(
     worker,
     [sharedUrl, sharedUrl, nestedUrl],
