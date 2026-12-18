@@ -941,14 +941,6 @@ a {
   padding-top: 58px;
 }
 
-.demo-intro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .demo-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -956,6 +948,7 @@ a {
 }
 
 .demo-frame {
+  position: relative;
   min-width: 0;
   /* The Demo link lands with the demo filling the viewport, and the header scrolled away. */
   scroll-margin-top: calc(var(--demo-gap) - var(--scroll-offset));
@@ -964,6 +957,21 @@ a {
   border-radius: 14px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.demo-live-badge {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+}
+
+.demo-tour-launch {
+  position: absolute;
+  z-index: 2;
+  bottom: 16px;
+  left: 16px;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.22);
 }
 
 .demo-frame-heading {
@@ -2479,6 +2487,13 @@ kbd {
 
 .upcoming-preview-top>svg {
   color: var(--accent-strong);
+}
+
+.upcoming-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: 30px;
 }
 
 .auto-flow-list {

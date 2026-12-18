@@ -296,16 +296,14 @@ export default function HomePage() {
         </section>
 
         <section className="demo-section content-section">
-          <div className="demo-intro">
-            <p className="eyebrow hero-badge"><span className="eyebrow-dot" /> Live demo</p>
-            <button className="tour-launch" type="button" onClick={startTour}>
-              <Compass size={14} strokeWidth={1.8} aria-hidden="true" />
-              Take the tour
-            </button>
-          </div>
           <div className="demo-layout">
             <div className="demo-frame" id="demo" ref={demoRef}>
+              <p className="eyebrow hero-badge demo-live-badge"><span className="eyebrow-dot" /> Live demo</p>
               <HyperDemo frameRef={demoFrameRef} />
+              <button className="tour-launch demo-tour-launch" type="button" onClick={startTour}>
+                <Compass size={14} strokeWidth={1.8} aria-hidden="true" />
+                Take the tour
+              </button>
             </div>
           </div>
         </section>

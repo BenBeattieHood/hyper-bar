@@ -1,7 +1,18 @@
-# Value statements
+# About
 
-The features of Hyper a user would find most useful, ranked by how much frustration each one removes.
-Use these to advocate for Hyper.
+Too many tabs? Hyper makes it easier to find, navigate and organise everything in your browser.
+
+Hyper brings your tabs and bookmarks together in a convenient, searchable interface, helping you spend less time managing your browser and more time getting things done.
+
+☷ **Vertical tab bar** lets you see all your tabs, without them becoming too small
+⚡ **Global instant search** and **quick commands** allow you to navigate like a flash
+📂 **Autofolders** and **dynamic recents** keep your current task topmost
+🎵 **Embedded media player** manages your entertainment without losing focus
+🔵 **Spaces** allow you to group related tabs and bookmarks, and you can archive them when you're done
+☑️ **Multi-select** allows you to do bulk operations on your tabs and bookmarks
+🛡️ **100% open source** keeps all your data locally in your browser, built for your security and privacy
+
+Take control of your browser. Get back to what matters.
 
 ## Top features
 
