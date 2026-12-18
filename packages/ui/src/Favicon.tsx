@@ -30,6 +30,9 @@ export interface FaviconTab {
  */
 export const FaviconServiceContext = createContext(true);
 
+/** Supplies an optional same-origin icon source where a browser has no `_favicon` service. */
+export const FaviconSourceContext = createContext<(pageUrl: string) => string | undefined>(() => undefined);
+
 /**
  * The root extension resources resolve against: the extension's own origin,
  * or the page's when the sidebar runs outside an extension.
@@ -136,7 +139,8 @@ export function Favicon({
 }: FaviconProps) {
   const root = extensionRoot();
   const faviconService = useContext(FaviconServiceContext) && browserHasFaviconService(root);
-  const accessibleSource = accessibleFaviconSource(sourceUrl, root, url, faviconService);
+  const sourceForPage = useContext(FaviconSourceContext);
+  const accessibleSource = accessibleFaviconSource(sourceUrl ?? sourceForPage(url), root, url, faviconService);
   const fallbackSrc = new URL(
     `_favicon/?pageUrl=${encodeURIComponent(url)}&size=${size === 'large' ? 32 : 16}`,
     root,

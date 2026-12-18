@@ -2,18 +2,18 @@
 
 # Hyper file index
 
-Every file in the repository (932), grouped by folder, with its functions (2543) and what each one is responsible for.
+Every file in the repository (940), grouped by folder, with its functions (2537) and what each one is responsible for.
 Responsibilities come from the doc comments in the source, or from `scripts/indexDescriptions.json` for functions without one.
 Nested entries (↳) are documented helpers or methods defined inside the function or class above them.
 Test files list the behaviour they cover instead of their functions.
 
 ## Folders
 
-- [Repository root](#repository-root) (9 files)
+- [Repository root](#repository-root) (10 files)
 - [.github/workflows](#githubworkflows) (1 files)
-- [apps/site](#appssite) (6 files)
-- [apps/site/app](#appssiteapp) (10 files)
-- [apps/site/app/demo](#appssiteappdemo) (7 files)
+- [apps/site](#appssite) (8 files)
+- [apps/site/app](#appssiteapp) (11 files)
+- [apps/site/app/demo](#appssiteappdemo) (9 files)
 - [apps/site/app/demo/(browser)](#appssiteappdemobrowser) (2 files)
 - [apps/site/app/demo/newtab](#appssiteappdemonewtab) (4 files)
 - [apps/site/app/demo/tour](#appssiteappdemotour) (6 files)
@@ -42,7 +42,7 @@ Test files list the behaviour they cover instead of their functions.
 - [extensions/auto/tests/unit](#extensionsautotestsunit) (18 files)
 - [extensions/hyper](#extensionshyper) (10 files)
 - [extensions/hyper/assets](#extensionshyperassets) (1 files)
-- [extensions/hyper/demo](#extensionshyperdemo) (9 files)
+- [extensions/hyper/demo](#extensionshyperdemo) (11 files)
 - [extensions/hyper/docs](#extensionshyperdocs) (4 files)
 - [extensions/hyper/docs/build-spec](#extensionshyperdocsbuild-spec) (25 files)
 - [extensions/hyper/docs/decisions](#extensionshyperdocsdecisions) (78 files)
@@ -77,6 +77,8 @@ Test files list the behaviour they cover instead of their functions.
 
 ### `.gitignore`
 
+### `.npmrc`
+
 ### `AGENTS.md`
 
 Hyper workspace agent guide
@@ -109,6 +111,8 @@ Hyper workspace
 
 ### `apps/site/extension-env.d.ts`
 
+### `apps/site/next-env.d.ts`
+
 ### `apps/site/next.config.ts`
 
 ### `apps/site/package.json`
@@ -119,19 +123,15 @@ Hyper website and live demo
 
 ### `apps/site/tsconfig.json`
 
+### `apps/site/tsconfig.tsbuildinfo`
+
 ## apps/site/app
 
 ### `apps/site/app/FeatureDemos.tsx`
 
 | Function | Responsibility |
 | --- | --- |
-| `SearchRestoreDemo({ searchKey })` | A local, sample-only search that demonstrates finding tabs, bookmarks, and history together. |
-| `SpacesDemo()` | A tiny switchable workspace that shows how each Space keeps its own tabs together. |
-| `TidyDemo()` | Interactive sample of site-based Autofolders and reversible duplicate cleanup. |
-| `FavouritesDemo()` | Clickable favourite tiles show pinned pages alongside recent tabs in empty slots. |
-| `MediaDemo()` | A working, sample-audio player for Hyper's sidebar Now Playing controls. |
-| `PrivacyDemo({ sourceUrl })` | Explains Hyper's local data boundary and links directly to the public source. |
-| `FeatureDemo(props)` | Renders the focused interactive preview that belongs to the selected homepage feature. |
+| `FeatureDemo({ kind, frameRef })` | Embeds Hyper's real sidebar pieces, connected to the live demo's fake-browser model. |
 
 ### `apps/site/app/HomePage.tsx`
 
@@ -150,7 +150,14 @@ Hyper website and live demo
 
 | Function | Responsibility |
 | --- | --- |
-| `HyperDemo()` | Keep the real Hyper viewport isolated from the marketing page's CSS and document sizing. |
+| `HyperDemo({ frameRef })` | Keep the real Hyper viewport isolated from the marketing page's CSS and document sizing. |
+
+### `apps/site/app/IdentityBanner.tsx`
+
+| Function | Responsibility |
+| --- | --- |
+| `SiteTab({ id })` | React component. |
+| `IdentityBanner()` | A decorative stack of familiar, overstuffed browser windows for the homepage's identity banner. |
 
 ### `apps/site/app/layout.tsx`
 
@@ -178,9 +185,7 @@ Hyper website and live demo
 
 | Function | Responsibility |
 | --- | --- |
-| `hasSeenTour()` | Whether this browser has had the tour; storage that refuses counts as having had it. |
-| `markTourSeen()` | Notes that this browser has had the tour. |
-| `useDemoTourLauncher(demo)` | Starts the live demo's tour: on its own the first time the demo comes fully into view, and whenever the visitor asks with the function it returns. `demo` holds the demo's frame. |
+| `useDemoTourLauncher(demo)` | Starts the live demo's tour whenever the visitor asks with the function it returns. `demo` holds the demo's frame. |
 
 ### `apps/site/app/useHeaderMakesRoomForDemo.ts`
 
@@ -221,6 +226,12 @@ Hyper website and live demo
 | --- | --- |
 | `DemoClient()` | Starts Hyper's background in a worker, then shows its sidebar once this page is connected to it. |
 
+### `apps/site/app/demo/DemoLoading.tsx`
+
+| Function | Responsibility |
+| --- | --- |
+| `DemoLoading()` | A softly blurred preview of the browser, Hyper new tab, and sidebar while the demo starts. |
+
 ### `apps/site/app/demo/FakeBrowser.tsx`
 
 | Function | Responsibility |
@@ -231,6 +242,8 @@ Hyper website and live demo
 | `markOverflow(strip)` | Marks each end of the tab strip that has tabs scrolled out past it, which the strip fades. |
 | `useTabStripScroll(list, activeTabId)` | Scrolls the tab strip, when its tabs overflow it, to show the active tab whole, as it changes and as the strip narrows, and fades the ends tabs are scrolled out past. It scrolls only the strip, since scrollIntoView could also scroll the site around the demo. |
 | `FakeBrowser({ openPort, remote, Sidebar })` | A browser window drawn around the fake browser's tab strip, with Hyper's real sidebar as its side panel. |
+
+### `apps/site/app/demo/featurePreviewMessages.ts`
 
 ## apps/site/app/demo/(browser)
 
@@ -343,7 +356,7 @@ Plays the visitor's part in the demo for the tour: clicking, right-clicking, sel
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `arrive(next, show)` | Enters stop `next` and shows it, or puts it back if the tour ended meanwhile. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `setBusy(waiting)` | Marks the popover as waiting while the demo is put back between stops. |
 | &nbsp;&nbsp;&nbsp;&nbsp;↳ `go(next)` | Moves to stop `next`, or ends the tour past the last. |
-| `useDemoTour(remote)` | Lets the site start the demo's tour: tells it once the sidebar is up, and whenever it asks after, and starts the tour when it asks for that, waiting for the sidebar first. `/demo?tour` starts it on its own. |
+| `useDemoTour(remote, onStart)` | Lets the site start the demo's tour: tells it once the sidebar is up, and whenever it asks after, and starts the tour when it asks for that, waiting for the sidebar first. `/demo?tour` starts it on its own. |
 
 ## apps/site/app/demo/web
 
@@ -796,11 +809,9 @@ Plays the visitor's part in the demo for the tour: clicking, right-clicking, sel
 
 | Function | Responsibility |
 | --- | --- |
-| `clock(seconds)` | "3:41" for 221 seconds. |
-| `mediaState(playback)` | Where the player is, as Hyper's media controls see it: nothing to control until it has loaded. |
-| `Equaliser({ playing })` | Three bars that bounce while the current song plays and rest while it is paused. |
-| `Shelf({ cards, heading, overline })` | A titled, sideways-scrolling row of album, artist or playlist cards. |
-| `YouTubeMusic({ media, page, tab, user })` | YouTube Music's dark home, with an audio player for one real song. The page offers that player to Hyper, so Now Playing shows it paused from the start, and plays and pauses it in step with the page's own controls. |
+| `waveformPath(phase)` | Draw a smooth, changing sine-like line in a single SVG path. |
+| `Waveform({ playing })` | A red Bézier waveform that moves only while the music is playing. |
+| `YouTubeMusic({ media, tab, user })` | YouTube Music's now-playing view, wired to the demo audio and Hyper media controls. |
 
 ## apps/site/app/help
 
@@ -1880,17 +1891,27 @@ Covers: "extension build", "extension manifest".
 
 Covers: "seeds the demo profile through the real background and serves it to a page".
 
+### `extensions/hyper/demo/favicon.test.ts`
+
+Covers: "demoFaviconSource".
+
+### `extensions/hyper/demo/favicon.ts`
+
+| Function | Responsibility |
+| --- | --- |
+| `demoFaviconSource(pageUrl)` | The real root favicon of a mocked HTTP(S) site, when used in the live demo. |
+
 ### `extensions/hyper/demo/HyperNewTab.tsx`
 
 | Function | Responsibility |
 | --- | --- |
-| `HyperNewTab()` | Hyper's real new tab page. Render it only once `connectDemoNewTab` has installed a browser. The fake browser has no favicon service, so icons draw their initials. |
+| `HyperNewTab()` | Hyper's real new tab page. Render it only once `connectDemoNewTab` has installed a browser. The fake browser has no favicon service, so icons use each mocked site's root favicon. |
 
 ### `extensions/hyper/demo/HyperSidebar.tsx`
 
 | Function | Responsibility |
 | --- | --- |
-| `HyperSidebar()` | Hyper's real sidebar. Render it only once `connectDemoBrowser` has installed a browser. The fake browser has no favicon service, so icons draw their initials. |
+| `HyperSidebar()` | Hyper's real sidebar. Render it only once `connectDemoBrowser` has installed a browser. The fake browser has no favicon service, so icons use each mocked site's root favicon. |
 
 ### `extensions/hyper/demo/index.ts`
 

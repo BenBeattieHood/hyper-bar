@@ -56,7 +56,7 @@ const siteColorSchemes: Record<SiteKind, SiteColorSchemes | ((host: string) => S
   travelGuide: (host) => host === 'visitgreece.gr' ? 'both' : 'light',
   wikipedia: 'both',
   youtube: 'both',
-  youtubeMusic: 'dark',
+  youtubeMusic: 'both',
 };
 
 /** The colour scheme `page` draws in a browser whose theme is `browser`. */

@@ -4,13 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ArrowDown, ArrowUpRight, BookOpen, Check, Compass, Folder, Hash, Layers, Moon, Music2, Search, ShieldCheck, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
+import { DEMO_WINDOW_ID } from 'hyper-sidebar/demo';
 import { searchHelp, helpSearchItemTarget } from 'hyper-sidebar/help/search';
 import { currentPlatform, helpKeyChoices, helpPlainText, type ShortcutPlatform } from 'hyper-sidebar/help/topics';
 import './site-theme.css';
 import HyperDemo from './HyperDemo';
+import IdentityBanner from './IdentityBanner';
 import { useDemoTourLauncher } from './useDemoTourLauncher';
 import { useHeaderMakesRoomForDemo } from './useHeaderMakesRoomForDemo';
 import FeatureDemo, { type FeatureDemoKind } from './FeatureDemos';
+import {
+  FEATURE_PREVIEW_ASK,
+  FEATURE_PREVIEW_PORT,
+  FEATURE_PREVIEW_PORT_REQUEST,
+  FEATURE_PREVIEW_READY,
+  type FeaturePreviewPortResponse,
+} from './demo/featurePreviewMessages';
+import { HELP_EMBED_CONNECT, HELP_EMBED_READY } from './help/helpEmbedMessages';
 import { helpTargetHref } from './help/helpLinks';
 import { resolveSiteTheme, SITE_THEME_KEY, type SiteTheme as Theme } from './siteTheme';
 
@@ -157,6 +167,8 @@ function ThemeControl({ theme, onToggle }: { theme: Theme | null; onToggle: () =
 export default function HomePage() {
   const headerRef = useRef<HTMLElement | null>(null);
   const demoRef = useRef<HTMLDivElement | null>(null);
+  const demoFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const featureFrameRef = useRef<HTMLIFrameElement | null>(null);
   const helpInputRef = useRef<HTMLInputElement | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
@@ -165,6 +177,63 @@ export default function HomePage() {
   const helpResults = useMemo(() => searchHelp(helpQuery, HELP_RESULT_LIMIT), [helpQuery]);
   useHeaderMakesRoomForDemo(headerRef, demoRef);
   const startTour = useDemoTourLauncher(demoRef);
+
+  useEffect(() => {
+    const demoFrame = demoFrameRef.current;
+    const featureFrame = featureFrameRef.current;
+    if (!demoFrame || !featureFrame) return;
+    const origin = window.location.origin;
+    let demoReady = false;
+    let previewReady = false;
+    let requestNumber = 0;
+    const pending = new Map<string, Window>();
+    const requestPort = () => {
+      const preview = featureFrame.contentWindow;
+      if (!demoReady || !previewReady || !preview) return;
+      const requestId = `${activeFeatureIndex}-${++requestNumber}`;
+      pending.set(requestId, preview);
+      demoFrame.contentWindow?.postMessage({ type: FEATURE_PREVIEW_PORT_REQUEST, requestId }, origin);
+    };
+    const askDemo = () => demoFrame.contentWindow?.postMessage({ type: FEATURE_PREVIEW_ASK }, origin);
+    const askPreview = () => featureFrame.contentWindow?.postMessage({ type: FEATURE_PREVIEW_ASK }, origin);
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== origin) return;
+      if (event.source === demoFrame.contentWindow) {
+        if (event.data?.type === FEATURE_PREVIEW_READY) {
+          demoReady = true;
+          requestPort();
+          return;
+        }
+        if (event.data?.type === FEATURE_PREVIEW_PORT) {
+          const response = event.data as FeaturePreviewPortResponse;
+          const preview = pending.get(response.requestId);
+          pending.delete(response.requestId);
+          const [port] = event.ports;
+          if (preview && preview === featureFrame.contentWindow && port) {
+            preview.postMessage({ type: HELP_EMBED_CONNECT, windowId: DEMO_WINDOW_ID }, origin, [port]);
+          } else {
+            port?.close();
+          }
+          return;
+        }
+      }
+      if (event.source === featureFrame.contentWindow && event.data?.type === HELP_EMBED_READY) {
+        previewReady = true;
+        requestPort();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    demoFrame.addEventListener('load', askDemo);
+    featureFrame.addEventListener('load', askPreview);
+    askDemo();
+    askPreview();
+    return () => {
+      window.removeEventListener('message', onMessage);
+      demoFrame.removeEventListener('load', askDemo);
+      featureFrame.removeEventListener('load', askPreview);
+      pending.clear();
+    };
+  }, [activeFeatureIndex]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -237,9 +306,7 @@ export default function HomePage() {
       </header>
 
       <main>
-        <section className="identity-banner" aria-labelledby="identity-banner-title">
-          <h2 id="identity-banner-title">Is this you?</h2>
-        </section>
+        <IdentityBanner />
 
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-glow" aria-hidden="true" />
@@ -259,14 +326,14 @@ export default function HomePage() {
           </div>
           <div className="demo-layout">
             <div className="demo-frame" id="demo" ref={demoRef}>
-              <HyperDemo />
+              <HyperDemo frameRef={demoFrameRef} />
             </div>
           </div>
         </section>
 
         <section className="feature-section content-section" id="features">
           <SectionHeading kicker="Features" title={<>Less tab hunting.<br /><em>More task focus.</em></>}>
-            Search, Spaces, small bits of automation, and privacy you can verify. Try each idea in its own sample preview.
+            Search, Spaces, and more—using Hyper itself. These real controls share the live demo, so every change stays in sync.
           </SectionHeading>
           <div className="feature-explorer">
             <div className="feature-tabs" role="tablist" aria-label="Hyper features" aria-orientation="vertical">
@@ -313,7 +380,7 @@ export default function HomePage() {
                   <p className="feature-body">{feature.body}</p>
                 </div>
                 <div className="feature-panel-visual">
-                  {index === activeFeatureIndex && <FeatureDemo key={feature.kind} kind={feature.kind} searchKey={shortcuts.search} sourceUrl={SOURCE_URL} />}
+                  {index === activeFeatureIndex && <FeatureDemo key={feature.kind} kind={feature.kind} frameRef={featureFrameRef} />}
                 </div>
               </div>
             ))}

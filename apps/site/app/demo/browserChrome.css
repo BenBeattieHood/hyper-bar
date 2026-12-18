@@ -227,6 +227,7 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  text-align: left;
   /* Long titles fade out rather than ending in an ellipsis. */
   mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
@@ -257,15 +258,19 @@
   cursor: pointer;
 }
 .browser-tab-close:hover { background: var(--chrome-control-hover); }
-/* As tabs narrow, the browser drops the close button from all but the active tab, then the titles, and the
-   active tab trades its icon for its close button. */
+/* Narrow tabs keep their icon and title aligned left; focus reveals the close button at the right. */
 @container browser-tab (max-width: 88px) {
-  .browser-tab-button:not(.is-active) .browser-tab-close { display: none; }
+  .browser-tab-button .browser-tab-close { display: none; }
+  .browser-tab-button:focus-within .browser-tab-close { display: grid; }
 }
 @container browser-tab (max-width: 60px) {
   .browser-tab-button > span:not(.favicon) { display: none; }
-  .browser-tab-button.is-active .favicon { display: none; }
-  .browser-tab-button > :is(.favicon, .browser-tab-close) { margin-inline: auto; }
+  .browser-tab-button:focus-within {
+    gap: 0;
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+  .browser-tab-button:focus-within .favicon { margin-right: auto; }
 }
 .browser-tab-add {
   display: grid;

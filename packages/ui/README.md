@@ -8,7 +8,7 @@ Each file starts with `'use client'`, so Next.js can import it from a server com
 
 ## Exports
 
-- `Favicon`, with the helpers `accessibleFaviconSource`, `faviconAudioStateForTabs` and `faviconLoadingForTabs`.
+- `Favicon`, `FaviconServiceContext` and `FaviconSourceContext`, with the helpers `accessibleFaviconSource`, `faviconAudioStateForTabs` and `faviconLoadingForTabs`.
 - `InlineItemTitle`, with `useTitleDoubleClick` and `titleClickIntervalStartsEditing`.
 
 Import `@hyper/ui/styles.css` for their styles.

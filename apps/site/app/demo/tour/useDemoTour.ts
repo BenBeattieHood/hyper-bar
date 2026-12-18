@@ -2,7 +2,7 @@
 
 import { driver, type Driver } from 'driver.js';
 import type { RemoteFakeBrowser } from 'hyper-sidebar/demo';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { waitFor } from './drive';
 import { Spotlight, STAGE_PADDING } from './spotlight';
 import { TOUR_ASK, TOUR_READY, TOUR_START, tourMessage } from './tourMessages';
@@ -125,7 +125,9 @@ function runTour(remote: RemoteFakeBrowser, onEnd: () => void): () => void {
  * whenever it asks after, and starts the tour when it asks for that, waiting
  * for the sidebar first. `/demo?tour` starts it on its own.
  */
-export function useDemoTour(remote: RemoteFakeBrowser): void {
+export function useDemoTour(remote: RemoteFakeBrowser, onStart: () => void): () => void {
+  const startTour = useRef<() => void>(() => undefined);
+
   useEffect(() => {
     let live = true;
     let stop: (() => void) | undefined;
@@ -136,6 +138,7 @@ export function useDemoTour(remote: RemoteFakeBrowser): void {
       });
     };
     const start = () => {
+      onStart();
       void ready.then((isReady) => {
         if (!live || !isReady || stop) return;
         stop = runTour(remote, () => {
@@ -143,6 +146,7 @@ export function useDemoTour(remote: RemoteFakeBrowser): void {
         });
       });
     };
+    startTour.current = start;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent) return;
       const type = tourMessage(event)?.type;
@@ -154,8 +158,11 @@ export function useDemoTour(remote: RemoteFakeBrowser): void {
     if (new URLSearchParams(window.location.search).has('tour')) start();
     return () => {
       live = false;
+      startTour.current = () => undefined;
       window.removeEventListener('message', onMessage);
       stop?.();
     };
-  }, [remote]);
+  }, [onStart, remote]);
+
+  return useCallback(() => startTour.current(), []);
 }

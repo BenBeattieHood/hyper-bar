@@ -1,8 +1,9 @@
 'use client';
 
 import { Favicon } from '@hyper/ui';
-import { ArrowLeft, ArrowRight, Plus, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Play, Plus, RotateCw, X } from 'lucide-react';
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -116,7 +117,9 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
   const contentRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   useTabStripScroll(tabListRef, activeTab?.id);
-  useDemoTour(remote);
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !new URLSearchParams(globalThis.location.search).has('tour'));
+  const dismissWelcome = useCallback(() => setWelcomeOpen(false), []);
+  const startTour = useDemoTour(remote, dismissWelcome);
 
   const navigate = (text: string) => {
     const url = destinationFor(text);
@@ -150,7 +153,12 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
       }}
       title={titleFor(tab)}
     >
-      <Favicon url={tab.url} title={titleFor(tab)} sourceUrl={tab.favIconUrl} loading={tab.status === 'loading'} />
+      <Favicon
+        url={tab.url}
+        title={titleFor(tab)}
+        sourceUrl={tab.url === NEW_TAB_URL ? '/hyper-icon.svg' : tab.favIconUrl}
+        loading={tab.status === 'loading'}
+      />
       <span>{titleFor(tab)}</span>
       <button
         type="button"
@@ -212,7 +220,7 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
       data-theme={appearance.theme}
     >
       {/* The tabs share the window's title bar, as Chromium browsers draw them. */}
-      <div className="hyper-browser-tabs">
+      <div className="hyper-browser-tabs" inert={welcomeOpen}>
         <div className="browser-window-controls" aria-hidden="true"><i /><i /><i /></div>
         <div className="browser-tab-list" role="tablist" aria-label="Browser tabs" ref={tabListRef} style={{ gridTemplateColumns: columns.join(' ') }}>{strip}</div>
         <button type="button" className="browser-tab-add" onClick={() => void remote.user.openTab(DEMO_WINDOW_ID)} aria-label="New browser tab">
@@ -225,7 +233,7 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
         </span>
       </div>
 
-      <div className="hyper-browser-toolbar">
+      <div className="hyper-browser-toolbar" inert={welcomeOpen}>
         <button type="button" className="browser-toolbar-button" disabled={!history?.canGoBack} onClick={() => activeTab && void remote.user.goBack(activeTab.id)} aria-label="Go back">
           <ArrowLeft size={24} strokeWidth={1.5} absoluteStrokeWidth />
         </button>
@@ -244,6 +252,7 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
       <div
         ref={contentRef}
         className="hyper-browser-content"
+        inert={welcomeOpen}
         style={sidebarWidth === null ? undefined : { gridTemplateColumns: `minmax(0, 1fr) ${sidebarWidth}px` }}
       >
         <div className="browser-page-area">
@@ -276,6 +285,19 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
           <Sidebar />
         </aside>
       </div>
+      {welcomeOpen && (
+        <div className="demo-welcome-overlay">
+          <section className="demo-welcome-card" role="dialog" aria-modal="true" aria-label="Welcome to the Hyper live demo">
+            <img className="demo-welcome-icon" src="/hyper-icon.svg" alt="" />
+            <p>
+              The best way to understand Hyper is to see it live. This is a fully-functional live demo of Hyper - press 'Start' to follow a walkthrough, then feel free to navigate, dragdrop, and play with all the features.
+            </p>
+            <button type="button" className="demo-welcome-start" onClick={startTour} autoFocus>
+              Start <Play size={15} fill="currentColor" aria-hidden="true" />
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

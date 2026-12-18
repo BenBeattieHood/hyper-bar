@@ -1,6 +1,7 @@
 export {
   Favicon,
   FaviconServiceContext,
+  FaviconSourceContext,
   accessibleFaviconSource,
   browserHasFaviconService,
   faviconAudioStateForTabs,

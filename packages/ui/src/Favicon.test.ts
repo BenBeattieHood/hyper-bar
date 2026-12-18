@@ -6,6 +6,7 @@ import {
   browserHasFaviconService,
   Favicon,
   FaviconServiceContext,
+  FaviconSourceContext,
   faviconAudioStateForTabs,
   faviconLoadingForTabs,
 } from './Favicon';
@@ -124,6 +125,21 @@ describe('Favicon', () => {
     expect(favicon()).not.toContain('<img');
     expect(favicon()).toContain('<span>D</span>');
     expect(favicon('https://docs.example/icon.png')).toContain('src="https://docs.example/icon.png"');
+  });
+
+  it('uses an embedder-provided same-origin icon source without a favicon service', () => {
+    const favicon = (resolve: (pageUrl: string) => string | undefined) => renderToStaticMarkup(createElement(
+      FaviconSourceContext,
+      { value: resolve },
+      createElement(
+        FaviconServiceContext,
+        { value: false },
+        createElement(Favicon, { title: 'Docs', url: 'https://docs.example/guide' }),
+      ),
+    ));
+    expect(favicon((pageUrl) => `${new URL(pageUrl).origin}/favicon.ico`))
+      .toContain('src="https://docs.example/favicon.ico"');
+    expect(favicon(() => 'https://icons.example/favicon.ico')).not.toContain('<img');
   });
 
   it('prefers playing when matching tabs have mixed audio states', () => {

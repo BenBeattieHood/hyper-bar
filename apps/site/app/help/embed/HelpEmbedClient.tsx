@@ -3,6 +3,7 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { connectDemoHelpEmbed, openDemoBrowserPort, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
 import { HELP_PIECES } from 'hyper-sidebar/help/topics';
+import { FEATURE_PREVIEW_ASK } from '../../demo/featurePreviewMessages';
 import { HELP_EMBED_CONNECT, HELP_EMBED_READY, type HelpEmbedConnectMessage } from '../helpEmbedMessages';
 
 /** Whether this frame sits in a help tab of the demo's browser, rather than in a help page of its own. */
@@ -24,7 +25,9 @@ export default function HelpEmbedClient() {
   const [Sidebar, setSidebar] = useState<ComponentType>();
 
   useEffect(() => {
-    const asked = new URLSearchParams(location.search).get('pieces')?.split(',') ?? [];
+    const params = new URLSearchParams(location.search);
+    const asked = params.get('pieces')?.split(',') ?? [];
+    const sharedWithParent = params.has('shared');
     document.documentElement.dataset.helpPieces = HELP_PIECES.filter((piece) => asked.includes(piece)).join(' ');
     let connecting = false;
     let live = true;
@@ -37,14 +40,21 @@ export default function HelpEmbedClient() {
       const { HyperSidebar } = await import('hyper-sidebar/demo/sidebar');
       if (live) setSidebar(() => HyperSidebar);
     };
-    const onMessage = (event: MessageEvent<HelpEmbedConnectMessage>) => {
-      if (event.source !== window.top || event.origin !== location.origin || event.data?.type !== HELP_EMBED_CONNECT) return;
+    const onMessage = (event: MessageEvent<HelpEmbedConnectMessage | { type: typeof FEATURE_PREVIEW_ASK }>) => {
+      const source = sharedWithParent ? window.parent : window.top;
+      if (!source || event.source !== source || event.origin !== location.origin) return;
+      if (event.data?.type === FEATURE_PREVIEW_ASK && sharedWithParent) {
+        source.postMessage({ type: HELP_EMBED_READY }, location.origin);
+        return;
+      }
+      if (event.data?.type !== HELP_EMBED_CONNECT) return;
       const [port] = event.ports;
       if (port && !connecting) void show(port, event.data.windowId);
     };
-    if (insideDemo()) {
+    if (insideDemo() || sharedWithParent) {
       window.addEventListener('message', onMessage);
-      window.top!.postMessage({ type: HELP_EMBED_READY }, location.origin);
+      const recipient = sharedWithParent ? window.parent : window.top!;
+      recipient.postMessage({ type: HELP_EMBED_READY }, location.origin);
     } else {
       worker = new Worker(new URL('../../demo/demo.worker.ts', import.meta.url), { type: 'module' });
       void show(openDemoBrowserPort(worker));

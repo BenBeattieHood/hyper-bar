@@ -1,8 +1,16 @@
 'use client';
 
-import { FaviconServiceContext } from '@hyper/ui';
+import { FaviconServiceContext, FaviconSourceContext } from '@hyper/ui';
 import { useEffect, useState, type ComponentType } from 'react';
-import { connectDemoBrowser, openDemoBrowserPort, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
+import { connectDemoBrowser, demoFaviconSource, openDemoBrowserPort, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
+import {
+  FEATURE_PREVIEW_ASK,
+  FEATURE_PREVIEW_PORT,
+  FEATURE_PREVIEW_PORT_REQUEST,
+  FEATURE_PREVIEW_READY,
+  type FeaturePreviewPortRequest,
+} from './featurePreviewMessages';
+import DemoLoading from './DemoLoading';
 import FakeBrowser from './FakeBrowser';
 
 interface Demo {
@@ -19,30 +27,49 @@ export default function DemoClient() {
     const worker = new Worker(new URL('./demo.worker.ts', import.meta.url), { type: 'module' });
     let remote: RemoteFakeBrowser | undefined;
     let live = true;
+    let browserReady = false;
+    const announceReady = () => window.parent.postMessage({ type: FEATURE_PREVIEW_READY }, location.origin);
+    const onParentMessage = (event: MessageEvent<FeaturePreviewPortRequest | { type: typeof FEATURE_PREVIEW_ASK }>) => {
+      if (event.source !== window.parent || event.origin !== location.origin) return;
+      if (event.data?.type === FEATURE_PREVIEW_ASK) {
+        if (browserReady) announceReady();
+        return;
+      }
+      if (event.data?.type !== FEATURE_PREVIEW_PORT_REQUEST || !browserReady || typeof event.data.requestId !== 'string') return;
+      window.parent.postMessage(
+        { type: FEATURE_PREVIEW_PORT, requestId: event.data.requestId },
+        location.origin,
+        [openDemoBrowserPort(worker)],
+      );
+    };
+    window.addEventListener('message', onParentMessage);
     void (async () => {
       remote = await connectDemoBrowser(worker);
       // The sidebar reads `browser` as it loads, so it loads only once the demo's is installed.
       const { HyperSidebar } = await import('hyper-sidebar/demo/sidebar');
-      if (live) setDemo({ openPort: () => openDemoBrowserPort(worker), remote, Sidebar: HyperSidebar });
+      if (live) {
+        setDemo({ openPort: () => openDemoBrowserPort(worker), remote, Sidebar: HyperSidebar });
+        browserReady = true;
+        announceReady();
+      }
     })();
     return () => {
       live = false;
+      window.removeEventListener('message', onParentMessage);
       remote?.dispose();
       worker.terminate();
     };
   }, []);
 
   if (!demo) {
-    return (
-      <main className="loading-shell" aria-label="Loading Hyper demo">
-        <span className="brand-mark" aria-hidden="true" />
-      </main>
-    );
+    return <DemoLoading />;
   }
-  // A website has no favicon service, so the browser chrome draws initials as the sidebar does.
+  // The fake browser has no favicon service; use the mocked sites' real root favicons instead.
   return (
-    <FaviconServiceContext value={false}>
-      <FakeBrowser openPort={demo.openPort} remote={demo.remote} Sidebar={demo.Sidebar} />
-    </FaviconServiceContext>
+    <FaviconSourceContext value={demoFaviconSource}>
+      <FaviconServiceContext value={false}>
+        <FakeBrowser openPort={demo.openPort} remote={demo.remote} Sidebar={demo.Sidebar} />
+      </FaviconServiceContext>
+    </FaviconSourceContext>
   );
 }

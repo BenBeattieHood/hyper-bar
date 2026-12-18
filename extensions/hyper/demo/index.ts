@@ -1,5 +1,6 @@
 export { connectDemoBrowser, connectDemoHelpEmbed, connectDemoNewTab, openDemoBrowserPort } from './page';
 export { connectDemoPageMedia } from './pageMedia';
+export { demoFaviconSource } from './favicon';
 // What Hyper tells its views once a new tab the visitor opened shows, which closes the sidebar's search.
 export { userNewTabShownMessageType } from '../entrypoints/lib/pageShortcut';
 export type { DemoPageMedia, DemoPagePlayer } from './pageMedia';

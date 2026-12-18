@@ -1,14 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import DemoLoading from '../DemoLoading';
 
 const DemoClient = dynamic(() => import('../DemoClient'), {
   ssr: false,
-  loading: () => (
-    <main className="loading-shell" aria-label="Loading Hyper demo">
-      <span className="brand-mark" aria-hidden="true" />
-    </main>
-  ),
+  loading: () => <DemoLoading />,
 });
 
 export default function HyperDemoPage() {
