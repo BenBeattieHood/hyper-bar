@@ -10,3 +10,19 @@ html[data-help-pieces]:not([data-help-pieces~="spaces"]) .space-pagination {
 html[data-help-pieces]:not([data-help-pieces~="topbar"]) .app-shell {
   grid-template-rows: minmax(0, 1fr);
 }
+
+/* Keep the feature preview focused while leaving surrounding controls discoverable. */
+html[data-feature-focus="spaces"] .tree-section,
+html[data-feature-focus="tidy"] :is(.topbar, .space-colour-track, .space-pagination),
+html[data-feature-focus="favourites"] .tree-section,
+html[data-feature-focus="media"] .tree-section {
+  opacity: 0.5;
+  transition: opacity 150ms ease;
+}
+
+html[data-feature-focus="spaces"] .tree-section:is(:hover, :focus-within),
+html[data-feature-focus="tidy"] :is(.topbar, .space-colour-track, .space-pagination):is(:hover, :focus-within),
+html[data-feature-focus="favourites"] .tree-section:is(:hover, :focus-within),
+html[data-feature-focus="media"] .tree-section:is(:hover, :focus-within) {
+  opacity: 0.8;
+}

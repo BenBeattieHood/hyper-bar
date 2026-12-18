@@ -26,7 +26,7 @@ export default function FeatureDemo({ kind, frameRef }: FeatureDemoProps) {
             <iframe
                 ref={frameRef}
                 className="feature-hyper-embed"
-                src={`/help/embed?shared=1&pieces=${pieces}`}
+                src={`/help/embed?shared=1&pieces=${pieces}&featureFocus=${kind}`}
                 title={`Try Hyper ${kind === 'tidy' ? 'tab organisation' : kind} controls`}
                 loading="eager"
             />

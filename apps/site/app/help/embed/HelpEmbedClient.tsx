@@ -29,6 +29,10 @@ export default function HelpEmbedClient() {
     const asked = params.get('pieces')?.split(',') ?? [];
     const sharedWithParent = params.has('shared');
     document.documentElement.dataset.helpPieces = HELP_PIECES.filter((piece) => asked.includes(piece)).join(' ');
+    const featureFocus = params.get('featureFocus');
+    if (featureFocus && ['spaces', 'tidy', 'favourites', 'media'].includes(featureFocus)) {
+      document.documentElement.dataset.featureFocus = featureFocus;
+    }
     let connecting = false;
     let live = true;
     let remote: RemoteFakeBrowser | undefined;

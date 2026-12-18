@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import { Bookmark, BedDouble, ChevronRight, Clock, Globe, MapPin, Menu, Plane, Search, Share2, Ship, Sun, Sunset, User } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { pathTitle } from '../catalogue';
@@ -154,15 +155,20 @@ const LISBON_TOP_THINGS: Thing[] = [
 function LonelyPlanetHeader() {
   return (
     <header className="site-travel-lp-header">
-      <span className="site-travel-lp-wordmark">lonely planet</span>
+      <a className="site-travel-lp-brand" href={LISBON} aria-label="Lonely Planet home">
+        <span className="site-travel-lp-brand-mark" aria-hidden="true">lp</span>
+        <span className="site-travel-lp-wordmark">lonely planet</span>
+      </a>
       <nav aria-label="Site">
         <span>Destinations</span>
-        <span>Planning</span>
-        <span>Inspiration</span>
+        <span>Travel advice</span>
+        <span>Stories</span>
+        <span>Trip planner</span>
         <span>Shop</span>
       </nav>
       <div className="site-travel-lp-actions">
         <button type="button" aria-label="Search"><Search size={20} /></button>
+        <button type="button" aria-label="Saved places"><Bookmark size={19} /></button>
         <button type="button" className="site-travel-lp-signin"><User size={18} /> Sign in</button>
       </div>
     </header>
@@ -259,9 +265,23 @@ function DestinationGuide({ destination }: { destination: Destination }) {
     <main className="site-travel-lp-main">
       <Breadcrumb steps={[{ label: 'Europe' }, { label: destination.country }, { label: destination.name }]} />
       <h1 className="site-travel-lp-title">{destination.name}</h1>
-      <Art className="site-travel-lp-hero" seed={`lp-${destination.name}`} radius={16}>
-        <span className="site-travel-lp-credit">{destination.name}, {destination.country}</span>
-      </Art>
+      {isLisbon ? (
+        <div className="site-travel-lp-hero">
+          <Image
+            className="site-travel-lp-hero-image"
+            src="/media/lisbon-hero.jpg"
+            alt="Lisbon's rooftops and the Tagus at sunset"
+            fill
+            sizes="(max-width: 800px) 100vw, 1120px"
+            unoptimized
+          />
+          <span className="site-travel-lp-credit">Lisbon, Portugal</span>
+        </div>
+      ) : (
+        <Art className="site-travel-lp-hero" seed={`lp-${destination.name}`} radius={16}>
+          <span className="site-travel-lp-credit">{destination.name}, {destination.country}</span>
+        </Art>
+      )}
       <div className="site-travel-lp-columns">
         <article className="site-travel-lp-article">
           <section>

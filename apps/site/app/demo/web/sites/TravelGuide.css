@@ -22,11 +22,32 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 40px;
-  height: 64px;
+  gap: 32px;
+  height: 72px;
   padding: 0 40px;
   border-bottom: 1px solid #e5e7eb;
   background: #fff;
+}
+
+.site-travel-lp-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.site-travel-lp-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #0057d9;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.08em;
 }
 
 .site-travel-lp-wordmark {
@@ -129,6 +150,13 @@
 .site-travel-lp-hero {
   position: relative;
   height: 420px;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.site-travel-lp-hero-image {
+  object-fit: cover;
+  object-position: center 54%;
 }
 
 .site-travel-lp-credit {
@@ -623,13 +651,23 @@ a.site-travel-lp-plan-item:hover {
 
 @container hyper-browser-page (max-width: 800px) {
   .site-travel-lp-header {
-    gap: 24px;
+    gap: 16px;
     padding: 0 24px;
   }
 
   .site-travel-lp-header nav {
-    gap: 18px;
-    font-size: 14px;
+    gap: 12px;
+    font-size: 13px;
+  }
+
+  .site-travel-lp-header nav span:nth-child(2),
+  .site-travel-lp-header nav span:nth-child(4),
+  .site-travel-lp-header nav span:nth-child(5) {
+    display: none;
+  }
+
+  .site-travel-lp-wordmark {
+    font-size: 19px;
   }
 
   .site-travel-lp-signin {
