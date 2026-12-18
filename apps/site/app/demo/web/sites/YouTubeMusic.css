@@ -1,373 +1,373 @@
 .site-ytm {
-  --ytm-page: #fff;
-  --ytm-text: #171717;
-  --ytm-muted: #606060;
-  --ytm-line: #e5e5e5;
-  --ytm-hover: #f0f0f0;
-  --ytm-player: #f3f3f3;
-  --ytm-player-text: #171717;
-  --ytm-player-muted: #666;
-  --ytm-play-bg: #212121;
-  --ytm-play-text: #fff;
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-  overflow: hidden;
-  background: var(--ytm-page);
-  color: var(--ytm-text);
-  font: 14px/1.4 Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --ytm-page: #fff;
+    --ytm-text: #171717;
+    --ytm-muted: #606060;
+    --ytm-line: #e5e5e5;
+    --ytm-hover: #f0f0f0;
+    --ytm-player: #f3f3f3;
+    --ytm-player-text: #171717;
+    --ytm-player-muted: #666;
+    --ytm-play-bg: #212121;
+    --ytm-play-text: #fff;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    overflow: hidden;
+    background: var(--ytm-page);
+    color: var(--ytm-text);
+    font: 14px/1.4 Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .web-scroll[data-color-scheme='dark'] .site-ytm {
-  --ytm-page: #0f0f0f;
-  --ytm-text: #f1f1f1;
-  --ytm-muted: #aaa;
-  --ytm-line: #303030;
-  --ytm-hover: #292929;
-  --ytm-player: #212121;
-  --ytm-player-text: #f1f1f1;
-  --ytm-player-muted: #aaa;
-  --ytm-play-bg: #f1f1f1;
-  --ytm-play-text: #212121;
+    --ytm-page: #0f0f0f;
+    --ytm-text: #f1f1f1;
+    --ytm-muted: #aaa;
+    --ytm-line: #303030;
+    --ytm-hover: #292929;
+    --ytm-player: #212121;
+    --ytm-player-text: #f1f1f1;
+    --ytm-player-muted: #aaa;
+    --ytm-play-bg: #f1f1f1;
+    --ytm-play-text: #212121;
 }
 
 .site-ytm button,
 .site-ytm input {
-  font: inherit;
+    font: inherit;
 }
 
 .site-ytm-top {
-  z-index: 1;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 20px;
-  height: 72px;
-  box-sizing: border-box;
-  padding: 0 32px;
-  border-bottom: 1px solid var(--ytm-line);
-  background: var(--ytm-page);
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 20px;
+    height: 72px;
+    box-sizing: border-box;
+    padding: 0 32px;
+    border-bottom: 1px solid var(--ytm-line);
+    background: var(--ytm-page);
 }
 
 .site-ytm-menu,
 .site-ytm-tools button,
 .site-ytm-controls button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
 }
 
 .site-ytm-menu {
-  width: 40px;
-  height: 40px;
-  margin-left: -8px;
-  border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    margin-left: -8px;
+    border-radius: 50%;
 }
 
 .site-ytm-menu:hover,
 .site-ytm-tools button:hover,
 .site-ytm-controls button:not(:disabled):hover {
-  background: var(--ytm-hover);
+    background: var(--ytm-hover);
 }
 
 .site-ytm-wordmark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  color: inherit;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  text-decoration: none;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    color: inherit;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    text-decoration: none;
 }
 
 .site-ytm-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #ff0033;
-  color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ff0033;
+    color: #fff;
 }
 
 .site-ytm-search {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  width: min(100%, 520px);
-  height: 40px;
-  box-sizing: border-box;
-  margin: 0 auto;
-  padding: 0 16px;
-  border: 1px solid var(--ytm-line);
-  border-radius: 20px;
-  color: var(--ytm-muted);
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    width: min(100%, 520px);
+    height: 40px;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 0 16px;
+    border: 1px solid var(--ytm-line);
+    border-radius: 20px;
+    color: var(--ytm-muted);
 }
 
 .site-ytm-search:focus-within {
-  border-color: #8ab4f8;
+    border-color: #8ab4f8;
 }
 
 .site-ytm-search input {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ytm-text);
-  font-size: 14px;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ytm-text);
+    font-size: 14px;
 }
 
 .site-ytm-search input::placeholder {
-  color: var(--ytm-muted);
+    color: var(--ytm-muted);
 }
 
 .site-ytm-stage {
-  position: relative;
-  display: grid;
-  flex: 1 0 440px;
-  min-height: 320px;
-  place-items: center;
-  overflow: hidden;
-  background: #000;
+    position: relative;
+    display: grid;
+    flex: 1 0 440px;
+    min-height: 320px;
+    place-items: center;
+    overflow: hidden;
+    background: #000;
 }
 
 .site-ytm-wave {
-  display: block;
-  width: 100%;
-  height: min(100%, 560px);
-  overflow: visible;
+    display: block;
+    width: 100%;
+    height: min(100%, 560px);
+    overflow: visible;
 }
 
 .site-ytm-wave path {
-  fill: none;
-  stroke: #f00;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 13px;
-  vector-effect: non-scaling-stroke;
+    fill: none;
+    stroke: #f00;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 13px;
+    vector-effect: non-scaling-stroke;
 }
 
 .site-ytm-player {
-  z-index: 1;
-  display: grid;
-  flex: none;
-  grid-template-columns: minmax(200px, 1fr) minmax(250px, 1fr) minmax(200px, 1fr);
-  align-items: center;
-  min-height: 92px;
-  box-sizing: border-box;
-  padding: 12px 28px;
-  background: var(--ytm-player);
-  color: var(--ytm-player-text);
+    z-index: 1;
+    display: grid;
+    flex: none;
+    grid-template-columns: minmax(200px, 1fr) minmax(250px, 1fr) minmax(200px, 1fr);
+    align-items: center;
+    min-height: 92px;
+    box-sizing: border-box;
+    padding: 12px 28px;
+    background: var(--ytm-player);
+    color: var(--ytm-player-text);
 }
 
 .site-ytm-now {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
 }
 
 .site-ytm-now-art {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
 }
 
 .site-ytm-now-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 4px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
 }
 
 .site-ytm-now-text strong,
 .site-ytm-now-text span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .site-ytm-now-text strong {
-  color: var(--ytm-player-text);
-  font-size: 15px;
-  font-weight: 500;
+    color: var(--ytm-player-text);
+    font-size: 15px;
+    font-weight: 500;
 }
 
 .site-ytm-now-text span,
 .site-ytm-time {
-  color: var(--ytm-player-muted);
-  font-size: 12px;
+    color: var(--ytm-player-muted);
+    font-size: 12px;
 }
 
 .site-ytm-controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(8px, 2vw, 24px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 2vw, 24px);
 }
 
 .site-ytm-controls button,
 .site-ytm-tools button {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
 }
 
 .site-ytm-controls button:disabled {
-  opacity: 0.45;
-  cursor: default;
+    opacity: 0.45;
+    cursor: default;
 }
 
 .site-ytm-controls .site-ytm-play {
-  width: 46px;
-  height: 46px;
-  background: var(--ytm-play-bg);
-  color: var(--ytm-play-text);
+    width: 46px;
+    height: 46px;
+    background: var(--ytm-play-bg);
+    color: var(--ytm-play-text);
 }
 
 .site-ytm-controls .site-ytm-play:hover:not(:disabled) {
-  background: var(--ytm-play-bg);
+    background: var(--ytm-play-bg);
 }
 
 .site-ytm-tools {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
 .site-ytm-time {
-  margin-right: 8px;
-  white-space: nowrap;
+    margin-right: 8px;
+    white-space: nowrap;
 }
 
 @media (max-width: 760px) {
-  .site-ytm-top {
-    gap: 12px;
-    height: 60px;
-    padding: 0 16px;
-  }
+    .site-ytm-top {
+        gap: 12px;
+        height: 60px;
+        padding: 0 16px;
+    }
 
-  .site-ytm-wordmark {
-    font-size: 17px;
-  }
+    .site-ytm-wordmark {
+        font-size: 17px;
+    }
 
-  .site-ytm-search {
-    width: auto;
-    padding: 0 12px;
-  }
+    .site-ytm-search {
+        width: auto;
+        padding: 0 12px;
+    }
 
-  .site-ytm-player {
-    grid-template-columns: minmax(120px, 1fr) auto;
-    gap: 8px 12px;
-    padding: 10px 14px;
-  }
+    .site-ytm-player {
+        grid-template-columns: minmax(120px, 1fr) auto;
+        gap: 8px 12px;
+        padding: 10px 14px;
+    }
 
-  .site-ytm-now-art {
-    width: 46px;
-    height: 46px;
-  }
+    .site-ytm-now-art {
+        width: 46px;
+        height: 46px;
+    }
 
-  .site-ytm-controls {
-    grid-column: 2;
-    grid-row: 1;
-    gap: 4px;
-  }
+    .site-ytm-controls {
+        grid-column: 2;
+        grid-row: 1;
+        gap: 4px;
+    }
 
-  .site-ytm-controls button,
-  .site-ytm-tools button {
-    width: 34px;
-    height: 34px;
-  }
+    .site-ytm-controls button,
+    .site-ytm-tools button {
+        width: 34px;
+        height: 34px;
+    }
 
-  .site-ytm-controls .site-ytm-play {
-    width: 42px;
-    height: 42px;
-  }
+    .site-ytm-controls .site-ytm-play {
+        width: 42px;
+        height: 42px;
+    }
 
-  .site-ytm-tools {
-    grid-column: 1 / -1;
-    justify-content: center;
-  }
+    .site-ytm-tools {
+        grid-column: 1 / -1;
+        justify-content: center;
+    }
 
-  .site-ytm-player {
-    min-height: 104px;
-  }
+    .site-ytm-player {
+        min-height: 104px;
+    }
 }
 
 @media (max-width: 440px) {
-  .site-ytm-top {
-    gap: 8px;
-    padding: 0 10px;
-  }
+    .site-ytm-top {
+        gap: 8px;
+        padding: 0 10px;
+    }
 
-  .site-ytm-menu {
-    width: 34px;
-    margin-left: -4px;
-  }
+    .site-ytm-menu {
+        width: 34px;
+        margin-left: -4px;
+    }
 
-  .site-ytm-wordmark {
-    gap: 5px;
-    font-size: 0;
-  }
+    .site-ytm-wordmark {
+        gap: 5px;
+        font-size: 0;
+    }
 
-  .site-ytm-logo {
-    width: 28px;
-    height: 28px;
-  }
+    .site-ytm-logo {
+        width: 28px;
+        height: 28px;
+    }
 
-  .site-ytm-search {
-    height: 36px;
-    margin-right: 0;
-  }
+    .site-ytm-search {
+        height: 36px;
+        margin-right: 0;
+    }
 
-  .site-ytm-search input {
-    font-size: 12px;
-  }
+    .site-ytm-search input {
+        font-size: 12px;
+    }
 
-  .site-ytm-player {
-    grid-template-columns: minmax(100px, 1fr) auto;
-    padding: 8px;
-  }
+    .site-ytm-player {
+        grid-template-columns: minmax(100px, 1fr) auto;
+        padding: 8px;
+    }
 
-  .site-ytm-now {
-    gap: 8px;
-  }
+    .site-ytm-now {
+        gap: 8px;
+    }
 
-  .site-ytm-now-art {
-    width: 40px;
-    height: 40px;
-  }
+    .site-ytm-now-art {
+        width: 40px;
+        height: 40px;
+    }
 
-  .site-ytm-controls {
-    gap: 0;
-  }
+    .site-ytm-controls {
+        gap: 0;
+    }
 
-  .site-ytm-controls button,
-  .site-ytm-tools button {
-    width: 30px;
-    height: 30px;
-  }
+    .site-ytm-controls button,
+    .site-ytm-tools button {
+        width: 30px;
+        height: 30px;
+    }
 
-  .site-ytm-controls .site-ytm-play {
-    width: 38px;
-    height: 38px;
-  }
+    .site-ytm-controls .site-ytm-play {
+        width: 38px;
+        height: 38px;
+    }
 
-  .site-ytm-tools {
-    gap: 4px;
-  }
+    .site-ytm-tools {
+        gap: 4px;
+    }
 }

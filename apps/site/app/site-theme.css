@@ -656,12 +656,10 @@ a {
   z-index: -1;
   inset: -44px -76px;
   border-radius: 50%;
-  background: radial-gradient(
-    ellipse,
-    color-mix(in srgb, var(--page) 84%, transparent) 0%,
-    color-mix(in srgb, var(--page) 55%, transparent) 44%,
-    transparent 78%
-  );
+  background: radial-gradient(ellipse,
+      color-mix(in srgb, var(--page) 84%, transparent) 0%,
+      color-mix(in srgb, var(--page) 55%, transparent) 44%,
+      transparent 78%);
   content: '';
   filter: blur(10px);
   backdrop-filter: blur(14px) saturate(1.15);

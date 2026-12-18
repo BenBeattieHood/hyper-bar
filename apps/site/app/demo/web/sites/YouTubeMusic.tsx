@@ -18,7 +18,7 @@ import {
 import type { DemoPageMedia } from 'hyper-sidebar/demo';
 import type { SiteProps } from '../types';
 import { useAudioPlayer, type AudioPlayback } from '../audio';
-import './youtubeMusic.css';
+import './YouTubeMusic.css';
 
 /** The current demo track; keep its display labels alongside its audio source. */
 const SONG = {

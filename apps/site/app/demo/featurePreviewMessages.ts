@@ -11,11 +11,11 @@ export const FEATURE_PREVIEW_PORT_REQUEST = 'hyper-demo-feature-preview-port-req
 export const FEATURE_PREVIEW_PORT = 'hyper-demo-feature-preview-port';
 
 export interface FeaturePreviewPortRequest {
-  type: typeof FEATURE_PREVIEW_PORT_REQUEST;
-  requestId: string;
+    type: typeof FEATURE_PREVIEW_PORT_REQUEST;
+    requestId: string;
 }
 
 export interface FeaturePreviewPortResponse {
-  type: typeof FEATURE_PREVIEW_PORT;
-  requestId: string;
+    type: typeof FEATURE_PREVIEW_PORT;
+    requestId: string;
 }
