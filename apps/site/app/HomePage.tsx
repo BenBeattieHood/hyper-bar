@@ -1,17 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowUpRight, BookOpen, Check, Compass, Folder, Hash, Layers, Moon, Music2, Search, ShieldCheck, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppWindow, ArrowDown, ArrowUpRight, Check, Compass, Folder, Layers, Moon, MousePointerClick, Music2, Repeat, Search, ShieldCheck, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import { DEMO_WINDOW_ID } from 'hyper-sidebar/demo';
-import { searchHelp, helpSearchItemTarget } from 'hyper-sidebar/help/search';
-import { currentPlatform, helpKeyChoices, helpPlainText, type ShortcutPlatform } from 'hyper-sidebar/help/topics';
 import './site-theme.css';
 import HyperDemo from './HyperDemo';
 import IdentityBanner from './IdentityBanner';
 import { useDemoTourLauncher } from './useDemoTourLauncher';
 import { useHeaderMakesRoomForDemo } from './useHeaderMakesRoomForDemo';
+import { useDemoHelpSearchLauncher } from './useDemoHelpSearchLauncher';
 import FeatureDemo, { type FeatureDemoKind } from './FeatureDemos';
 import {
   FEATURE_PREVIEW_ASK,
@@ -21,29 +20,10 @@ import {
   type FeaturePreviewPortResponse,
 } from './demo/featurePreviewMessages';
 import { HELP_EMBED_CONNECT, HELP_EMBED_READY } from './help/helpEmbedMessages';
-import { helpTargetHref } from './help/helpLinks';
 import { resolveSiteTheme, SITE_THEME_KEY, type SiteTheme as Theme } from './siteTheme';
 
 const HYPER_STORE_URL = 'https://chromewebstore.google.com/detail/hyper/hmehbjpfbehoidnpnlpoabdgbfkdgbpk';
 const SOURCE_URL = 'https://github.com/BenBeattieHood/hyper-bar';
-const HELP_RESULT_LIMIT = 5;
-/** A subscription that never fires, for a value that cannot change after the page loads. */
-const subscribeNever = () => () => { };
-
-/** Hyper's keys for the visitor's platform; the prerendered page draws generic keys until it hydrates. */
-function useShortcutLabels() {
-  const platform = useSyncExternalStore<ShortcutPlatform>(subscribeNever, () => currentPlatform, () => 'other');
-  return {
-    search: helpKeyChoices({ shortcut: 'search' }, platform).labels[0],
-    platform,
-  };
-}
-
-/** Whether a key press belongs to a field the visitor is typing in. */
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-}
-
 const comparisonRows: { feature: string; hyper: string; arc: string; zen: string }[] = [
   { feature: 'Vertical tabs with full titles', hyper: 'Yes', arc: 'Yes', zen: 'Yes' },
   { feature: 'Spaces for separate lines of work', hyper: 'Yes', arc: 'Yes', zen: 'Yes' },
@@ -65,6 +45,14 @@ const browsers = [
   { name: 'Brave', icon: '/browser-brave-icon.svg' },
   { name: 'Vivaldi', icon: '/browser-vivaldi-icon.svg' },
   { name: 'Opera', icon: '/browser-opera-icon.svg' },
+];
+
+const autoFlowSteps: { id: string; icon: LucideIcon; label: string; kind?: string }[] = [
+  { id: 'trigger', icon: AppWindow, label: 'When site loads', kind: 'trigger' },
+  { id: 'open-menu', icon: MousePointerClick, label: "Click 'items' menu" },
+  { id: 'loop', icon: Repeat, label: 'Loop', kind: 'loop' },
+  { id: 'click-recent', icon: MousePointerClick, label: 'Click [the most recent]' },
+  { id: 'scroll', icon: ArrowDown, label: 'Scroll to bottom' },
 ];
 
 function Arrow({ down = false }: { down?: boolean }) {
@@ -169,14 +157,16 @@ export default function HomePage() {
   const demoRef = useRef<HTMLDivElement | null>(null);
   const demoFrameRef = useRef<HTMLIFrameElement | null>(null);
   const featureFrameRef = useRef<HTMLIFrameElement | null>(null);
-  const helpInputRef = useRef<HTMLInputElement | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
-  const [helpQuery, setHelpQuery] = useState('');
-  const shortcuts = useShortcutLabels();
-  const helpResults = useMemo(() => searchHelp(helpQuery, HELP_RESULT_LIMIT), [helpQuery]);
   useHeaderMakesRoomForDemo(headerRef, demoRef);
   const startTour = useDemoTourLauncher(demoRef);
+  const openHelpSearch = useDemoHelpSearchLauncher(demoFrameRef, demoRef);
+
+  const handleHelpLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    openHelpSearch();
+  };
 
   useEffect(() => {
     const demoFrame = demoFrameRef.current;
@@ -247,17 +237,6 @@ export default function HomePage() {
     return () => media.removeEventListener('change', updateTheme);
   }, []);
 
-  // `/` jumps to help search, as the field's key hint says.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || isTyping(event.target)) return;
-      event.preventDefault();
-      helpInputRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   const toggleTheme = useCallback(() => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
     try {
@@ -297,7 +276,7 @@ export default function HomePage() {
           <a href="#features">Features</a>
           <a href="#browsers">Browsers</a>
           <a href="#compare">Compare</a>
-          <a href="#help">Help</a>
+          <a href="#demo" onClick={handleHelpLinkClick}>Help</a>
         </nav>
         <div className="nav-actions">
           <ThemeControl theme={theme} onToggle={toggleTheme} />
@@ -387,8 +366,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="compatibility-section content-section" id="browsers">
-          <SectionHeading kicker="Works everywhere" title={<>Your browser.<br /><em>Your Spaces.</em></>}>
+        <section className="comparison-section content-section" id="compare">
+          <SectionHeading kicker="How it compares" title={<>Your tabs. Your browser.<br /><em>Your choice.</em></>}>
             Hyper is built for the browsers you already use. Chromium browsers share the full feature set; Firefox has its own build.
           </SectionHeading>
           <div className="browser-grid">
@@ -399,12 +378,6 @@ export default function HomePage() {
               </div>
             ))}
           </div>
-        </section>
-
-        <section className="comparison-section content-section" id="compare">
-          <SectionHeading kicker="How it compares" title={<>Your tabs. Your browser.<br /><em>Your choice.</em></>}>
-            See how Hyper’s browser-first approach compares with Arc and Zen. Features can vary by browser and version.
-          </SectionHeading>
           <div className="comparison-table-wrap">
             <table className="comparison-table">
               <thead><tr><th scope="col">Feature</th><th scope="col" className="hyper-column">Hyper</th><th scope="col">Arc</th><th scope="col">Zen</th></tr></thead>
@@ -434,77 +407,36 @@ export default function HomePage() {
           <small>Also available for Edge, Firefox, Brave, Vivaldi, and Opera.</small>
         </section>
 
-        <section className="help-section content-section" id="help">
-          <SectionHeading kicker="Need a hand?" title={<>Help, exactly when<br /><em>you want it.</em></>}>
-            Ask in your own words, like you would a friend. Hyper’s help finds the guide, shortcut, or answer that fits.
-          </SectionHeading>
-          <div className="help-search-slot">
-            <label className="help-search-field">
-              <span aria-hidden="true">⌕</span>
-              <input
-                ref={helpInputRef}
-                type="search"
-                aria-label="Search help"
-                aria-controls="help-results"
-                autoComplete="off"
-                value={helpQuery}
-                onChange={(event) => setHelpQuery(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Escape') setHelpQuery(''); }}
-                placeholder="Ask anything, like ‘how do I restore a closed Space?’"
-              />
-              <kbd aria-hidden="true">/</kbd>
-            </label>
-            <ul className="help-results" id="help-results" aria-label={helpQuery.trim() ? 'Help answers' : 'Help topics'}>
-              {helpResults.map((item) => {
-                const target = helpSearchItemTarget(item);
-                if (!target) return null;
-                const ResultIcon = target.section ? Hash : BookOpen;
-                return (
-                  <li key={item.id}>
-                    <a className="help-result" href={helpTargetHref(target)}>
-                      <i aria-hidden="true"><ResultIcon size={13} strokeWidth={2} /></i>
-                      <span>
-                        <b>{helpPlainText(target.section ? item.detail ?? item.title : item.title, shortcuts.platform)}</b>
-                        <small>{target.section ? item.title : helpPlainText(item.detail ?? '', shortcuts.platform)}</small>
-                      </span>
-                      <em aria-hidden="true">↗</em>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-            <p aria-live="polite">
-              {helpQuery.trim() && helpResults.length === 0 ? 'No answer for that one yet. ' : ''}
-              <a href="/help/">Browse every help topic <Arrow /></a>
-            </p>
-          </div>
-        </section>
-
         <section className="upcoming-section content-section" aria-labelledby="upcoming-title">
           <div className="upcoming-card">
             <div className="upcoming-copy">
-              <p className="upcoming-label"><Sparkles size={14} aria-hidden="true" /> Coming soon</p>
-              <h2 id="upcoming-title">There’s more<br /><em>on the way.</em></h2>
-              <p>We’re working on something new to make browsing with Hyper even better. It’s still taking shape, so stay tuned.</p>
+              <p className="upcoming-label"><Sparkles size={14} aria-hidden="true" /> Coming soon: Auto</p>
+              <h2 id="upcoming-title">Automate your browser<br /><em>based on triggers and tasks.</em></h2>
+              <p>Build a task once, choose what starts it, and let Auto replay the steps in your browser.</p>
               <span className="upcoming-status"><i aria-hidden="true" /> In the works</span>
             </div>
-            <div className="upcoming-art" aria-hidden="true">
-              <div className="upcoming-orbit upcoming-orbit-one" />
-              <div className="upcoming-orbit upcoming-orbit-two" />
-              <div className="upcoming-preview">
+            <div className="upcoming-art">
+              <div className="upcoming-orbit upcoming-orbit-one" aria-hidden="true" />
+              <div className="upcoming-orbit upcoming-orbit-two" aria-hidden="true" />
+              <div className="upcoming-preview auto-flow-preview" role="img" aria-label="Auto flow: When site loads, click the items menu, loop, click the most recent item, then scroll to the bottom. The flow continues beyond the preview.">
                 <div className="upcoming-preview-top">
                   <span><i /> <i /> <i /></span>
-                  <b>Something new</b>
+                  <b>Auto · task flow</b>
                   <Sparkles size={15} />
                 </div>
-                <div className="upcoming-preview-content">
-                  <span className="upcoming-preview-kicker">A little more focus</span>
-                  <span className="upcoming-skeleton skeleton-wide" />
-                  <span className="upcoming-skeleton skeleton-short" />
-                  <div className="upcoming-preview-cards"><i /><i /><i /></div>
-                </div>
+                <ol className="auto-flow-list">
+                  {autoFlowSteps.map((step) => {
+                    const StepIcon = step.icon;
+                    return (
+                      <li className={`auto-flow-step${step.kind ? ` is-${step.kind}` : ''}`} key={step.id}>
+                        <span className="auto-flow-icon"><StepIcon size={15} strokeWidth={1.9} aria-hidden="true" /></span>
+                        <span>{step.label}</span>
+                        {step.kind === 'trigger' && <small>TRIGGER</small>}
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
-              <div className="upcoming-float-card"><Sparkles size={17} /><span><b>On its way</b><small>A new Hyper feature</small></span></div>
             </div>
           </div>
         </section>
@@ -515,7 +447,7 @@ export default function HomePage() {
         <p>Move through the web, your way.</p>
         <div className="footer-links">
           <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source <Arrow /></a>
-          <a href="#help">Help</a>
+          <a href="#demo" onClick={handleHelpLinkClick}>Help</a>
         </div>
         <span className="copyright">© {new Date().getFullYear()} Ben Beattie-Hood</span>
       </footer>

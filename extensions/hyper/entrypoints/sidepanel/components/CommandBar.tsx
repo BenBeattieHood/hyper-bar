@@ -83,6 +83,8 @@ interface CommandBarProps {
   activeSpaceId: string;
   commands: CommandAction[];
   inputRef?: RefObject<HTMLInputElement | null>;
+  searchRequest?: { id: number; query: string };
+  onSearchRequestApplied?: (id: number) => void;
   historyLoading?: boolean;
   modelRevision: number;
   search: (
@@ -327,6 +329,8 @@ export function CommandBar({
   activeSpaceId,
   commands,
   inputRef: providedInputRef,
+  searchRequest,
+  onSearchRequestApplied,
   historyLoading = false,
   modelRevision,
   search,
@@ -349,6 +353,7 @@ export function CommandBar({
   const resultsRef = useRef<HTMLDivElement>(null);
   const inputRef = providedInputRef ?? internalInputRef;
   const [query, setQuery] = useState('');
+  const [helpMode, setHelpMode] = useState(false);
   const [selectedResultKey, setSelectedResultKey] = useState<string>();
   // Home and End move the caret until the arrows have moved into the results.
   const [navigating, setNavigating] = useState(false);
@@ -369,7 +374,9 @@ export function CommandBar({
   const [enterPendingFor, setEnterPendingFor] = useState<{ query: string; newTab: boolean }>();
   const [settledResults, setSettledResults] = useState<CommandBarResult[]>([]);
   const trimmedQuery = query.trim();
-  const deferredQuery = useDeferredValue(trimmedQuery);
+  const activeQuery = helpMode ? `help: ${trimmedQuery}` : trimmedQuery;
+  const deferredInputQuery = useDeferredValue(trimmedQuery);
+  const deferredQuery = helpMode ? `help: ${deferredInputQuery}` : deferredInputQuery;
   const [searchCommands, commandDescriptorKey] = useMemo(() => {
     const serialised = serialiseSearchCommands(commands);
     return [serialised, JSON.stringify(serialised)] as const;
@@ -398,9 +405,9 @@ export function CommandBar({
     ];
   }, [commands, deferredQuery, forgottenIds, resolveCommand, sharedResults, showFolders]);
   const resultsVisible = underway === undefined &&
-    (variant === 'sidebar' || (open && Boolean(trimmedQuery)) || Boolean(menu));
+    (variant === 'sidebar' || (open && Boolean(activeQuery)) || Boolean(menu));
   const { enterWaits, pending } = searchAnswerState(
-    trimmedQuery,
+    activeQuery,
     deferredQuery,
     sharedSearch.key === sharedSearchKey,
   );
@@ -413,12 +420,21 @@ export function CommandBar({
     : undefined;
 
   useEffect(() => {
-    if (!trimmedQuery) {
+    if (!searchRequest) return;
+    setQuery(searchRequest.query.replace(/^\s*help:\s*/i, ''));
+    setHelpMode(true);
+    setOpen(true);
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    onSearchRequestApplied?.(searchRequest.id);
+  }, [inputRef, onSearchRequestApplied, searchRequest]);
+
+  useEffect(() => {
+    if (!activeQuery) {
       setSettledResults([]);
     } else if (!pending) {
       setSettledResults(availableResults);
     }
-  }, [availableResults, pending, trimmedQuery]);
+  }, [activeQuery, availableResults, pending]);
 
   useEffect(() => {
     let userInteracted = false;
@@ -532,7 +548,7 @@ export function CommandBar({
   useEffect(() => {
     if (enterPendingFor === undefined || enterWaits) return;
     setEnterPendingFor(undefined);
-    if (enterPendingFor.query === trimmedQuery) void activate(results[boundedIndex], undefined, enterPendingFor.newTab);
+    if (enterPendingFor.query === activeQuery) void activate(results[boundedIndex], undefined, enterPendingFor.newTab);
   });
 
   const refocusInput = () => requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -630,86 +646,106 @@ export function CommandBar({
           <span className="command-bar-underway-line" role="progressbar" aria-label={`Loading ${underway}`}>
             <span className="hyper-mark-gradient" />
           </span>
-        </> : <input
-          ref={inputRef}
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.currentTarget.value);
-            setNavigating(false);
-            setOpen(true);
-          }}
-          onKeyDown={(event) => {
-            const directTarget = isDirectSearchShortcut(event)
-              ? webSearchTarget(trimmedQuery)
-              : undefined;
-            const selectedResult = results[boundedIndex];
-            const moved = movedIndex(event.key, boundedIndex, results.length);
-            const clipboardKey = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
-              ? ({ c: 'copy', x: 'cut' } as Readonly<Record<string, string>>)[event.key.toLocaleLowerCase()]
-              : undefined;
-            if (directTarget?.kind === 'search') {
-              event.preventDefault();
-              activate({
-                id: `navigate:search:${directTarget.query}`,
-                kind: 'navigate',
-                selectionId: searchResultPreferenceId({
-                  kind: 'navigate',
-                  target: directTarget,
-                }),
-                selectionQuery: directTarget.query,
-                target: directTarget,
-              });
-            } else if (moved !== undefined && (event.key.startsWith('Arrow') || (
-              navigating && results.length > 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
-            ))) {
-              event.preventDefault();
-              setNavigating(true);
-              setSelectedResultKey(results[moved]?.id);
-            } else if (
-              isMenuKey(event) &&
-              selectedResult?.kind === 'item'
-            ) {
-              const element = selectedElement();
-              if (element && showResultMenu(selectedResult, keyboardMenuAnchor(element))) event.preventDefault();
-            } else if (
-              clipboardKey && navigating && selectedResult?.kind === 'item' &&
-              event.currentTarget.selectionStart === event.currentTarget.selectionEnd
-            ) {
-              // With no text selected to copy, the keys act on the result the arrows chose.
-              const entry = resultMenu(selectedResult).find((candidate) => candidate.id === clipboardKey);
-              if (entry) {
-                event.preventDefault();
-                entry.onSelect();
+        </> : <>
+          {helpMode && <span className="command-help-mode" aria-hidden="true" title="Help search mode; press Backspace to remove">?&gt;</span>}
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              const helpPrefix = /^\s*help:\s*/i;
+              if (!helpMode && helpPrefix.test(value)) {
+                setHelpMode(true);
+                setQuery(value.replace(helpPrefix, ''));
+              } else {
+                setQuery(helpMode ? value.replace(/^\s+/, '') : value);
               }
-            } else if (
-              event.key === 'Delete' && event.shiftKey && navigating && selectedResult?.recent
-            ) {
-              event.preventDefault();
-              forgetRecent(selectedResult);
-            } else if (event.key === 'Enter') {
-              event.preventDefault();
-              const newTab = opensInNewTab(event);
-              if (enterWaits) setEnterPendingFor({ query: trimmedQuery, newTab });
-              else activate(results[boundedIndex], undefined, newTab);
-            } else if (event.key === 'Escape' && onClose) {
-              event.preventDefault();
-              onClose('dismiss');
-            } else if (event.key === 'Escape' && variant !== 'sidebar' && resultsVisible) {
-              event.preventDefault();
-              setOpen(false);
-            }
-          }}
-          onClick={() => setOpen(true)}
-          placeholder="Search your tabs and history, or type a command"
-          aria-label="Search tabs, bookmarks, history, or commands"
-          role="combobox"
-          aria-controls={resultsVisible ? 'command-bar-results' : undefined}
-          aria-expanded={resultsVisible}
-          aria-activedescendant={selectedResultDomId}
-          autoComplete="off"
-          spellCheck={false}
-        />}
+              setNavigating(false);
+              setOpen(true);
+            }}
+            onKeyDown={(event) => {
+              if (
+                helpMode && event.key === 'Backspace' && !query &&
+                event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0
+              ) {
+                event.preventDefault();
+                setHelpMode(false);
+                return;
+              }
+              const directTarget = isDirectSearchShortcut(event)
+                ? webSearchTarget(trimmedQuery)
+                : undefined;
+              const selectedResult = results[boundedIndex];
+              const moved = movedIndex(event.key, boundedIndex, results.length);
+              const clipboardKey = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+                ? ({ c: 'copy', x: 'cut' } as Readonly<Record<string, string>>)[event.key.toLocaleLowerCase()]
+                : undefined;
+              if (directTarget?.kind === 'search') {
+                event.preventDefault();
+                activate({
+                  id: `navigate:search:${directTarget.query}`,
+                  kind: 'navigate',
+                  selectionId: searchResultPreferenceId({
+                    kind: 'navigate',
+                    target: directTarget,
+                  }),
+                  selectionQuery: directTarget.query,
+                  target: directTarget,
+                });
+              } else if (moved !== undefined && (event.key.startsWith('Arrow') || (
+                navigating && results.length > 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
+              ))) {
+                event.preventDefault();
+                setNavigating(true);
+                setSelectedResultKey(results[moved]?.id);
+              } else if (
+                isMenuKey(event) &&
+                selectedResult?.kind === 'item'
+              ) {
+                const element = selectedElement();
+                if (element && showResultMenu(selectedResult, keyboardMenuAnchor(element))) event.preventDefault();
+              } else if (
+                clipboardKey && navigating && selectedResult?.kind === 'item' &&
+                event.currentTarget.selectionStart === event.currentTarget.selectionEnd
+              ) {
+                // With no text selected to copy, the keys act on the result the arrows chose.
+                const entry = resultMenu(selectedResult).find((candidate) => candidate.id === clipboardKey);
+                if (entry) {
+                  event.preventDefault();
+                  entry.onSelect();
+                }
+              } else if (
+                event.key === 'Delete' && event.shiftKey && navigating && selectedResult?.recent
+              ) {
+                event.preventDefault();
+                forgetRecent(selectedResult);
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                const newTab = opensInNewTab(event);
+                if (enterWaits) setEnterPendingFor({ query: activeQuery, newTab });
+                else activate(results[boundedIndex], undefined, newTab);
+              } else if (event.key === 'Escape' && onClose) {
+                event.preventDefault();
+                onClose('dismiss');
+              } else if (event.key === 'Escape' && variant !== 'sidebar' && resultsVisible) {
+                event.preventDefault();
+                setOpen(false);
+              }
+            }}
+            onClick={() => setOpen(true)}
+            placeholder={helpMode ? 'Ask anything, like ‘how do I restore a closed Space?’' : 'Search your tabs and history, or type a command'}
+            aria-label="Search tabs, bookmarks, history, or commands"
+            aria-description={helpMode ? 'Help-only results. Press Backspace on an empty field to return to regular Search.' : undefined}
+            role="combobox"
+            aria-controls={resultsVisible ? 'command-bar-results' : undefined}
+            aria-expanded={resultsVisible}
+            aria-activedescendant={selectedResultDomId}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </>}
+
         {onClose && variant !== 'sidebar' && (
           <button
             type="button"
@@ -813,7 +849,7 @@ export function CommandBar({
           }
           if (result.kind === 'item') {
             const presentation = result.item.url
-              ? urlSearchPresentation(result.item.url, deferredQuery)
+              ? urlSearchPresentation(result.item.url, deferredInputQuery)
               : undefined;
             const currentSpace = result.item.openSpaces?.find(
               (space) => space.id === activeSpaceId,
@@ -849,7 +885,7 @@ export function CommandBar({
                 >
                   <span className="command-result-icon"><SearchResultIcon item={result.item} /></span>
                   <span className="command-result-copy">
-                    <strong><HighlightedText value={result.item.title} query={deferredQuery} /></strong>
+                    <strong><HighlightedText value={result.item.title} query={deferredInputQuery} /></strong>
                     <span className="command-result-meta">
                       {historyVisitDate && (
                         <span className="command-history-date">{historyVisitDate}</span>
@@ -858,9 +894,9 @@ export function CommandBar({
                         className={presentation?.recentered ? 'command-result-url is-recentered' : ''}
                       >
                         {result.item.url ? (
-                          <HighlightedUrl url={result.item.url} query={deferredQuery} />
+                          <HighlightedUrl url={result.item.url} query={deferredInputQuery} />
                         ) : (
-                          <HighlightedText value={result.item.detail} query={deferredQuery} />
+                          <HighlightedText value={result.item.detail} query={deferredInputQuery} />
                         )}
                       </small>
                     </span>

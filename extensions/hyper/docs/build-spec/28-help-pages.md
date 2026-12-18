@@ -5,9 +5,10 @@ The words live in one catalogue, `entrypoints/lib/helpTopics.ts`, which the exte
 
 ## 28.1 Finding help
 
-Typing `help:` at the start of Search, in the sidebar, on the new tab page or in the page overlay, limits Search to help.
-`help:` on its own lists every topic in catalogue order, and so does `help:` with a single letter, so the list does not empty while the question is typed.
-Anything after it is a question in the reader's own words, such as "how can I select more than one bookmark" or "my bookmark got overwritten".
+Typing `help:` at the start of Search, in the sidebar, on the new tab page or in the page overlay, turns it into a `?>` lozenge and limits Search to help.
+The question goes after the lozenge; with no question, every topic appears in catalogue order, so the list does not empty while a question is typed.
+Backspace in an empty field removes the lozenge and returns to ordinary Search. Settings has a Search help button that opens the same mode.
+Questions are in the reader's own words, such as "how can I select more than one bookmark" or "my bookmark got overwritten".
 Help search (`entrypoints/lib/helpSearch.ts`) ranks sections, not pages, so a result names the topic and the section that answers the question.
 
 Without the prefix, ordinary Search wants every word to match, so a question would find nothing there.

@@ -285,6 +285,10 @@ body {
   padding-right: 40px;
 }
 
+.topbar.is-settings .topbar-actions {
+  padding-right: 0;
+}
+
 .search-command-shell {
   position: absolute;
   isolation: isolate;
@@ -3879,6 +3883,17 @@ body {
 
   .topbar-actions {
     display: none;
+  }
+
+  .topbar.is-settings .topbar-actions:has(.settings-help-button) {
+    position: absolute;
+    right: 14px;
+    display: flex;
+    padding: 0;
+  }
+
+  .topbar.is-settings:has(.settings-help-button) .settings-topbar {
+    padding-right: 40px;
   }
 
   /* Too narrow for a message, so the space keeps its title. */

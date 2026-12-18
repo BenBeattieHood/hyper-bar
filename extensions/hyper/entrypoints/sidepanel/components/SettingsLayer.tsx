@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CircleHelp } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BookmarkFolderOption, Space } from '../../lib/bookmarks';
 import type { SettingsPreferences } from '../hooks/useSettingsPreferences';
@@ -6,6 +6,7 @@ import { useSidebarActions, useSidebarState } from '../hooks/useSidebarView';
 import { TimedMessageNotice } from './TimedMessageNotice';
 import type { BookmarkImportDestination } from './BookmarkImportPrompt';
 import { SettingsView } from './SettingsView';
+import { requestHelpSearch } from '../lib/helpSearchRequest';
 import {
   settingsBackdropTransition,
   settingsSlideVariants,
@@ -66,7 +67,7 @@ export function SettingsLayer({
             <div className="settings-topbar">
               <button
                 type="button"
-                className="icon-button"
+                className="icon-button settings-help-button"
                 onClick={() => setSettingsOpen(false)}
                 aria-label="Back"
                 title="Back"
@@ -76,6 +77,15 @@ export function SettingsLayer({
               <h1 id="settings-title">Settings</h1>
             </div>
             <div className="topbar-actions">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={requestHelpSearch}
+                aria-label="Search help"
+                title="Search help"
+              >
+                <CircleHelp size={18} aria-hidden="true" />
+              </button>
               <TimedMessageNotice
                 message={timedMessage}
                 onAct={(messageId) => void actOnTimedMessage(messageId)}

@@ -1,6 +1,6 @@
 import { Search, Settings, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useState, type Dispatch, type ReactElement, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactElement, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import {
   type BookmarkNode,
@@ -8,6 +8,7 @@ import {
 } from '../../lib/bookmarks';
 import type { CommandAction } from '../../lib/commandBar';
 import { helpSearchItemTarget } from '../../lib/helpSearch';
+import { HELP_SEARCH_REQUEST_EVENT } from '../lib/helpSearchRequest';
 import type { SearchItem } from '../../lib/search';
 import { shortcutButtonProps } from '../../lib/shortcuts';
 import { useSidebarActions, useSidebarState } from '../hooks/useSidebarView';
@@ -61,7 +62,22 @@ export function SidebarTopbar({
   const modelRevision = useSidebarState('modelRevision');
   const tabs = useSidebarState('tabs');
   const timedMessage = useSidebarState('timedMessage');
+  const [searchRequest, setSearchRequest] = useState<{ id: number; query: string }>();
+  const searchRequestId = useRef(0);
+  const acknowledgeSearchRequest = useCallback(
+    (id: number) => setSearchRequest((current) => current?.id === id ? undefined : current),
+    [],
+  );
   const [resultsLayer, setResultsLayer] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const openHelpSearch = () => {
+      setSettingsOpen(false);
+      setSearchOpen(true);
+      setSearchRequest({ id: ++searchRequestId.current, query: 'help:' });
+    };
+    window.addEventListener(HELP_SEARCH_REQUEST_EVENT, openHelpSearch);
+    return () => window.removeEventListener(HELP_SEARCH_REQUEST_EVENT, openHelpSearch);
+  }, [setSearchOpen, setSettingsOpen]);
   // The results cover the sidebar's body edge to edge, rather than hanging from the field.
   const placeResults = (results: ReactElement) => resultsLayer && createPortal(
     <motion.div className="search-results-content" {...fadeMotion(reduceMotion, { duration: 0.14 })}>
@@ -183,6 +199,8 @@ export function SidebarTopbar({
                     activeSpaceId={activeSpace.id}
                     commands={commandActions}
                     inputRef={searchRef}
+                    searchRequest={searchRequest}
+                    onSearchRequestApplied={acknowledgeSearchRequest}
                     spaceColours={spaceColours}
                     modelRevision={modelRevision}
                     search={search}

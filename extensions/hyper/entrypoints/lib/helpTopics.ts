@@ -702,9 +702,9 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       },
       {
         title: 'Search these help pages',
-        asks: ['How do I search help?'],
+        asks: ['How do I search help?', 'How do I get help from Settings?'],
         text: [
-          'Ask a question, like **how do I select more than one tab?**, and the help answer comes first. Start with **help:** to search only help, like **help: archive**. **help:** on its own lists every page.',
+          'Ask a question, like **how do I select more than one tab?**, and the help answer comes first. Type **help:** at the start of Search to turn on help-only results, then ask away. Leave the question empty to see every page; press Backspace to remove the **?>** lozenge. Settings has a **Search help** button too.',
         ],
       },
       {

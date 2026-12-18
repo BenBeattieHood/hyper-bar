@@ -2,7 +2,7 @@
 
 import { FaviconServiceContext, FaviconSourceContext } from '@hyper/ui';
 import { useEffect, useState, type ComponentType } from 'react';
-import { connectDemoBrowser, demoFaviconSource, openDemoBrowserPort, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
+import { connectDemoBrowser, demoFaviconSource, openDemoBrowserPort, requestHelpSearch, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
 import {
   FEATURE_PREVIEW_ASK,
   FEATURE_PREVIEW_PORT,
@@ -12,6 +12,7 @@ import {
 } from './featurePreviewMessages';
 import DemoLoading from './DemoLoading';
 import FakeBrowser from './FakeBrowser';
+import { DEMO_HELP_SEARCH_REQUEST } from './helpSearchMessages';
 
 interface Demo {
   openPort: () => MessagePort;
@@ -29,10 +30,14 @@ export default function DemoClient() {
     let live = true;
     let browserReady = false;
     const announceReady = () => window.parent.postMessage({ type: FEATURE_PREVIEW_READY }, location.origin);
-    const onParentMessage = (event: MessageEvent<FeaturePreviewPortRequest | { type: typeof FEATURE_PREVIEW_ASK }>) => {
+    const onParentMessage = (event: MessageEvent<FeaturePreviewPortRequest | { type: typeof FEATURE_PREVIEW_ASK } | { type: typeof DEMO_HELP_SEARCH_REQUEST }>) => {
       if (event.source !== window.parent || event.origin !== location.origin) return;
       if (event.data?.type === FEATURE_PREVIEW_ASK) {
         if (browserReady) announceReady();
+        return;
+      }
+      if (event.data?.type === DEMO_HELP_SEARCH_REQUEST) {
+        if (browserReady) requestHelpSearch();
         return;
       }
       if (event.data?.type !== FEATURE_PREVIEW_PORT_REQUEST || !browserReady || typeof event.data.requestId !== 'string') return;

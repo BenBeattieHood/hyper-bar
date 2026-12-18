@@ -15,6 +15,32 @@ interface ChromeTab {
 const helpTabs = async (worker: Worker) => (await callChrome<ChromeTab[]>(worker, 'tabs.query', {}))
   .filter((tab) => (tab.pendingUrl ?? tab.url ?? '').startsWith(`${extensionBaseUrl(worker)}/help.html`));
 
+test('help: becomes a removable Search lozenge, and Settings opens that mode directly', async () => {
+  await withHyper('help-search-lozenge', async ({ page: sidepanel }) => {
+    await sidepanel.getByRole('button', { name: 'Search tabs and history' }).click();
+    const input = sidepanel.getByRole('combobox', searchName);
+    await input.pressSequentially('help:');
+
+    const mode = sidepanel.locator('.command-help-mode');
+    await expect(mode).toHaveText('?>');
+    await expect(input).toHaveValue('');
+    await expect(input).toHaveAttribute('placeholder', 'Ask anything, like ‘how do I restore a closed Space?’');
+    await input.pressSequentially(' unarchive');
+    await expect(sidepanel.getByRole('option').first()).toHaveAccessibleName(/^Archiving spaces/);
+
+    await input.fill('');
+    await input.press('Backspace');
+    await expect(mode).toHaveCount(0);
+    await expect(input).toHaveAttribute('placeholder', 'Search your tabs and history, or type a command');
+
+    await sidepanel.getByRole('button', { name: 'Open settings' }).click();
+    await sidepanel.getByRole('button', { name: 'Search help' }).click();
+    const helpInput = sidepanel.getByRole('combobox', searchName);
+    await expect(sidepanel.locator('.command-help-mode')).toHaveText('?>');
+    await expect(helpInput).toHaveAttribute('placeholder', 'Ask anything, like ‘how do I restore a closed Space?’');
+  });
+});
+
 /** The live sidebar a help page frames, once it has drawn. */
 async function helpEmbed(page: Page): Promise<Frame> {
   const frame = page.frameLocator('.help-embed iframe');

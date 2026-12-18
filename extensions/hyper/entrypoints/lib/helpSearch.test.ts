@@ -26,6 +26,7 @@ describe('help search', () => {
     ['what is duplicate prevented', 'duplicates', 'choose-how-hard-hyper-tries'],
     ['tabs grouped in one space but not another', 'tabs-and-bookmarks', 'tabs'],
     ['sync tabs to my phone', 'sessions', 'on-your-other-devices'],
+    ['how do I get help from settings', 'search', 'search-these-help-pages'],
   ])('answers “%s” with %s#%s', (query, topic, section) => {
     expect(answer(query)).toEqual({ topic, ...(section ? { section } : {}) });
   });

@@ -122,6 +122,25 @@ async function walkTour(page: Page, demo: FrameLocator, before: Awaited<ReturnTy
   expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
 }
 
+test('header and footer Help links open the live demo in help Search', async ({ page }) => {
+  const demo = await openDemo(page);
+  const input = demo.getByRole('combobox', { name: 'Search tabs, bookmarks, history, or commands' });
+  const helpMode = demo.locator('.command-help-mode');
+  const helpPlaceholder = 'Ask anything, like ‘how do I restore a closed Space?’';
+
+  await page.getByRole('navigation', { name: 'Site links' }).getByRole('link', { name: 'Help' }).click();
+  await expect(helpMode).toHaveText('?>');
+  await expect(input).toHaveAttribute('placeholder', helpPlaceholder);
+  await expect(demo.getByRole('option').first()).toBeVisible();
+
+  await input.fill('how do I restore a closed Space');
+  await expect(demo.getByRole('option').first()).toBeVisible();
+  await page.locator('.footer-links').getByRole('link', { name: 'Help' }).click();
+  await expect(helpMode).toHaveText('?>');
+  await expect(input).toHaveValue('');
+  await expect(input).toHaveAttribute('placeholder', helpPlaceholder);
+});
+
 test('the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it', async ({ page }) => {
   const demo = await openDemo(page, { width: 1400, height: 900 }, { tour: true });
   const before = await demoState(demo);
