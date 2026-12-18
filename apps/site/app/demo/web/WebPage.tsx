@@ -159,6 +159,7 @@ export default function WebPage({ active, openPort, tab, theme, url, user }: Web
         key={page.url.href}
         ref={navigation.scrollRef}
         className="web-scroll"
+        data-quiet-content="true"
         data-color-scheme={pageColorScheme(page, theme)}
         onAuxClickCapture={navigation.onAuxClick}
         onClickCapture={navigation.onClick}

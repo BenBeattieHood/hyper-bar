@@ -26,6 +26,64 @@
   color-scheme: dark;
 }
 
+/* Keep the sample pages quiet: leave their layout and controls intact, but turn prose into soft line skeletons. */
+.web-scroll[data-quiet-content='true'] :is(h1, h2, h3, h4, h5, h6, p:not(:has(svg, [data-demo-art], [data-demo-avatar])), blockquote, [class*='-prose'], [class*='-copy'], [class*='-headline'], [class*='-text']:not(button), [class*='-markdown']) {
+  position: relative;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+}
+
+.web-scroll[data-quiet-content='true'] :is(h1, h2, h3, h4, h5, h6, p:not(:has(svg, [data-demo-art], [data-demo-avatar])), blockquote, [class*='-prose'], [class*='-copy'], [class*='-headline'], [class*='-text']:not(button), [class*='-markdown'])::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 0.18em;
+  background: repeating-linear-gradient(to bottom, #d5d8dc 0 0.62em, transparent 0.62em 1.55em);
+  content: '';
+  pointer-events: none;
+}
+
+.web-scroll[data-quiet-content='true'] :is(h1, h2, h3, h4, h5, h6, p:not(:has(svg, [data-demo-art], [data-demo-avatar])), blockquote, [class*='-prose'], [class*='-copy'], [class*='-headline'], [class*='-text']:not(button), [class*='-markdown']) :not(svg):not(svg *) {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+}
+
+.web-scroll[data-quiet-content='true'] :is(h1, h2, h3, h4, h5, h6)::after {
+  inset: 0 0 auto;
+  width: min(78%, 24rem);
+  height: 0.8em;
+  background: #d1d5db;
+}
+
+/* Artwork and people are placeholders; the Hyper track mark is the one image we intentionally keep. */
+.web-scroll[data-quiet-content='true'] [data-demo-art],
+.web-scroll[data-quiet-content='true'] [data-demo-avatar] {
+  background: #d1d5db !important;
+  background-image: none !important;
+}
+
+.web-scroll[data-quiet-content='true'] [data-demo-avatar] {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.web-scroll[data-quiet-content='true'] img:not([src*='hyper']) {
+  content: '';
+  background: #d1d5db;
+  object-fit: cover;
+}
+
+/* SVG charts and diagrams are images too; keep their layout box but replace the drawing. */
+.web-scroll[data-quiet-content='true'] svg[role='img'] {
+  background: #d1d5db;
+}
+
+.web-scroll[data-quiet-content='true'] svg[role='img'] > * {
+  visibility: hidden;
+}
+
 /* Chromium's status bubble: the address of the link under the pointer, at the page's bottom left. */
 .web-status {
   position: absolute;

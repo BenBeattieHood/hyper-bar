@@ -33,6 +33,7 @@ export function Art({ children, className, radius = 0, seed: text, style }: ArtP
     <div
       aria-hidden="true"
       className={className}
+      data-demo-art=""
       style={{
         background: [
           `radial-gradient(circle at ${x}% ${y}%, hsl(${(hue + 30) % 360} 90% 85% / .95) 0 9%, transparent 10%)`,
@@ -53,6 +54,7 @@ export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   return (
     <span
       aria-hidden="true"
+      data-demo-avatar=""
       style={{
         alignItems: 'center',
         background: `hsl(${hueFor(name)} 55% 45%)`,
