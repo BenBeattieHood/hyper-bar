@@ -34,7 +34,7 @@ const comparisonRows: { feature: string; hyper: string; arc: string; zen: string
   { feature: 'Search across tabs, bookmarks, Spaces, and history', hyper: 'Yes', arc: 'Partial', zen: 'Partial' },
   { feature: 'Optional full-text search of open pages', hyper: 'Yes', arc: 'No', zen: 'No' },
   { feature: 'Keyboard-first controls', hyper: 'Yes', arc: 'Partial', zen: 'Partial' },
-  { feature: 'Works across major browsers', hyper: 'Yes', arc: 'No', zen: 'No' },
+  { feature: 'Works within your existing browser', hyper: 'Yes', arc: 'No', zen: 'No' },
   { feature: 'Open source and free', hyper: 'Yes', arc: 'No', zen: 'Yes' },
 ];
 
@@ -365,7 +365,7 @@ export default function HomePage() {
 
         <section className="comparison-section content-section" id="compare">
           <SectionHeading kicker="How it compares" title={<>Your tabs. Your browser.<br /><em>Your choice.</em></>}>
-            Hyper is built for the browsers you already use. Chromium browsers share the full feature set; Firefox has its own build.
+            Hyper works in all major browsers.
           </SectionHeading>
           <div className="browser-grid">
             {browsers.map((browser) => (
