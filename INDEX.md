@@ -2,7 +2,7 @@
 
 # Hyper file index
 
-Every file in the repository (940), grouped by folder, with its functions (2537) and what each one is responsible for.
+Every file in the repository (943), grouped by folder, with its functions (2536) and what each one is responsible for.
 Responsibilities come from the doc comments in the source, or from `scripts/indexDescriptions.json` for functions without one.
 Nested entries (↳) are documented helpers or methods defined inside the function or class above them.
 Test files list the behaviour they cover instead of their functions.
@@ -12,7 +12,7 @@ Test files list the behaviour they cover instead of their functions.
 - [Repository root](#repository-root) (10 files)
 - [.github/workflows](#githubworkflows) (1 files)
 - [apps/site](#appssite) (8 files)
-- [apps/site/app](#appssiteapp) (11 files)
+- [apps/site/app](#appssiteapp) (12 files)
 - [apps/site/app/demo](#appssiteappdemo) (9 files)
 - [apps/site/app/demo/(browser)](#appssiteappdemobrowser) (2 files)
 - [apps/site/app/demo/newtab](#appssiteappdemonewtab) (4 files)
@@ -24,7 +24,7 @@ Test files list the behaviour they cover instead of their functions.
 - [apps/site/app/help/(topics)/[topic]](#appssiteapphelptopicstopic) (1 files)
 - [apps/site/app/help/embed](#appssiteapphelpembed) (3 files)
 - [apps/site/public](#appssitepublic) (8 files)
-- [apps/site/public/media](#appssitepublicmedia) (1 files)
+- [apps/site/public/media](#appssitepublicmedia) (2 files)
 - [extensions/auto](#extensionsauto) (8 files)
 - [extensions/auto/assets](#extensionsautoassets) (1 files)
 - [extensions/auto/docs](#extensionsautodocs) (3 files)
@@ -58,7 +58,7 @@ Test files list the behaviour they cover instead of their functions.
 - [extensions/hyper/entrypoints/sidepanel](#extensionshyperentrypointssidepanel) (7 files)
 - [extensions/hyper/entrypoints/sidepanel/components](#extensionshyperentrypointssidepanelcomponents) (44 files)
 - [extensions/hyper/entrypoints/sidepanel/hooks](#extensionshyperentrypointssidepanelhooks) (34 files)
-- [extensions/hyper/entrypoints/sidepanel/lib](#extensionshyperentrypointssidepanellib) (77 files)
+- [extensions/hyper/entrypoints/sidepanel/lib](#extensionshyperentrypointssidepanellib) (78 files)
 - [extensions/hyper/public/icon](#extensionshyperpublicicon) (5 files)
 - [extensions/hyper/tests](#extensionshypertests) (1 files)
 - [extensions/hyper/tests/bench](#extensionshypertestsbench) (2 files)
@@ -133,13 +133,16 @@ Hyper website and live demo
 | --- | --- |
 | `FeatureDemo({ kind, frameRef })` | Embeds Hyper's real sidebar pieces, connected to the live demo's fake-browser model. |
 
+### `apps/site/app/HelpSearchDialog.tsx`
+
+| Function | Responsibility |
+| --- | --- |
+| `HelpSearchDialog({ onClose })` | An on-page help search popup that uses Hyper's help index without opening the demo. |
+
 ### `apps/site/app/HomePage.tsx`
 
 | Function | Responsibility |
 | --- | --- |
-| `subscribeNever()` | A subscription that never fires, for a value that cannot change after the page loads. |
-| `useShortcutLabels()` | Hyper's keys for the visitor's platform; the prerendered page draws generic keys until it hydrates. |
-| `isTyping(target)` | Whether a key press belongs to a field the visitor is typing in. |
 | `Arrow({ down })` | React component. |
 | `InstallLink({ footer })` | The shared install link used in the site navigation and footer. |
 | `SectionHeading({ kicker, title, children })` | React component. |
@@ -899,6 +902,8 @@ Plays the visitor's part in the demo for the tour: clicking, right-clicking, sel
 ## apps/site/public/media
 
 ### `apps/site/public/media/demo-track.mp3`
+
+### `apps/site/public/media/lisbon-hero.jpg`
 
 ## extensions/auto
 
@@ -1860,7 +1865,7 @@ Hyper
 
 ### `extensions/hyper/VALUE_STATEMENTS.md`
 
-Value statements
+About
 
 ### `extensions/hyper/vitest.config.ts`
 
@@ -4741,7 +4746,7 @@ Covers: "CommandBar search answers".
 | `commandBarResult(result, query, commandById, resolveCommand)` | The command bar row for a shared search result, with its selection details, or undefined when its command cannot be resolved. |
 | `movedIndex(key, index, length)` | Where a list key moves the selection in a list that wraps around, if it moves it. |
 | `resultId(result)` | A DOM-safe element ID for a command bar result, used to link the listbox option for assistive technology. |
-| `CommandBar({ activeSpaceId, commands, inputRef, historyLoading, modelRevision, search, showFolders, spaceColours, underway, variant, onActivateItem, onClose, onCloseInSpace, onDeleteHistory, itemMenu, onNavigate, onForgetSearchSelection, onRecordSearchSelection, placeResults, resolveCommand })` | React component. |
+| `CommandBar({ activeSpaceId, commands, inputRef, searchRequest, onSearchRequestApplied, historyLoading, modelRevision, search, showFolders, spaceColours, underway, variant, onActivateItem, onClose, onCloseInSpace, onDeleteHistory, itemMenu, onNavigate, onForgetSearchSelection, onRecordSearchSelection, placeResults, resolveCommand })` | React component. |
 
 ### `extensions/hyper/entrypoints/sidepanel/components/ContextMenu.css`
 
@@ -5504,6 +5509,12 @@ Covers: "openFolderPath", "toggleFolder".
 | `spaceColourValue(space)` | The CSS colour value of the space's chosen group colour. |
 | `groupColourStyle(property, colour)` | Sets the custom property a stylesheet reads a group colour from. |
 
+### `extensions/hyper/entrypoints/sidepanel/lib/helpSearchRequest.ts`
+
+| Function | Responsibility |
+| --- | --- |
+| `requestHelpSearch()` | Asks the current Hyper sidebar to open Search scoped to help. |
+
 ### `extensions/hyper/entrypoints/sidepanel/lib/hyperCommands.test.ts`
 
 Covers: "Search command shortcuts", "Search music commands".
@@ -5934,7 +5945,7 @@ Covers: "keeps a new Google query open beside an existing Google search".
 
 ### `extensions/hyper/tests/e2e/help-pages.spec.ts`
 
-Covers: "opens help from sidebar Search in one help tab, offline, over the user's own spaces", "opens a help result from the new tab page in place of that page".
+Covers: "help: becomes a removable Search lozenge, and Settings opens that mode directly", "opens help from sidebar Search in one help tab, offline, over the user's own spaces", "opens a help result from the new tab page in place of that page".
 
 ### `extensions/hyper/tests/e2e/hostile-page.spec.ts`
 
@@ -6030,7 +6041,7 @@ Covers: "scrolling down the site carries on over the demo's sidebar and new tab"
 
 ### `extensions/hyper/tests/e2e/site-demo-tour.spec.ts`
 
-Covers: "the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it", "Take the tour starts it again, and closing it part way puts the demo back", "on a phone in dark mode, the tour skips the hidden new tab, still fits each stop and wears the dark theme".
+Covers: "header and footer Help links open the on-page help search popup", "the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it", "Take the tour starts it again, and closing it part way puts the demo back", "on a phone in dark mode, the tour skips the hidden new tab, still fits each stop and wears the dark theme".
 
 ### `extensions/hyper/tests/e2e/sleeping-worker-clicks.spec.ts`
 

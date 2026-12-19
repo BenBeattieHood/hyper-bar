@@ -7,8 +7,8 @@ The site is a statically exported Next.js application in `apps/site`.
 `app/HomePage.tsx` is the landing page and `app/site-theme.css` holds its styles, fonts and light and dark palettes.
 The theme toggle stores its choice in `localStorage`, and `app/siteTheme.ts` puts an inline script in `app/page.tsx` that applies it before the first paint.
 The page's `color-scheme` follows the theme, and the embedded demo inherits it, so its `prefers-color-scheme` switches with the toggle without reloading.
-The help box searches Hyper's real help topics with the extension's own help search, and links each answer to its page under `/help`.
-Its shortcut labels come from the extension's key settings for the visitor's platform.
+The Help links open an on-page search popup that searches Hyper's real help topics with the extension's own help search, and links each answer to its page under `/help`.
+Help pages show shortcut labels from the extension's key settings for the visitor's platform.
 The feature panels use Hyper's production sidebar embedded with only the pieces relevant to each topic.
 Each preview connects over a fresh port to the same fake-browser model as `/demo`, so actions in either view update the other.
 

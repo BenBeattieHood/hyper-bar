@@ -14,7 +14,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { DEMO_WINDOW_ID, HELP_SEARCH_REQUEST_EVENT, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
+import { DEMO_WINDOW_ID, type RemoteFakeBrowser } from 'hyper-sidebar/demo';
 import AddressBar from './AddressBar';
 import { useBrowserAppearance } from './browserAppearance';
 import { demoWebPage, playsInBackground, SEARCH_URL } from './web/catalogue';
@@ -120,13 +120,6 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
   const [welcomeOpen, setWelcomeOpen] = useState(() => !new URLSearchParams(globalThis.location.search).has('tour'));
   const dismissWelcome = useCallback(() => setWelcomeOpen(false), []);
   const startTour = useDemoTour(remote, dismissWelcome);
-
-  useEffect(() => {
-    const pageWindow = document.defaultView;
-    if (!pageWindow) return;
-    pageWindow.addEventListener(HELP_SEARCH_REQUEST_EVENT, dismissWelcome);
-    return () => pageWindow.removeEventListener(HELP_SEARCH_REQUEST_EVENT, dismissWelcome);
-  }, [dismissWelcome]);
 
   const navigate = (text: string) => {
     const url = destinationFor(text);

@@ -122,23 +122,25 @@ async function walkTour(page: Page, demo: FrameLocator, before: Awaited<ReturnTy
   expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
 }
 
-test('header and footer Help links open the live demo in help Search', async ({ page }) => {
+test('header and footer Help links open the on-page help search popup', async ({ page }) => {
   const demo = await openDemo(page);
-  const input = demo.getByRole('combobox', { name: 'Search tabs, bookmarks, history, or commands' });
-  const helpMode = demo.locator('.command-help-mode');
-  const helpPlaceholder = 'Ask anything, like ‘how do I restore a closed Space?’';
+  const search = page.getByRole('searchbox', { name: 'Search help' });
+  const dialog = page.getByRole('dialog', { name: 'What can we help you find?' });
 
   await page.getByRole('navigation', { name: 'Site links' }).getByRole('link', { name: 'Help' }).click();
-  await expect(helpMode).toHaveText('?>');
-  await expect(input).toHaveAttribute('placeholder', helpPlaceholder);
-  await expect(demo.getByRole('option').first()).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(search).toHaveAttribute('placeholder', 'Ask anything, like ‘how do I restore a closed Space?’');
+  await expect(page.locator('.help-search-result').first()).toBeVisible();
+  await expect(demo.locator('.command-help-mode')).toHaveCount(0);
 
-  await input.fill('how do I restore a closed Space');
-  await expect(demo.getByRole('option').first()).toBeVisible();
+  await search.fill('how do I restore a closed Space');
+  await expect(page.locator('.help-search-result').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await page.locator('.footer-links').getByRole('link', { name: 'Help' }).click();
-  await expect(helpMode).toHaveText('?>');
-  await expect(input).toHaveValue('');
-  await expect(input).toHaveAttribute('placeholder', helpPlaceholder);
+  await expect(dialog).toBeVisible();
+  await expect(search).toHaveValue('');
+  await expect(demo.locator('.command-help-mode')).toHaveCount(0);
 });
 
 test('the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it', async ({ page }) => {

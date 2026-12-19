@@ -10,8 +10,8 @@ import HyperDemo from './HyperDemo';
 import IdentityBanner from './IdentityBanner';
 import { useDemoTourLauncher } from './useDemoTourLauncher';
 import { useHeaderMakesRoomForDemo } from './useHeaderMakesRoomForDemo';
-import { useDemoHelpSearchLauncher } from './useDemoHelpSearchLauncher';
 import FeatureDemo, { type FeatureDemoKind } from './FeatureDemos';
+import HelpSearchDialog from './HelpSearchDialog';
 import {
   FEATURE_PREVIEW_ASK,
   FEATURE_PREVIEW_PORT,
@@ -159,13 +159,13 @@ export default function HomePage() {
   const featureFrameRef = useRef<HTMLIFrameElement | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [activeFeatureIndex, setActiveFeatureIndex] = useState(0);
+  const [helpSearchOpen, setHelpSearchOpen] = useState(false);
   useHeaderMakesRoomForDemo(headerRef, demoRef);
   const startTour = useDemoTourLauncher(demoRef);
-  const openHelpSearch = useDemoHelpSearchLauncher(demoFrameRef, demoRef);
 
   const handleHelpLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
-    openHelpSearch();
+    setHelpSearchOpen(true);
   };
 
   useEffect(() => {
@@ -276,7 +276,7 @@ export default function HomePage() {
           <a href="#features">Features</a>
           <a href="#browsers">Browsers</a>
           <a href="#compare">Compare</a>
-          <a href="#demo" onClick={handleHelpLinkClick}>Help</a>
+          <a href="#help-search" onClick={handleHelpLinkClick}>Help</a>
         </nav>
         <div className="nav-actions">
           <ThemeControl theme={theme} onToggle={toggleTheme} />
@@ -445,10 +445,11 @@ export default function HomePage() {
         <p>Move through the web, your way.</p>
         <div className="footer-links">
           <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source <Arrow /></a>
-          <a href="#demo" onClick={handleHelpLinkClick}>Help</a>
+          <a href="#help-search" onClick={handleHelpLinkClick}>Help</a>
         </div>
         <span className="copyright">© {new Date().getFullYear()} Ben Beattie-Hood</span>
       </footer>
+      {helpSearchOpen && <HelpSearchDialog onClose={() => setHelpSearchOpen(false)} />}
     </div>
   );
 }
