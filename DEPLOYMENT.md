@@ -1,12 +1,13 @@
 # Production deployment
 
 Every pull request and every push to `main` runs [.github/workflows/release.yml](.github/workflows/release.yml).
-Its `check` job installs with `pnpm install --frozen-lockfile`, runs `pnpm run check` for every workspace, zips the extension and builds the website.
+Its `check` job installs with `pnpm install --frozen-lockfile`, runs `pnpm run check` for every workspace, packages both Chrome extensions and builds the website.
 On `main`, once that job passes, the workflow then:
 
-1. uploads the versioned Chrome extension zip as a build artifact,
-2. submits that zip to every fully configured browser store, and
-3. tells Render to deploy the exact merged commit of the website.
+1. uploads the Hyper and Auto Chrome extension zips as build artifacts,
+2. submits the Hyper zip to every fully configured browser store,
+3. creates a GitHub Release named `extensions-<run number>-<run attempt>` with both zips attached, and
+4. tells Render to deploy the exact merged commit of the website.
 
 The extension's manifest version is `0.1.<GitHub run number>.<run attempt>`, passed to the build as `HYPER_EXTENSION_VERSION` ([manifest.ts](extensions/hyper/entrypoints/lib/manifest.ts)).
 Local builds use `0.1.0`.
