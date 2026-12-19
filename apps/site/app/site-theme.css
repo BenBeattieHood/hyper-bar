@@ -2472,28 +2472,17 @@ kbd {
   font-size: 9px;
 }
 
-.upcoming-preview-top>span i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--line-strong);
-}
-
-.upcoming-preview-top b {
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 600;
-}
-
-.upcoming-preview-top>svg {
-  color: var(--accent-strong);
-}
-
 .upcoming-card {
   display: grid;
   grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
   align-items: center;
   gap: 30px;
+}
+
+.upcoming-auto-icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
 }
 
 .auto-flow-list {

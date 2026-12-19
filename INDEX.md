@@ -6041,7 +6041,7 @@ Covers: "scrolling down the site carries on over the demo's sidebar and new tab"
 
 ### `extensions/hyper/tests/e2e/site-demo-tour.spec.ts`
 
-Covers: "header and footer Help links open the on-page help search popup", "the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it", "Take the tour starts it again, and closing it part way puts the demo back", "on a phone in dark mode, the tour skips the hidden new tab, still fits each stop and wears the dark theme".
+Covers: "header and footer Help links open the on-page help search popup", "loading the live demo does not scroll the site to it", "the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it", "Take the tour starts it again, and closing it part way puts the demo back", "on a phone in dark mode, the tour skips the hidden new tab, still fits each stop and wears the dark theme".
 
 ### `extensions/hyper/tests/e2e/sleeping-worker-clicks.spec.ts`
 

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="auto-mark-gradient"
+                    x1="28"
+                    y1="28"
+                    x2="94"
+                    y2="100"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#187C70" />
+      <stop offset="0.32" stop-color="#327FC4" />
+      <stop offset="0.62" stop-color="#B84F91" />
+      <stop offset="0.84" stop-color="#DF963F" />
+      <stop offset="1" stop-color="#187C70" />
+    </linearGradient>
+  </defs>
+  <rect x="6"
+        y="6"
+        width="116"
+        height="116"
+        rx="29"
+        fill="#FFFFFF"
+        stroke="#D6E2DF"
+        stroke-width="2" />
+  <path fill="url(#auto-mark-gradient)"
+        fill-rule="evenodd"
+        d="M87.4 39.55L79.04 39.55L74.96 44.35L74.35 44.35C72.2 41.59 69.96 38.74 63.43 38.74C49.46 38.74 36.3 51.69 36.3 70.77C36.3 84.74 43.44 89.33 51.19 89.33C57.72 89.33 61.6 86.07 65.68 80.56L66.49 80.56C66.39 81.37 66.39 82.09 66.39 82.7C66.39 87.6 69.04 89.02 74.24 89.02C85.06 89.02 89.24 82.7 91.69 78.82L88.42 76.27C86.79 78.42 84.95 80.66 82.2 80.66C80.06 80.66 79.65 79.33 79.65 77.91C79.65 76.38 80.16 74.23 80.16 74.23ZM54.05 50.42Q51.91 49.14 51.91 51.64L51.91 72.14Q51.91 74.64 54.05 73.36L71.18 63.17Q73.33 61.89 71.18 60.61Z" />
+</svg>

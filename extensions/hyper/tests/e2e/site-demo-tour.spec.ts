@@ -143,6 +143,12 @@ test('header and footer Help links open the on-page help search popup', async ({
   await expect(demo.locator('.command-help-mode')).toHaveCount(0);
 });
 
+test('loading the live demo does not scroll the site to it', async ({ page }) => {
+  await openDemo(page);
+  await page.waitForTimeout(750);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('the tour starts on its own once the demo is in view, walks every stop, and leaves the demo as it found it', async ({ page }) => {
   const demo = await openDemo(page, { width: 1400, height: 900 }, { tour: true });
   const before = await demoState(demo);
@@ -167,6 +173,10 @@ test('Take the tour starts it again, and closing it part way puts the demo back'
   const before = await demoState(demo);
   await page.getByRole('button', { name: 'Take the tour' }).click();
   const { popover } = await tourView(demo);
+  await expect(popover).toHaveCSS('background-color', 'rgb(23, 103, 69)');
+  await expect(popover.locator('.driver-popover-title')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(popover.getByRole('button', { name: 'Next' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(popover.getByRole('button', { name: 'Next' })).toHaveCSS('color', 'rgb(23, 103, 69)');
   for (const title of stops.slice(0, 7).map((stop) => stop.title)) {
     await expect(popover.locator('.driver-popover-title')).toHaveText(title);
     await popover.getByRole('button', { name: 'Next' }).click();
@@ -184,7 +194,11 @@ test('on a phone in dark mode, the tour skips the hidden new tab, still fits eac
   const demo = await openDemo(page, { width: 390, height: 844 });
   const before = await demoState(demo);
   await page.getByRole('button', { name: 'Take the tour' }).click();
-  await expect(demo.locator('.driver-popover.hyper-tour')).toHaveCSS('background-color', 'rgb(20, 29, 41)');
+  const popover = demo.locator('.driver-popover.hyper-tour');
+  await expect(popover).toHaveCSS('background-color', 'rgb(79, 185, 133)');
+  await expect(popover.locator('.driver-popover-title')).toHaveCSS('color', 'rgb(10, 14, 20)');
+  await expect(popover.getByRole('button', { name: 'Next' })).toHaveCSS('background-color', 'rgb(10, 14, 20)');
+  await expect(popover.getByRole('button', { name: 'Next' })).toHaveCSS('color', 'rgb(79, 185, 133)');
   await walkTour(page, demo, before, { phone: true });
   await pointerAway(page);
   await expect.poll(() => demoState(demo)).toEqual(before);

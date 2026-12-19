@@ -292,7 +292,7 @@ export default function FakeBrowser({ openPort, remote, Sidebar }: FakeBrowserPr
             <p>
               The best way to understand Hyper is to see it live. This is a fully-functional live demo of Hyper - press 'Start' to follow a walkthrough, then feel free to navigate, dragdrop, and play with all the features.
             </p>
-            <button type="button" className="demo-welcome-start" onClick={startTour} autoFocus>
+            <button type="button" className="demo-welcome-start" onClick={startTour}>
               Start <Play size={15} fill="currentColor" aria-hidden="true" />
             </button>
           </section>

@@ -274,7 +274,6 @@ export default function HomePage() {
         <nav aria-label="Site links">
           <a href="#demo">Demo</a>
           <a href="#features">Features</a>
-          <a href="#browsers">Browsers</a>
           <a href="#compare">Compare</a>
           <a href="#help-search" onClick={handleHelpLinkClick}>Help</a>
         </nav>
@@ -408,20 +407,14 @@ export default function HomePage() {
         <section className="upcoming-section content-section" aria-labelledby="upcoming-title">
           <div className="upcoming-card">
             <div className="upcoming-copy">
-              <p className="upcoming-label"><Sparkles size={14} aria-hidden="true" /> Coming soon: Auto</p>
-              <h2 id="upcoming-title">Automate your browser<br /><em>based on triggers and tasks.</em></h2>
+              <p className="upcoming-label">Coming soon: <img className="upcoming-auto-icon" src="/auto-icon.svg" alt="" aria-hidden="true" /> Auto</p>
+              <h2 id="upcoming-title">⚡Automate your browser<br /><em>based on triggers and tasks.</em></h2>
               <p>Build a task once, choose what starts it, and let Auto replay the steps in your browser.</p>
-              <span className="upcoming-status"><i aria-hidden="true" /> In the works</span>
             </div>
             <div className="upcoming-art">
               <div className="upcoming-orbit upcoming-orbit-one" aria-hidden="true" />
               <div className="upcoming-orbit upcoming-orbit-two" aria-hidden="true" />
               <div className="upcoming-preview auto-flow-preview" role="img" aria-label="Auto flow: When site loads, click the items menu, loop, click the most recent item, then scroll to the bottom. The flow continues beyond the preview.">
-                <div className="upcoming-preview-top">
-                  <span><i /> <i /> <i /></span>
-                  <b>Auto · task flow</b>
-                  <Sparkles size={15} />
-                </div>
                 <ol className="auto-flow-list">
                   {autoFlowSteps.map((step) => {
                     const StepIcon = step.icon;
