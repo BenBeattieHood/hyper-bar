@@ -22,7 +22,8 @@ test('help: becomes a removable Search lozenge, and Settings opens that mode dir
     await input.pressSequentially('help:');
 
     const mode = sidepanel.locator('.command-help-mode');
-    await expect(mode).toHaveText('?>');
+    await expect(mode).toHaveText('>');
+    await expect(mode.locator('svg.lucide-circle-help')).toBeVisible();
     await expect(input).toHaveValue('');
     await expect(input).toHaveAttribute('placeholder', 'Ask anything, like ‘how do I restore a closed Space?’');
     await input.pressSequentially(' unarchive');
@@ -36,7 +37,9 @@ test('help: becomes a removable Search lozenge, and Settings opens that mode dir
     await sidepanel.getByRole('button', { name: 'Open settings' }).click();
     await sidepanel.getByRole('button', { name: 'Search help' }).click();
     const helpInput = sidepanel.getByRole('combobox', searchName);
-    await expect(sidepanel.locator('.command-help-mode')).toHaveText('?>');
+    const helpMode = sidepanel.locator('.command-help-mode');
+    await expect(helpMode).toHaveText('>');
+    await expect(helpMode.locator('svg.lucide-circle-help')).toBeVisible();
     await expect(helpInput).toHaveAttribute('placeholder', 'Ask anything, like ‘how do I restore a closed Space?’');
   });
 });

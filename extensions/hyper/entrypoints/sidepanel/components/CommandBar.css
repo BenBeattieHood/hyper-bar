@@ -115,6 +115,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   flex: 0 0 auto;
   min-width: 27px;
   height: 22px;

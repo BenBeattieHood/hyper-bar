@@ -16,7 +16,7 @@ html[data-feature-focus="spaces"] .tree-section,
 html[data-feature-focus="tidy"] :is(.topbar, .space-colour-track, .space-pagination),
 html[data-feature-focus="favourites"] .tree-section,
 html[data-feature-focus="media"] .tree-section {
-  opacity: 0.5;
+  opacity: 0.15;
   transition: opacity 150ms ease;
 }
 
@@ -24,5 +24,5 @@ html[data-feature-focus="spaces"] .tree-section:is(:hover, :focus-within),
 html[data-feature-focus="tidy"] :is(.topbar, .space-colour-track, .space-pagination):is(:hover, :focus-within),
 html[data-feature-focus="favourites"] .tree-section:is(:hover, :focus-within),
 html[data-feature-focus="media"] .tree-section:is(:hover, :focus-within) {
-  opacity: 0.8;
+  opacity: 0.25;
 }

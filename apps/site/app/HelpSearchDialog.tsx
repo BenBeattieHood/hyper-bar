@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, BookOpen, Hash, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CircleHelp, Hash, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { helpSearchItemTarget, searchHelp } from 'hyper-sidebar/help/search';
 import { helpTargetHref } from './help/helpLinks';
@@ -45,7 +45,7 @@ export default function HelpSearchDialog({ onClose }: { onClose(): void }) {
           </button>
         </header>
         <label className="help-search-field">
-          <span className="help-search-mode" aria-hidden="true">?&gt;</span>
+          <span className="help-search-mode" aria-hidden="true"><CircleHelp size={13} strokeWidth={2.5} />&gt;</span>
           <input
             ref={inputRef}
             type="search"

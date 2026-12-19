@@ -2687,8 +2687,10 @@ kbd {
 
 .help-search-mode {
   display: grid;
+  grid-auto-flow: column;
   flex: 0 0 auto;
   place-items: center;
+  gap: 2px;
   min-width: 34px;
   height: 27px;
   padding: 0 7px;

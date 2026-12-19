@@ -647,7 +647,7 @@ export function CommandBar({
             <span className="hyper-mark-gradient" />
           </span>
         </> : <>
-          {helpMode && <span className="command-help-mode" aria-hidden="true" title="Help search mode; press Backspace to remove">?&gt;</span>}
+          {helpMode && <span className="command-help-mode" aria-hidden="true" title="Help search mode; press Backspace to remove"><CircleHelp size={13} strokeWidth={2.5} />&gt;</span>}
           <input
             ref={inputRef}
             type="search"
